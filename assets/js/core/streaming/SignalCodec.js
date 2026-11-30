@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Packing a WebRTC description into something a person can paste.
  *
@@ -58,6 +59,7 @@ async function through(stream, bytes) {
 
 /**
  * @param {{type: string, sdp: string}} description - a local description
+ * @param {{invite?: number}} [options] - the invitation an answer replies to
  * @returns {Promise<string>} a paste-safe string, prefixed so a mistyped or
  *          truncated paste is rejected rather than half-parsed
  */
@@ -79,7 +81,7 @@ export async function packSignal(description, { invite } = {}) {
 /**
  * @param {string} text - what the other side pasted, possibly with stray
  *        whitespace from a chat window
- * @returns {Promise<{type: string, sdp: string}>}
+ * @returns {Promise<{type: RTCSdpType, sdp: string, invite?: number}>}
  * @throws {Error} when the text is not a signal, so a wrong paste says so
  *         instead of failing later inside the connection
  */

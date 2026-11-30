@@ -1,3 +1,4 @@
+// @ts-check
 import { Logger } from '../../shared/utils/Logger.js';
 import { SERVICES } from '../../shared/config/services.js';
 
@@ -47,13 +48,15 @@ function webOrigin() {
 function loadApi() {
     if (apiPromise) return apiPromise;
 
+    // The API's globals, which the DOM types do not know.
+    const win = /** @type {any} */ (window);
     apiPromise = new Promise((resolve, reject) => {
-        if (window.YT?.Player) return resolve(window.YT);
+        if (win.YT?.Player) return resolve(win.YT);
 
-        const previous = window.onYouTubeIframeAPIReady;
-        window.onYouTubeIframeAPIReady = () => {
+        const previous = win.onYouTubeIframeAPIReady;
+        win.onYouTubeIframeAPIReady = () => {
             if (typeof previous === 'function') previous();
-            resolve(window.YT);
+            resolve(win.YT);
         };
 
         const existing = document.querySelector(`script[src="${API_SRC}"]`);

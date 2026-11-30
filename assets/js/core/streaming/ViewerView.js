@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * What a viewer's page should show, given what their connection just did.
  *

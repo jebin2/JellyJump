@@ -1,3 +1,4 @@
+// @ts-check
 import { MediaBunny } from '../../shared/media/MediaBunny.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { RecordingClock } from './RecordingClock.js';
@@ -37,6 +38,7 @@ export class CanvasRecorder {
         this._isRecording = false;
         this._chunks = null;
         this._output = null;
+        /** MediaBunny's AudioSampleSource; `pause` is used only where it has one. @type {any} */
         this._audioSource = null;
         this._readyForMoreFrames = true;
         this._captureInterval = null;
@@ -176,7 +178,7 @@ export class CanvasRecorder {
             });
             this._output.addAudioTrack(this._audioSource);
 
-            this._audioContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+            this._audioContext = new (window.AudioContext || /** @type {any} */ (window).webkitAudioContext)({ sampleRate: 48000 });
             this._audioStreamSource = this._audioContext.createMediaStreamSource(new MediaStream([audioTrack]));
             this._audioProcessor = this._audioContext.createScriptProcessor(4096, 2, 2);
 

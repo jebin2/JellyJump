@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * What happened to a peer connection, in words.
  *
@@ -155,7 +156,9 @@ export async function describeMedia(connection) {
     }
 
     const facts = { ...nothing };
+    /** @type {number|null} */
     let bytes = null;
+    /** @type {number|null} */
     let at = null;
     stats.forEach(report => {
         const video = report.kind === 'video' || report.mediaType === 'video';

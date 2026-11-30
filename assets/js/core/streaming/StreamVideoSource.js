@@ -1,3 +1,4 @@
+// @ts-check
 import { Logger } from '../../shared/utils/Logger.js';
 import { cleanupPlayerMediaBunny } from '../playback/MediaLifecycle.js';
 import { syncPlayerOverlayBaking } from '../playback/FramePresenter.js';

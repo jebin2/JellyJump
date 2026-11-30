@@ -1,3 +1,4 @@
+// @ts-check
 import { saveProgress, loadProgress } from '../../shared/settings/Progress.js';
 import { isPlayerStalled, resetBufferWaitChoice } from './BufferingGuard.js';
 import { Logger } from '../../shared/utils/Logger.js';

@@ -1,3 +1,4 @@
+// @ts-check
 import { Logger } from '../../shared/utils/Logger.js';
 import { packSignal, unpackSignal } from './SignalCodec.js';
 import { config } from '../../shared/config/index.js';
@@ -223,6 +224,9 @@ export class WatchParty {
         return `${config.baseUrl}/watch.html`;
     }
 
+    /**
+     * @param {{baseUrl?: string}} [options] - where the viewer page is; defaults to beside this one
+     */
     async invite({ baseUrl } = {}) {
         this._watchForDeparture();
         const stream = this.player.broadcast.open();

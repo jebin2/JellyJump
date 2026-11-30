@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * PlaybackEpoch - which generation of playback is the live one.
  *

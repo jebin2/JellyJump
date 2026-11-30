@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * The video frame queue: where decoded frames come from, and the one frame
  * waiting its turn to be drawn.

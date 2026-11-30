@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Keeps the screen awake while the player is playing.
  *

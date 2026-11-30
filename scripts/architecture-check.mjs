@@ -134,11 +134,12 @@ if (playerLines > PLAYER_MAX_LINES) {
     failures.push(`${PLAYER_FILE} is ${playerLines} lines; keep it under ${PLAYER_MAX_LINES} by putting behaviour in a module beside it (ARCHITECTURE_PLAN.md H4)`);
 }
 
-// L2: everything in shared/ is type-checked, and stays so.
+// L1, L2: everything in shared/ and core/ is type-checked, and stays so.
 for (const file of files) {
     const r = rel(file);
-    if (r.startsWith('shared/') && !(await readFile(file, 'utf8')).startsWith('// @ts-check')) {
-        failures.push(`${r} does not start with // @ts-check; every file in shared/ is type-checked (ARCHITECTURE_PLAN.md L2)`);
+    const folder = ['shared/', 'core/'].find(f => r.startsWith(f));
+    if (folder && !(await readFile(file, 'utf8')).startsWith('// @ts-check')) {
+        failures.push(`${r} does not start with // @ts-check; every file in ${folder} is type-checked (ARCHITECTURE_PLAN.md L1, L2)`);
     }
 }
 
