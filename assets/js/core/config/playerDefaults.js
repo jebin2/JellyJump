@@ -1,3 +1,4 @@
+// @ts-check
 export const PLAYER_DEFAULTS = {
     // Playback
     autoplay: false,

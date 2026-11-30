@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * AudioEqualizer - Manages audio equalization using Web Audio API
  * Provides 3-band EQ: Bass, Mid, Treble using BiquadFilterNodes

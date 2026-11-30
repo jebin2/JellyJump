@@ -1,3 +1,4 @@
+// @ts-check
 import { Logger } from "../../shared/utils/Logger.js";
 import { parseTime } from "../../shared/utils/mediaUtils.js";
 /**

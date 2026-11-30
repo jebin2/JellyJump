@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Compatibility facade for player configuration exports.
  */

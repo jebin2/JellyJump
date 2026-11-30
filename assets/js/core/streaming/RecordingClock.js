@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * RecordingClock - how long a recording thinks it has been running.
  *

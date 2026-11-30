@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * When to show a live frame, or whether to show it at all.
  *

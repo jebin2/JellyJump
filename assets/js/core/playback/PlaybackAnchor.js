@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * An anchor: the point where a wall clock and the content clock were last
  * agreed to be the same moment.

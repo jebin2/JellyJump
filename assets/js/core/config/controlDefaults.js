@@ -1,3 +1,4 @@
+// @ts-check
 export const CONTROL_BAR_MODE_DEFAULT = 'overlay';
 
 export const PLAYER_CONTROL_DEFAULTS = {

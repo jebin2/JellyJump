@@ -1,3 +1,4 @@
+// @ts-check
 import { Logger } from '../../shared/utils/Logger.js';
 import { YouTubeEngine } from './YouTubeEngine.js';
 import { completePlayerMedia } from '../playback/PlaybackState.js';

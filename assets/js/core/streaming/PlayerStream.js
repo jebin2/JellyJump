@@ -1,3 +1,4 @@
+// @ts-check
 import '../../shared/media/MediaBunny.js'; // registers the codec plugins
 import { PlaybackAnchor } from '../playback/PlaybackAnchor.js';
 import { scheduleLiveFrame } from './LiveFrameSchedule.js';
@@ -241,7 +242,7 @@ export class PlayerStream {
     async startCanvasRecording(options = {}) {
         let { audioTrack } = options;
         if (!audioTrack && this.video.streamVideo?.srcObject) {
-            const source = this.video.streamVideo.srcObject;
+            const source = /** @type {MediaStream} */ (this.video.streamVideo.srcObject);
             if (source.getAudioTracks?.().length > 0) audioTrack = source.getAudioTracks()[0];
         }
         return this.recorder.start({ ...options, audioTrack });
@@ -424,7 +425,7 @@ export class PlayerStream {
                         now: player.audioContext.currentTime,
                         outputLatency: player.audioContext.outputLatency || 0,
                     })
-                    : { kind: 'unanchored' };
+                    : /** @type {ReturnType<typeof scheduleLiveFrame>} */ ({ kind: 'unanchored' });
 
                 let action = schedule.kind;
                 if (action === 'jumpToEdge') {

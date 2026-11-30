@@ -1,3 +1,4 @@
+// @ts-check
 import { MediaBunny, ensureDecodersFor } from '../../shared/media/MediaBunny.js';
 import { mediaFetchFn } from '../../shared/net/mediaFetch.js';
 import { openRemotePlayback } from '../../shared/media/buffer/RemotePlayback.js';

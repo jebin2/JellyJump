@@ -1,3 +1,4 @@
+// @ts-check
 import { Logger } from '../../shared/utils/Logger.js';
 import { BackwardFrameReader } from '../../shared/media/BackwardFrames.js';
 import { decodeTrackRange } from '../../shared/media/AudioHelpers.js';

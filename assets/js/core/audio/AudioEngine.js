@@ -1,3 +1,4 @@
+// @ts-check
 import { AudioEqualizer } from './AudioEqualizer.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { getPlayerPlaybackTime } from '../playback/PlaybackState.js';
@@ -8,7 +9,7 @@ import { noteAudioStarted, noteAudioScheduled, noteAudioFinished, audioLeadLimit
 export async function initPlayerAudio(player) {
     if (player.isAudioInitialized) return;
 
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    const AudioContext = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;   // older Safari
     const sampleRate = player.audioTrack ? await player.audioTrack.getSampleRate() : undefined;
     player.audioContext = sampleRate ? new AudioContext({ sampleRate }) : new AudioContext();
 
