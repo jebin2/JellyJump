@@ -12,7 +12,9 @@ file uploaded as-is is rejected or destroyed by re-encoding.
 ## Decision
 
 `shared/utils/PlatformCrypto.js` writes the encrypted video into the
-pixels of an ordinary-looking carrier MP4 (1280×720, 30 fps, silent audio).
+pixels of an ordinary-looking carrier MP4 (1280×720, 30 fps, silent audio);
+it plans what each frame carries, and `shared/utils/CarrierVideo.js`
+encodes the frames.
 
 ### Cryptography (`shared/utils/CryptoHelper.js`)
 
