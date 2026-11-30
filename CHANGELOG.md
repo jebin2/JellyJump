@@ -2,6 +2,65 @@
 
 What changed in each release, from the commit subjects. Newest first.
 
+## 0.6.0 — 2026-12-01
+
+### Playing
+- **Play backwards**, with the sound backwards too: a direction button on the
+  control bar. It starts and stops at once, keeps moving on video with key
+  frames far apart, and is hidden where it cannot work.
+- **Remote files play through a buffer on disk.** A file from a shared library
+  downloads ahead while you watch or pause; seeking back into what is already
+  downloaded needs no network, and the seek bar shades what is downloaded.
+  With storage kept by the browser the buffer can grow to 8 GB.
+- **Slow links:** instead of stuttering, the player waits for enough data,
+  with a countdown and a "Play now" button; waits are never longer than 20 s.
+- A file on a slow link no longer freezes after a seek while the timer runs on.
+- Audio stays with the picture in HLS streams with separate audio groups.
+- Audio tracks are labelled so they can be told apart.
+- DTS and TrueHD audio no longer read "Not supported" in Info.
+- The screen stays awake while a video plays.
+
+### Shared libraries
+- A shared library whose machine cannot be reached stays in the playlist,
+  marked offline, with a reload button, instead of disappearing.
+- The share token is no longer put in URLs: the API gets it in a header and
+  each stream gets its own key.
+
+### Editing and exporting
+- **An edit panel beside the player:** every tool in one place, edits stacked
+  and remembered across visits, jobs running in the background.
+- Subtitles go into the exported file as switchable tracks.
+- Merge, speed, reverse and combine keep the title and cover art.
+- Every export has a Cancel button, and cancelling stops the work.
+- Exports, stickers and GIFs keep transparency; recording falls back to VP9 or
+  AV1 where H.264 cannot be encoded.
+- Reverse export is much faster.
+- An encrypted carrier video no longer records when it was made.
+
+### The site
+- **Works offline** after a first visit.
+- The site's root opens the player; the landing page is now `dashboard.html`,
+  with a new demo video.
+- Link previews show a proper card image.
+- Open tabs offer a reload when a new version is live.
+- Info → Diagnostics shows the version, timings, and the player's log, which
+  can be copied or saved for a bug report (`?debug=1` adds a Log button).
+
+### Desktop
+- Edited copies are kept on disk: they survive a restart, and Undo works.
+- The app only reads files you picked.
+- The library server answers `GET /health`.
+- Electron 45.5.0.
+
+### Under the hood
+- Names and messages put into the page are escaped; one generated Content
+  Security Policy; dependency audit in CI.
+- Every test suite runs before a release and on every pull request, with
+  previews; the live site is checked after each deploy; releases carry
+  `SHA256SUMS.txt`.
+- The player is used only through its public API and events; all of `shared/`
+  is type-checked under `strict`.
+
 ## 0.5.1 — 2026-11-05
 
 - fix(playback): an undecodable video plays its sound instead of nothing
