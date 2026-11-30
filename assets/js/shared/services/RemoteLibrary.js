@@ -438,7 +438,43 @@ export function rememberLink(rawUrl) {
 export function forgetLink(rawUrl) {
     try {
         Settings.set('remoteLibraries', savedLinks().filter(l => l !== rawUrl));
+        const names = { ...savedNames() };
+        delete names[rawUrl];
+        Settings.set('remoteLibraryNames', names);
     } catch {
         // Nothing to do; it simply stays remembered.
     }
+}
+
+/** @returns {Record<string, string>} */
+function savedNames() {
+    try {
+        const raw = Settings.get('remoteLibraryNames');
+        return raw && typeof raw === 'object' ? raw : {};
+    } catch {
+        return {};
+    }
+}
+
+/**
+ * Keep a library's name, so it can be shown by name while its machine is out
+ * of reach -- when there is no listing to take the name from.
+ * @param {string} rawUrl
+ * @param {string} name
+ */
+export function rememberName(rawUrl, name) {
+    if (!name || savedNames()[rawUrl] === name) return;
+    try {
+        Settings.set('remoteLibraryNames', { ...savedNames(), [rawUrl]: name });
+    } catch {
+        // Storage full or blocked; the host stands in for the name.
+    }
+}
+
+/**
+ * A library's name as last seen, or its host when it was never reached.
+ * @param {string} rawUrl
+ */
+export function nameOf(rawUrl) {
+    return savedNames()[rawUrl] || hostOf(rawUrl);
 }

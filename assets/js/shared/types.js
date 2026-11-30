@@ -175,6 +175,7 @@
  * @property {boolean} debug - logging outside localhost
  * @property {Record<string, EditHistoryRecord>} editHistory - by working copy id
  * @property {string[]} remoteLibraries - shared-library links to open again
+ * @property {Record<string, string>} remoteLibraryNames - each shared library's name, by link
  * @property {{ id: string, at: number }} loadGuard - the item being loaded
  * @property {Record<string, { time: number, at: number }>} progress - where
  *   each video was left, by item id

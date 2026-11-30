@@ -8,7 +8,8 @@ import {
     fetchItems as fetchRemoteItems,
     fetchItemsStreaming as fetchRemoteItemsStreaming,
     savedLinks as savedRemoteLinks, rememberLink as rememberRemoteLink,
-    hostOf, reachHint,
+    rememberName as rememberRemoteName, forgetLink as forgetRemoteLink,
+    hostOf, nameOf, reachHint,
 } from '../../shared/services/RemoteLibrary.js';
 
 /**
@@ -66,6 +67,8 @@ export class PlaylistRemoteLibraries {
         }
 
         rememberRemoteLink(url);
+        rememberRemoteName(url, info.name);
+        this.playlist.state.offlineRemoteSources.delete(url);
         this.playlist._updatePlayerNavigationState();
 
         if (result.complete) {
@@ -90,55 +93,110 @@ export class PlaylistRemoteLibraries {
      * would linger as entries that fail when clicked. Re-fetching costs one
      * request and gives whatever is actually there now.
      *
-     * A library whose machine is unreachable is left out rather than failing
-     * the load, and the link is kept: the laptop is usually just off.
+     * A library whose machine is unreachable does not fail the load, and is
+     * not dropped either: the link is kept, and the library is shown as an
+     * offline folder with a reload button (retry). The machine is usually just
+     * off, or behind a VPN that is not connected yet -- connect, tap reload,
+     * and it comes back on the same page.
      */
     async restore() {
         const links = savedRemoteLinks();
         if (links.length === 0) return;
 
         const unreachable = [];
-
         for (const link of links) {
-            try {
-                // Streamed for the same reason adding one is: this runs at
-                // startup, and waiting for a whole large library first would
-                // hold the playlist empty exactly when the user is looking at
-                // it. An incomplete result is not treated as an error — what
-                // arrived is real, and the folder's reload button gets the rest.
-                const result = await this.stream(link);
-                Logger.log(`[Playlist] Restored shared library (${result.total} items, complete=${result.complete})`);
-                if (result.total === 0) {
-                    unreachable.push({ link, reason: 'the host answered with nothing' });
-                }
-            } catch (error) {
-                // "Failed to fetch" on its own tells nobody anything, and the
-                // likeliest cause for a library on a tailnet is the browser
-                // refusing the request rather than the host being down.
-                let reason = error.message || 'unreachable';
-                try { reason += reachHint(new URL(link)); } catch { /* unparseable link */ }
-                Logger.warn('[Playlist] Shared library unavailable, keeping the link:', reason);
-                unreachable.push({ link, reason });
-            }
+            const reason = await this._load(link);
+            if (reason) unreachable.push({ link, reason });
         }
 
-        // Said out loud rather than left in the console. A library that fails to
-        // come back leaves no folder and no reload button, so the only thing on
-        // screen is a playlist that is quietly missing everything the user
-        // added last session — indistinguishable from the app having lost it.
+        // Said out loud as well as shown: the folder says offline, and this
+        // says why, which the folder has no room for.
         if (unreachable.length > 0) {
             const names = unreachable.map(u => hostOf(u.link)).join(', ');
             const why = unreachable[0].reason;
             Toast.show(
                 `Couldn't reach ${unreachable.length === 1 ? 'the shared library on' : 'shared libraries on'} `
-                + `${names} (${why}). The link${unreachable.length === 1 ? ' is' : 's are'} kept — `
-                + 'add it again or reload once the machine is back.',
+                + `${names} (${why}). It stays in the playlist: tap its reload button once the machine `
+                + 'is reachable (on, or with your VPN connected).',
                 8000, true,
             );
         }
 
         this.playlist.render();
         this.playlist._updatePlayerNavigationState();
+    }
+
+    /**
+     * Try an offline library again, from its reload button.
+     * @param {string} link
+     * @returns {Promise<boolean>} whether it came back
+     */
+    async retry(link) {
+        // Shown as connecting at once; the load clears it when it is done.
+        this.playlist.state.loadingRemoteSources.add(link);
+        this.playlist.render();
+        let reason;
+        try {
+            reason = await this._load(link);
+        } finally {
+            this.playlist.state.loadingRemoteSources.delete(link);
+        }
+        this.playlist.render();
+        this.playlist._updatePlayerNavigationState();
+        if (reason) {
+            Toast.show(`Still couldn't reach ${hostOf(link)} (${reason}).`, 6000, true);
+            return false;
+        }
+        const count = this.playlist.state.items.filter(i => i.remoteSource === link).length;
+        Toast.show(`${this.playlist.state.items.find(i => i.remoteSource === link)?.remoteServer || hostOf(link)} is back: ${count} file${count === 1 ? '' : 's'}`);
+        return true;
+    }
+
+    /**
+     * Stop restoring an offline library: its remove button.
+     * @param {string} link
+     */
+    forget(link) {
+        forgetRemoteLink(link);
+        this.playlist.state.offlineRemoteSources.delete(link);
+        this.playlist.render();
+        Logger.log('[Playlist] Forgot shared library:', link.split('?')[0]);
+    }
+
+    /**
+     * Load a saved library into the playlist, marking it offline or not.
+     * @param {string} link
+     * @returns {Promise<string|null>} why it could not be reached, or null
+     * @private
+     */
+    async _load(link) {
+        const offline = this.playlist.state.offlineRemoteSources;
+        try {
+            // Streamed for the same reason adding one is: this runs at
+            // startup, and waiting for a whole large library first would
+            // hold the playlist empty exactly when the user is looking at
+            // it. An incomplete result is not treated as an error — what
+            // arrived is real, and the folder's reload button gets the rest.
+            const result = await this.stream(link);
+            Logger.log(`[Playlist] Restored shared library (${result.total} items, complete=${result.complete})`);
+            if (result.total === 0) {
+                offline.set(link, 'the host answered with nothing');
+                return offline.get(link) ?? null;
+            }
+            offline.delete(link);
+            const name = this.playlist.state.items.find(i => i.remoteSource === link)?.remoteServer;
+            if (name) rememberRemoteName(link, name);
+            return null;
+        } catch (error) {
+            // "Failed to fetch" on its own tells nobody anything, and the
+            // likeliest cause for a library on a tailnet is the browser
+            // refusing the request rather than the host being down.
+            let reason = error.message || 'unreachable';
+            try { reason += reachHint(new URL(link)); } catch { /* unparseable link */ }
+            Logger.warn('[Playlist] Shared library unavailable, keeping the link:', reason);
+            offline.set(link, reason);
+            return reason;
+        }
     }
 
     /**
@@ -209,7 +267,7 @@ export class PlaylistRemoteLibraries {
      */
     showInfo(source) {
         const items = this.playlist.items.filter(i => i.remoteSource === source);
-        const serverName = items[0]?.remoteServer || 'Shared library';
+        const serverName = items[0]?.remoteServer || nameOf(source);
 
         let origin = source;
         try { origin = new URL(source).origin; } catch { /* show it as given */ }
@@ -224,7 +282,9 @@ export class PlaylistRemoteLibraries {
 
         const note = document.createElement('p');
         note.className = 'share-note';
-        note.textContent = `${items.length} file${items.length === 1 ? '' : 's'} from ${origin}. `
+        note.textContent = (items.length || !this.playlist.state.offlineRemoteSources.has(source)
+            ? `${items.length} file${items.length === 1 ? '' : 's'} from ${origin}. `
+            : `${origin} cannot be reached right now. `)
             + 'Paste this link into Add Link on another device to open the same library there.';
         body.appendChild(note);
 

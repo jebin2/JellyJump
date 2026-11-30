@@ -16,6 +16,11 @@ export class PlaylistState {
         // a spinner instead of an expand arrow while its source is in here.
         /** @type {Set<string>} */
         this.loadingRemoteSources = new Set();
+        // Saved share links that could not be reached, with why. Shown as a
+        // folder with a reload button rather than left out, so a library on
+        // a machine behind a VPN comes back with a tap once it is connected.
+        /** @type {Map<string, string>} */
+        this.offlineRemoteSources = new Map();
         this.searchQuery = '';
         this.isLoading = true;
     }
@@ -127,6 +132,7 @@ export class PlaylistState {
         this.activeIndex = -1;
         this.expandedFolders.clear();
         this.loadingRemoteSources.clear();
+        this.offlineRemoteSources.clear();
         this.searchQuery = '';
         this.isLoading = false;
     }

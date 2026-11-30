@@ -45,6 +45,8 @@ const KEYS = {
     editHistory: { old: 'jellyjump-edit-history' },
     /** Shared-library links to open again on the next load (RemoteLibrary). */
     remoteLibraries: { old: 'jellyjump-remote-libraries' },
+    /** Each shared library's name, by link, to show it while its machine is out of reach (RemoteLibrary). */
+    remoteLibraryNames: {},
     /** The item being loaded, so a load that crashed the page is not retried on the next start (Playlist). */
     loadGuard: { old: 'jellyjump-load-guard' },
     /** Where each video was left, by item id: {time, at} (Progress.js). */

@@ -1,3 +1,4 @@
+import { nameOf } from '../../shared/services/RemoteLibrary.js';
 
 /** Key for the outer list in the batch-depth map, which is otherwise by path. */
 const ROOT_LIST = '\u0000root';
@@ -24,9 +25,13 @@ export class PlaylistRenderer {
 
         if (p.items.length === 0) {
             p.container.innerHTML = '';
-            const template = document.getElementById('playlist-empty-template');
-            const clone = template.content.cloneNode(true);
-            p.container.appendChild(clone);
+            // A library that could not be reached is still the user's: shown
+            // as offline, not as an empty playlist.
+            if (this.renderOfflineLibraries() === 0) {
+                const template = document.getElementById('playlist-empty-template');
+                const clone = template.content.cloneNode(true);
+                p.container.appendChild(clone);
+            }
             return;
         }
 
@@ -52,6 +57,7 @@ export class PlaylistRenderer {
         if (p.searchQuery) {
             this.renderSearchResults(p.searchQuery);
         } else {
+            this.renderOfflineLibraries();
             this.setupInfiniteScroll(p.container, tree, ROOT_LIST);
         }
 
@@ -120,6 +126,90 @@ export class PlaylistRenderer {
         );
         const countSpan = wrapper?.querySelector('.folder-count');
         if (countSpan) countSpan.textContent = `(${count})`;
+    }
+
+    /**
+     * Saved shared libraries whose machine could not be reached: a folder row
+     * each, marked offline, with a reload button that tries again in place
+     * (after connecting a VPN, say), the link's details, and remove, which
+     * stops restoring it. Without these the library simply vanished from the
+     * list on a refresh while the machine was out of reach, and getting it
+     * back meant pasting the link again.
+     * @returns {number} how many were shown
+     */
+    renderOfflineLibraries() {
+        const p = this.playlist;
+        const offline = p.state.offlineRemoteSources;
+        if (!offline?.size) return 0;
+        const template = /** @type {HTMLTemplateElement|null} */ (document.getElementById('playlist-folder-header-template'));
+        if (!template) return 0;
+        let shown = 0;
+        for (const [source, reason] of offline) {
+            // Coming back: its own folder is streaming in, and says so.
+            if (p.items.some(i => i.remoteSource === source)) continue;
+            shown++;
+            const clone = /** @type {DocumentFragment} */ (template.content.cloneNode(true));
+            const header = /** @type {HTMLElement} */ (clone.querySelector('.playlist-folder-header'));
+            const toggle = header.querySelector('.playlist-toggle');
+            const folderName = /** @type {HTMLElement} */ (header.querySelector('.folder-name'));
+            const removeBtn = /** @type {HTMLButtonElement} */ (header.querySelector('.folder-remove-btn'));
+            const name = nameOf(source);
+            const retrying = p.state.loadingRemoteSources.has(source);
+
+            toggle?.classList.add(retrying ? 'loading' : 'offline');
+            if (toggle && !retrying) toggle.textContent = '';
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = name;
+            nameSpan.className = 'folder-offline-name';
+            const status = document.createElement('span');
+            status.className = `folder-scan-status${retrying ? ' scanning' : ' failed'}`;
+            status.textContent = retrying ? 'connecting…' : 'offline';
+            folderName.append(nameSpan, status);
+            header.title = retrying ? `Connecting to ${name}` : `Could not reach ${name}: ${reason}. Reload once it is reachable.`;
+
+            const infoBtn = document.createElement('button');
+            infoBtn.className = 'playlist-action-btn folder-info-btn';
+            infoBtn.title = 'Library details and share link';
+            infoBtn.setAttribute('aria-label', `Details for ${name}`);
+            infoBtn.innerHTML = '<svg width="14" height="14" fill="currentColor"><use href="assets/icons/sprite.svg#icon-info"></use></svg>';
+            infoBtn.style.marginRight = '5px';
+            infoBtn.onclick = (e) => { e.stopPropagation(); p.remoteLibraries.showInfo(source); };
+            header.insertBefore(infoBtn, removeBtn);
+
+            const refreshBtn = document.createElement('button');
+            refreshBtn.className = 'playlist-action-btn folder-refresh-btn';
+            refreshBtn.title = 'Try again';
+            refreshBtn.setAttribute('aria-label', `Try reaching ${name} again`);
+            refreshBtn.innerHTML = '<svg width="14" height="14" fill="currentColor"><use href="assets/icons/sprite.svg#icon-loop"></use></svg>';
+            if (retrying) refreshBtn.classList.add('spinning');
+            refreshBtn.disabled = retrying;
+            const retry = (/** @type {Event} */ e) => {
+                e.stopPropagation();
+                if (p.state.loadingRemoteSources.has(source)) return;
+                refreshBtn.classList.add('spinning');
+                p.remoteLibraries.retry(source);
+            };
+            refreshBtn.onclick = retry;
+            header.insertBefore(refreshBtn, removeBtn);
+            // The whole row tries again too: it has no drawer to open.
+            const info = /** @type {HTMLElement|null} */ (header.querySelector('.playlist-folder-info'));
+            if (info) {
+                info.onclick = retry;
+                Object.assign(info.style, { flex: '1', display: 'flex', alignItems: 'center', minWidth: '0', gap: '8px' });
+            }
+            Object.assign(folderName.style, { display: 'flex', flex: '1', minWidth: '0', alignItems: 'center' });
+
+            removeBtn.title = 'Remove this library';
+            removeBtn.setAttribute('aria-label', `Remove library ${name}`);
+            removeBtn.onclick = (e) => { e.stopPropagation(); p.remoteLibraries.forget(source); };
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'playlist-folder offline';
+            wrapper.dataset.offlineSource = source;
+            wrapper.appendChild(header);
+            p.container.appendChild(wrapper);
+        }
+        return shown;
     }
 
     renderSearchResults(query) {
