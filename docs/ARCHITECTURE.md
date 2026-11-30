@@ -239,4 +239,4 @@ with their own `MediaProcessor` call.
 | `edit-panel-test`, `processing-test` | the edit and export flows |
 | `stall-test`, `buffering-guard-test` | a source slower than the video: the player waits for data and skips nothing, before and after a seek; when it holds the clock and lets go |
 | `offline-test` | after one visit, the player opens and plays a local file with the network off |
-| `bench-test` | first frame, seek, dropped frames, memory, playlist render, against budgets |
+| `bench-test` | first frame, seek, dropped frames, memory, playlist render (2,000 items, and a 20,000-item library in folders), against budgets |
