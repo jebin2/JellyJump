@@ -2,7 +2,10 @@
 
 What changed in each release, from the commit subjects. Newest first.
 
-## 0.6.0 — 2026-12-01
+## 0.6.1 — 2026-12-01
+
+The first desktop release with everything below: 0.6.0 was tagged, but its
+desktop build stopped before any installer was made.
 
 ### Playing
 - **Play backwards**, with the sound backwards too: a direction button on the
@@ -60,6 +63,12 @@ What changed in each release, from the commit subjects. Newest first.
   `SHA256SUMS.txt`.
 - The player is used only through its public API and events; all of `shared/`
   is type-checked under `strict`.
+
+## 0.6.0 — 2026-12-01
+
+Tagged, not released: the desktop build failed (Electron 45.5 fetches its
+binary on first use, not on install, and the release check looked for it
+before that). Its changes are in 0.6.1.
 
 ## 0.5.1 — 2026-11-05
 
