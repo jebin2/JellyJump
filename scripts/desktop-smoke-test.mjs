@@ -15,6 +15,7 @@ import { _electron as electron } from 'playwright-core';
 import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
 
 // A profile of its own, thrown away after: the test must not read or write
 // the user's real config, and must not collide with a JellyJump already
@@ -26,6 +27,13 @@ process.on('exit', () => {
 });
 
 const ROOT = resolve(import.meta.dirname, '..');
+/**
+ * The Electron binary, as the electron package names it. Asked, not assumed
+ * to be in dist/ already: since 45.5 the package fetches the binary the first
+ * time it is asked for its path, not on install, so after `npm ci` dist/ is
+ * empty and a spawn of the path there fails with ENOENT.
+ */
+const ELECTRON = createRequire(join(ROOT, 'desktop/package.json'))('electron');
 let pass = 0, fail = 0;
 const check = (ok, label) => { if (ok) { pass++; console.log(`  PASS  ${label}`); } else { fail++; console.log(`  FAIL  ${label}`); } };
 
@@ -62,7 +70,7 @@ if (process.platform === 'linux') {
     const { spawn } = await import('node:child_process');
     // No sandbox flags; only the throwaway profile, without which a JellyJump
     // already running makes this launch exit at once and prove nothing.
-    const child = spawn(resolve(ROOT, 'desktop/node_modules/electron/dist/electron'), ['.', `--user-data-dir=${PROFILE}-plain`], {
+    const child = spawn(ELECTRON, ['.', `--user-data-dir=${PROFILE}-plain`], {
         cwd: resolve(ROOT, 'desktop'), stdio: ['ignore', 'ignore', 'pipe'],
         env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     });
@@ -77,7 +85,7 @@ if (process.platform === 'linux') {
 const app = await electron.launch({
     args: ['.', '--no-sandbox', `--user-data-dir=${PROFILE}`],
     cwd: resolve(ROOT, 'desktop'),
-    executablePath: resolve(ROOT, 'desktop/node_modules/electron/dist/electron'),
+    executablePath: ELECTRON,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
 });
 
@@ -165,7 +173,7 @@ await app.close();
 const again = await electron.launch({
     args: ['.', '--no-sandbox', `--user-data-dir=${PROFILE}`],
     cwd: resolve(ROOT, 'desktop'),
-    executablePath: resolve(ROOT, 'desktop/node_modules/electron/dist/electron'),
+    executablePath: ELECTRON,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
 });
 try {
