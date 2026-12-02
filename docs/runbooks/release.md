@@ -27,6 +27,12 @@ Diagnostics shows it, with the build id, which is the commit).
 
 ## A desktop release
 
+A pull request that touches `desktop/` launches the app on Linux
+(`desktop-check.yml`), so an Electron update that breaks it shows there and
+not after the tag. Name the release branch `release-0.6.0`, not
+`release/0.6.0`: the site's branch is called `release`, and git cannot have
+both.
+
 1. **Prepare**, on a branch from an up-to-date `main`:
 
    ```bash
