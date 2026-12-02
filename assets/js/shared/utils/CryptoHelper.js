@@ -3,7 +3,7 @@
  * CryptoHelper — shared AES-256-CTR + HMAC-SHA256 + PBKDF2 primitives.
  *
  * These back the JJC4 re-encoding-resistant format (see PlatformCrypto):
- *   - PBKDF2 (100k iter) derives 512 bits from password + salt: first 256 for
+ *   - PBKDF2 (600k rounds; as many as the header says when reading) derives 512 bits from password + salt: first 256 for
  *     the AES-CTR key, second 256 for the HMAC key.
  *   - AES-256-CTR provides confidentiality (streaming XOR, no quality loss).
  *   - HMAC-SHA256 provides integrity, verified in constant time before any
@@ -13,16 +13,18 @@ export class CryptoHelper {
     static SALT_SIZE = 16;
     static IV_SIZE = 16;
     static HMAC_SIZE = 32;
-    static PBKDF2_ITERATIONS = 100_000;
+    /** For new carriers (OWASP's figure for PBKDF2-SHA-256). The header stores it. */
+    static PBKDF2_ITERATIONS = 600_000;
 
     /**
      * Derive AES-256-CTR key and HMAC-SHA256 key from password + salt via PBKDF2.
      * Derives 512 bits: first 256 for AES, second 256 for HMAC.
      * @param {string} password
      * @param {Uint8Array} salt
+     * @param {number} rounds
      * @returns {Promise<{aesKey: CryptoKey, hmacKey: CryptoKey}>}
      */
-    static async deriveKeys(password, salt) {
+    static async deriveKeys(password, salt, rounds) {
         const keyMaterial = await crypto.subtle.importKey(
             'raw',
             new TextEncoder().encode(password),
@@ -32,7 +34,7 @@ export class CryptoHelper {
         );
 
         const bits = await crypto.subtle.deriveBits(
-            { name: 'PBKDF2', salt: /** @type {BufferSource} */ (salt), iterations: CryptoHelper.PBKDF2_ITERATIONS, hash: 'SHA-256' },
+            { name: 'PBKDF2', salt: /** @type {BufferSource} */ (salt), iterations: rounds, hash: 'SHA-256' },
             keyMaterial,
             512
         );
@@ -106,6 +108,14 @@ export class CryptoHelper {
         const buf = data instanceof Blob ? await data.arrayBuffer() : data;
         const sig = await crypto.subtle.sign('HMAC', hmacKey, /** @type {BufferSource} */ (buf));
         return new Uint8Array(sig);
+    }
+
+    /**
+     * @param {Uint8Array} data
+     * @returns {Promise<Uint8Array>} 32-byte SHA-256
+     */
+    static async sha256(data) {
+        return new Uint8Array(await crypto.subtle.digest('SHA-256', /** @type {BufferSource} */ (data)));
     }
 
     /**
