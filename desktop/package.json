@@ -68,7 +68,7 @@
     }
   },
   "keywords": [],
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",

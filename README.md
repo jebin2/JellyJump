@@ -119,3 +119,9 @@ own: a bug report is whatever the user copies from "Copy details" and chooses
 to send. The outside services it talks to (YouTube, Hugging Face for the
 subtitle model, public IPTV lists) are listed in
 `assets/js/shared/config/services.js`.
+
+## License
+
+[MIT](LICENSE), except the libraries in `assets/js/lib/`, which keep their
+own: [MediaBunny](https://github.com/Vanilagy/mediabunny) and its codec
+packages are MPL-2.0, [gif.js](https://github.com/jnordberg/gif.js) is MIT.
