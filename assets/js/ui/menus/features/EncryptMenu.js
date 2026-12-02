@@ -10,6 +10,9 @@ import encryptTemplates from '../templates/encrypt.html?raw';
 
 installTemplates(encryptTemplates);
 
+/** A carrier is made to be public, so its password can be guessed at offline. */
+const MIN_PASSWORD = 8;
+
 export class EncryptMenu {
     static async init(item, playlist) {
         Logger.log('Opening Encrypt Modal');
@@ -85,7 +88,7 @@ export class EncryptMenu {
                 if (platformLabel) platformLabel.textContent = 'RE-ENCODING RESISTANT';
                 if (platformInfo) {
                     platformInfo.innerHTML =
-                        "Encrypted data is embedded in the carrier video's pixel strip and audio track — " +
+                        "Encrypted data is embedded in the carrier video's picture — " +
                         'survives platform re-encoding (Twitter, YouTube, Telegram, etc).<br>Estimated output length: ' +
                         '<span class="encrypt-platform-duration font-mono" style="color:var(--accent-primary);">—</span>.';
                 }
@@ -147,7 +150,8 @@ export class EncryptMenu {
             }
             fileMetadata = await PlatformCrypto.readMetadata(probeSource);
             if (fileMetadata) {
-                Logger.log(`[EncryptMenu] Detected JJC4 file — ${JSON.stringify(fileMetadata)}`);
+                // Not its name or hint: the log is what a bug report copies.
+                Logger.log('[EncryptMenu] Detected JJC4 file');
                 // Pre-select decrypt mode
                 toggleCheckbox.checked = true;
                 currentMode = 'decrypt';
@@ -166,6 +170,11 @@ export class EncryptMenu {
 
             if (!password) {
                 errorMessage.textContent = 'Please enter a password.';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+            if (currentMode === 'encrypt' && password.length < MIN_PASSWORD) {
+                errorMessage.textContent = `Use at least ${MIN_PASSWORD} characters. A few unrelated words are best.`;
                 errorMessage.classList.remove('hidden');
                 return;
             }

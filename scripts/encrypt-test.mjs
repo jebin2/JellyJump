@@ -97,6 +97,53 @@ async function run(page, origin) {
     check(trip.detected, 'a carrier is recognised');
     check(!trip.falsePositive, 'an ordinary video is not');
 
+    // ── Version 5 carriers, and changed headers ──────────────────────────
+    const compat = await page.evaluate(async ({ origin, password }) => {
+        const { PlatformCrypto } = await import(`${origin}/assets/js/shared/utils/PlatformCrypto.js`);
+        const attempt = (blob, pw) => PlatformCrypto.decrypt(blob, pw)
+            .then(async (r) => ({ text: await r.blob.text(), name: r.metadata.name, type: r.blob.type }), (e) => ({ error: String(e.message) }));
+
+        // Made by the app as it was before version 6.
+        const v5 = await (await fetch(`${origin}/scripts/fixtures/carrier-v5.mp4`)).blob();
+        const old = await attempt(v5, password);
+        const oldWrong = await attempt(v5, 'not-the-password');
+
+        // A version 6 carrier whose header is changed on its way in, as
+        // someone who can edit the carrier could: the right password must not
+        // open it.
+        const carrier = await PlatformCrypto.encrypt(new Blob(['six']), password, { filename: 'six.mp4', hint: 'a hint' });
+        const read = PlatformCrypto._readVideoHeader;
+        const withHeader = async (change) => {
+            PlatformCrypto._readVideoHeader = async (...args) => {
+                const bytes = await read.apply(PlatformCrypto, args);
+                change(bytes, new DataView(bytes.buffer, bytes.byteOffset));
+                return bytes;
+            };
+            try { return await attempt(carrier, password); } finally { PlatformCrypto._readVideoHeader = read; }
+        };
+        return {
+            old, oldWrong,
+            version: await withHeader((b, v) => { window.__v = v.getUint16(4); }).then((r) => ({ v: window.__v, ...r })),
+            nonce: await withHeader((b) => { b[30] ^= 1; }),
+            hint: await withHeader((b) => { b[b.length - 4] ^= 1; }),
+            downgrade: await withHeader((b, v) => v.setUint16(4, 5)),
+            rounds: await withHeader((b, v) => v.setUint32(40, 0xFFFFFFFF)),
+            newer: await withHeader((b, v) => v.setUint16(4, 7)),
+        };
+    }, { origin, password: PASSWORD });
+
+    console.log('\ncarriers from before version 6');
+    check(compat.old.text?.startsWith('A JellyJump carrier written by format version 5') && compat.old.name === 'v5.txt',
+        `still open with their password (${compat.old.error ?? compat.old.name})`);
+    check(/integrity/i.test(compat.oldWrong.error || ''), 'and not with another');
+
+    console.log('\na version 6 header cannot be changed');
+    check(compat.version.v === 6 && compat.version.text === 'six', `untouched, it opens (version ${compat.version.v})`);
+    for (const [what, r] of [['the nonce', compat.nonce], ['the hint', compat.hint], ['the version, to 5', compat.downgrade], ['the key rounds', compat.rounds]]) {
+        check(/integrity/i.test(r.error || ''), `changing ${what} is refused: ${JSON.stringify(r.error ?? r)}`);
+    }
+    check(/newer version/.test(compat.newer.error || ''), `a later version says to update: ${JSON.stringify(compat.newer.error)}`);
+
     // ── Decrypt on play ──────────────────────────────────────────────────
     const prep = await page.evaluate(async ({ origin, password, hint }) => {
         const { PlatformCrypto } = await import(`${origin}/assets/js/shared/utils/PlatformCrypto.js`);
@@ -189,6 +236,26 @@ async function run(page, origin) {
     check(replayed?.asked === false, 'no second password prompt');
     check(replayed !== null && Math.abs(replayed.duration - 2) < 0.2,
         `and it is still the payload playing, not the carrier (duration ${replayed?.duration})`);
+
+    // ── The Encrypt dialog's password rule ───────────────────────────────
+    const rule = await page.evaluate(async ({ origin }) => {
+        const { EncryptMenu } = await import(`${origin}/assets/js/ui/menus/features/EncryptMenu.js`);
+        const original = await (await fetch(`${origin}/scripts/fixtures/smoke.webm`)).blob();
+        await window.playlist.handleFiles([new File([original], 'plain.webm', { type: 'video/webm' })]);
+        await EncryptMenu.init(window.playlist.items.find(i => i.title === 'plain.webm'), window.playlist);
+        const field = document.querySelector('.encrypt-password');
+        const root = field.closest('.mb-modal') ?? document;
+        const tryWith = (pw) => {
+            field.value = pw;
+            root.querySelector('.encrypt-confirm').value = `${pw}-differs`;
+            root.querySelector('.encrypt-btn').click();
+            return root.querySelector('.error-message').textContent;
+        };
+        return { short: tryWith('seven77'), long: tryWith('eight888') };
+    }, { origin });
+    console.log('\nthe Encrypt dialog');
+    check(/at least 8/.test(rule.short), `refuses a 7-character password: ${JSON.stringify(rule.short)}`);
+    check(/do not match/.test(rule.long), `takes 8, and goes on to the confirmation: ${JSON.stringify(rule.long)}`);
 }
 
 // --- harness ----------------------------------------------------------------

@@ -31,14 +31,17 @@
  *   Hard cap: the header's 32-bit payload size, 4 GiB. Shard indices are
  *   32-bit too, below the header range, so they never bind first.
  *
- * Crypto: AES-256-CTR + HMAC-SHA256 + PBKDF2 (100k iter), CryptoHelper.
+ * Crypto: AES-256-CTR + HMAC-SHA256 + PBKDF2, CryptoHelper.
  * Header layout: JJC4Header.js. Design and review: docs/adr/0011.
  * Detection: the "JJC4" magic in the header frames of the video strip.
  */
 
 import { Logger } from './Logger.js';
 import { CryptoHelper } from './CryptoHelper.js';
-import { MAGIC, VERSION, FIXED_SIZE, MAX_PAYLOAD, encodeHeader, parseHeader, safeMediaType } from './JJC4Header.js';
+import {
+    MAGIC, VERSION, VERSION_5, FIXED_SIZE, MAX_PAYLOAD,
+    encodeHeader, setHmac, macInput, validRounds, parseHeader, safeMediaType,
+} from './JJC4Header.js';
 import {
     decodeFrame, decodeFrameFromLuma,
     planShards, interleavedShardOrder, assembleShardsRS,
@@ -111,7 +114,8 @@ export class PlatformCrypto {
         let t = performance.now();
         const salt = crypto.getRandomValues(new Uint8Array(CryptoHelper.SALT_SIZE));
         const iv   = crypto.getRandomValues(new Uint8Array(CryptoHelper.IV_SIZE));
-        const { aesKey, hmacKey } = await CryptoHelper.deriveKeys(password, salt);
+        const rounds = CryptoHelper.PBKDF2_ITERATIONS;
+        const { aesKey, hmacKey } = await CryptoHelper.deriveKeys(password, salt, rounds);
         step(1, `keys derived (PBKDF2) in ${ms(t, performance.now())}`);
 
         t = performance.now();
@@ -122,11 +126,6 @@ export class PlatformCrypto {
         await CryptoHelper._xorRegion(ciphertext, 0, ciphertext.length, aesKey, iv, 0);
         step(3, `AES-256-CTR encrypt (${(ciphertext.length / 1048576).toFixed(2)} MB) in ${ms(t, performance.now())}`);
         progress(0.25);
-
-        t = performance.now();
-        const hmac = await CryptoHelper._computeHmac(hmacKey, ciphertext);
-        step(4, `HMAC-SHA256 integrity tag in ${ms(t, performance.now())}`);
-        progress(0.35);
 
         // ── Step 2: Build the header (layout in JJC4Header.js) ─────────────
         /** @type {import('./JJC4Header.js').Metadata} */
@@ -153,7 +152,12 @@ export class PlatformCrypto {
             throw new Error(`File too large to encrypt in memory: ${(payloadSize / 1048576).toFixed(1)} MB. A save location is required to stream the carrier to disk.`);
         }
 
-        const headerBytes = encodeHeader({ payloadSize, salt, iv, hmac, metadata });
+        t = performance.now();
+        const headerBytes = encodeHeader({ payloadSize, salt, iv, rounds, metadata });
+        setHmac(headerBytes, await CryptoHelper._computeHmac(hmacKey,
+            macInput(headerBytes, await CryptoHelper.sha256(ciphertext))));
+        step(4, `HMAC-SHA256 over the header and the ciphertext in ${ms(t, performance.now())}`);
+        progress(0.35);
 
         // The header rides in the video strip, split across as many frames as
         // it needs -- one, unless the filename and hint are long.
@@ -258,7 +262,7 @@ export class PlatformCrypto {
         }
         progress(0.15);
 
-        const { version, payloadSize, salt, iv, hmac: storedHmac, metadata } = parseHeader(headerBytes);
+        const { version, payloadSize, salt, iv, rounds, hmac: storedHmac, metadata } = parseHeader(headerBytes);
 
         // No file name or hint in the log: the ring is what a bug report copies.
         Logger.log(`[PlatformCrypto] Header parsed — version=${version} payloadSize=${payloadSize} B, meta=${Object.keys(metadata).join(',')}`);
@@ -266,9 +270,15 @@ export class PlatformCrypto {
 
         // Reed–Solomon shards — derive the identical plan the encoder used
         // from (payloadSize, rs) alone.
-        if (version !== VERSION) {
-            throw new Error(`Unsupported JJC version ${version} (this build reads ${VERSION}). `
+        if (version > VERSION) {
+            throw new Error('This video was encrypted by a newer version of JellyJump. Update to open it.');
+        }
+        if (version !== VERSION && version !== VERSION_5) {
+            throw new Error(`Unsupported JJC version ${version} (this build reads ${VERSION_5} and ${VERSION}). `
                 + 'Carriers made before the header moved into the video strip cannot be read.');
+        }
+        if (!validRounds(rounds)) {
+            throw new Error('Integrity check failed. The file was changed after it was encrypted.');
         }
         const rs = Array.isArray(metadata.rs) && metadata.rs.length === 2
             ? metadata.rs : [RS_DATA_SHARDS, RS_PARITY_SHARDS];
@@ -345,10 +355,13 @@ export class PlatformCrypto {
         progress(0.82);
 
         // ── Step 3: Verify HMAC + decrypt ────────────────────────────────
-        const { aesKey, hmacKey } = await CryptoHelper.deriveKeys(password, salt);
+        const { aesKey, hmacKey } = await CryptoHelper.deriveKeys(password, salt, rounds);
         Logger.log('[PlatformCrypto] Keys derived');
 
-        const computedHmac = await CryptoHelper._computeHmac(hmacKey, ciphertext);
+        // Version 5 signed the ciphertext alone.
+        const computedHmac = await CryptoHelper._computeHmac(hmacKey, version === VERSION_5
+            ? ciphertext
+            : macInput(headerBytes, await CryptoHelper.sha256(ciphertext)));
         if (!CryptoHelper._constantTimeEqual(storedHmac, computedHmac)) {
             throw new Error('Integrity check failed. File tampered or wrong password.');
         }

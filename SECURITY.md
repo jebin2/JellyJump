@@ -43,8 +43,10 @@ Not in scope: an attacker who controls the user's device or browser, or
 their unlocked desktop session; a malicious browser extension; what a
 platform does with a carrier the user uploads to it.
 
-Known open items: the encryption header is not covered by the HMAC and the
-PBKDF2 round count is low (ADR 0011, findings F1–F3).
+Known limit: carriers encrypted by 0.6.1 or older (format version 5) keep
+their weaker protection: the header is not covered by the HMAC, and the key
+takes 100,000 PBKDF2 rounds, not 600,000 (ADR 0011, findings F1 and F2).
+Encrypt the original again to get the newer format.
 
 ## Data the app keeps, and where
 
