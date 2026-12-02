@@ -74,7 +74,7 @@ try {
 
     await page.goto(new URL('player.html', site).href);
     // The service worker reloads the page once to make it cross-origin
-    // isolated, so wait for the player on the page that stays.
+    // isolated; this can be the page before that or the one after.
     await page.waitForFunction(() => !!window.player && !!window.jellyjump, null, { timeout: 90000 });
 
     console.log('\nthe player');
@@ -82,6 +82,9 @@ try {
     const isolated = await page.waitForFunction(() => window.crossOriginIsolated, null, { timeout: 30000 })
         .then(() => true, () => false);
     check(isolated, 'cross-origin isolated (the service worker works at this path)');
+    // The player seen above may have been the one before that reload; the
+    // page that stays is isolated before its own player is up.
+    await page.waitForFunction(() => !!window.player && !!window.playlist && !!window.jellyjump, null, { timeout: 90000 });
 
     const opened = await page.evaluate(async () => {
         const p = window.player;
