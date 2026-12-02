@@ -2,6 +2,23 @@
 
 What changed in each release, from the commit subjects. Newest first.
 
+## 0.7.0 — 2026-12-02
+
+### Encryption
+Videos encrypted from this version on do not open in 0.6.1 or older, so
+whoever you share them with needs to update. Videos encrypted before still
+open.
+
+- A shared encrypted video that someone has altered, its name and hint
+  included, no longer unlocks.
+- Passwords are much harder to guess. Unlocking takes a moment longer.
+- The Encrypt dialog asks for at least 8 characters.
+- An encrypted file's name and hint are no longer written to the log that a
+  bug report copies.
+
+### Project
+- JellyJump is now under the MIT license.
+
 ## 0.6.1 — 2026-12-01
 
 The first desktop release with everything below: 0.6.0 was tagged, but its
