@@ -37,7 +37,6 @@ console.log('\nmoving the old keys');
     const s = fakeStorage({
         'jellyjump-speed': '1.5',
         'controlBarMode': 'fixed',
-        'jellyjump-debug': '1',
         'jellyjump-edit-history': JSON.stringify({ x: { originalId: 'a', steps: [] } }),
         'jellyjump-remote-libraries': JSON.stringify(['https://lib.example/s/1']),
         'jellyjump-load-guard': JSON.stringify({ id: 'q', at: 5 }),
@@ -46,11 +45,10 @@ console.log('\nmoving the old keys');
     const Settings = await load(s);
     check(Settings.get('speed') === 1.5, 'speed comes back as a number');
     check(Settings.get('controlBarMode') === 'fixed', 'control bar mode, a bare string before, comes back');
-    check(Settings.get('debug') === true, 'the debug flag comes back as true');
     check(Settings.get('editHistory')?.x?.originalId === 'a', 'the edit history comes back as an object');
     check(Settings.get('remoteLibraries')?.[0] === 'https://lib.example/s/1', 'saved library links come back');
     check(Settings.get('loadGuard')?.id === 'q', 'the load guard comes back');
-    const oldLeft = ['jellyjump-speed', 'controlBarMode', 'jellyjump-debug', 'jellyjump-edit-history',
+    const oldLeft = ['jellyjump-speed', 'controlBarMode', 'jellyjump-edit-history',
         'jellyjump-remote-libraries', 'jellyjump-load-guard'].filter((k) => s.data.has(k));
     check(oldLeft.length === 0, `the old keys are gone (${oldLeft})`);
     check(s.data.get('jj:speed') === '1.5', 'stored under the jj: prefix, as JSON');
@@ -67,10 +65,9 @@ console.log('\na value under the new name wins over an old one');
 
 console.log('\nan old value that is not usable');
 {
-    const s = fakeStorage({ 'jellyjump-speed': 'fast', 'jellyjump-debug': '0' });
+    const s = fakeStorage({ 'jellyjump-speed': 'fast' });
     const Settings = await load(s);
     check(Settings.get('speed', 1) === 1, 'a speed that is not a number is not moved; the default applies');
-    check(Settings.get('debug', false) === false, 'debug off is not moved');
 }
 
 console.log('\nget, set, remove');
@@ -123,9 +120,9 @@ console.log('\nblocked storage');
 console.log('\nno storage at all (a worker)');
 {
     const Settings = await load(undefined);
-    check(Settings.get('debug', false) === false, 'reads give the default');
-    Settings.set('debug', true);
-    check(Settings.get('debug', false) === true, 'and values set are kept in memory');
+    check(Settings.get('speed', 1) === 1, 'reads give the default');
+    Settings.set('speed', 2);
+    check(Settings.get('speed', 1) === 2, 'and values set are kept in memory');
 }
 
 console.log('\nclearAll');

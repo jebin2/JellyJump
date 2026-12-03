@@ -172,7 +172,6 @@
  * @typedef {Object} SettingsValues
  * @property {number} speed - playback speed, 0.25–2
  * @property {'overlay'|'fixed'} controlBarMode
- * @property {boolean} debug - logging outside localhost
  * @property {Record<string, EditHistoryRecord>} editHistory - by working copy id
  * @property {string[]} remoteLibraries - shared-library links to open again
  * @property {Record<string, string>} remoteLibraryNames - each shared library's name, by link
