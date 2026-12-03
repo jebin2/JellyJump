@@ -102,7 +102,7 @@
                         <label class="text-xs font-bold">Duration</label>
                         <span class="slideshow-trans-dur-val text-xs font-bold text-accent">0.5s</span>
                     </div>
-                    <input type="range" class="quality-slider slideshow-trans-dur-slider w-full" min="0.3" max="2.0"
+                    <input type="range" aria-label="Transition length" class="quality-slider slideshow-trans-dur-slider w-full" min="0.3" max="2.0"
                         step="0.1" value="0.5">
                     <div class="flex-between mt-xs text-xs text-secondary">
                         <span>0.3s</span>
@@ -173,8 +173,8 @@
                     <div class="slideshow-range-track">
                         <div class="slideshow-range-fill"></div>
                     </div>
-                    <input type="range" class="slideshow-audio-start" min="0" step="0.01" value="0">
-                    <input type="range" class="slideshow-audio-end" min="0" step="0.01" value="0">
+                    <input type="range" aria-label="Audio start" class="slideshow-audio-start" min="0" step="0.01" value="0">
+                    <input type="range" aria-label="Audio end" class="slideshow-audio-end" min="0" step="0.01" value="0">
                 </div>
                 <div class="flex-between text-xs text-secondary mt-xs">
                     <span class="slideshow-audio-start-label">0:00</span>
@@ -190,8 +190,7 @@
     <div class="slideshow-item slideshow-row-grid items-center px-xs py-xs rounded border border-transparent"
         draggable="true">
         <!-- Drag handle -->
-        <div class="slideshow-item-drag text-muted"
-            style="cursor:grab; user-select:none; font-size:16px; text-align:center; line-height:1;">&#8597;</div>
+        <div class="slideshow-item-drag"></div>
         <!-- Thumbnail -->
         <div style="width:52px;height:48px;background:#000;border-radius:3px;overflow:hidden;">
             <img style="width:100%;height:100%;object-fit:cover;" alt="">
@@ -204,7 +203,7 @@
             <span class="text-xs text-secondary flex-shrink-0">s</span>
         </div>
         <!-- Remove -->
-        <button class="slideshow-item-remove text-muted" title="Remove"
+        <button class="slideshow-item-remove text-muted" title="Remove" aria-label="Remove"
             style="background:none;border:none;cursor:pointer;padding:2px;display:flex;align-items:center;justify-content:center;border-radius:3px;width:100%;">
             <svg width="14" height="14" fill="currentColor">
                 <use href="assets/icons/sprite.svg#icon-close"></use>

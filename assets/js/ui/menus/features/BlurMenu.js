@@ -265,11 +265,13 @@ export class BlurMenu {
                 // Time input change handlers
                 startInput.onchange = (e) => {
                     const val = parseTime(e.target.value);
-                    if (val !== null) area.startTime = val;
+                    if (val !== null) area.startTime = Math.min(val, player.duration);
+                    e.target.value = formatTime(area.startTime);
                 };
                 endInput.onchange = (e) => {
                     const val = parseTime(e.target.value);
-                    if (val !== null) area.endTime = val;
+                    if (val !== null) area.endTime = Math.min(val, player.duration);
+                    e.target.value = formatTime(area.endTime);
                 };
 
                 // X/Y/W/H input change handlers
@@ -322,10 +324,18 @@ export class BlurMenu {
 
         elements.processBtn.onclick = async () => {
             if (state.blurAreas.length === 0) {
-                elements.messages.error.textContent = "No blur areas defined.";
+                elements.messages.error.textContent = "Draw a box on the video first.";
                 elements.messages.error.classList.remove('hidden');
                 return;
             }
+
+            const backwards = state.blurAreas.findIndex(area => area.endTime <= area.startTime);
+            if (backwards >= 0) {
+                elements.messages.error.textContent = `Blur Area #${backwards + 1} ends before it starts.`;
+                elements.messages.error.classList.remove('hidden');
+                return;
+            }
+            elements.messages.error.classList.add('hidden');
 
             // De-select to hide box overlay
             updateSelection(-1);

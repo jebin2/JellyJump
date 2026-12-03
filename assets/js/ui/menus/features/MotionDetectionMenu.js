@@ -72,8 +72,8 @@ export class MotionDetectionMenu {
 
         // Sensitivity slider labels (for motion: High=more sensitive, Low=less)
         const sensitivityLabels = { 1: 'High', 2: 'Medium', 3: 'Low' };
-        // Map sensitivity to threshold (High=0.03, Medium=0.05, Low=0.08)
-        const sensitivityToThreshold = { 1: 0.03, 2: 0.05, 3: 0.08 };
+        // How much of the picture has to change
+        const sensitivityToThreshold = { 1: 0.01, 2: 0.03, 3: 0.08 };
 
         sensitivitySlider.addEventListener('input', () => {
             sensitivityValue.textContent = sensitivityLabels[sensitivitySlider.value];

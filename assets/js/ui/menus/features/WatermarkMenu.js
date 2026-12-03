@@ -114,10 +114,7 @@ export class WatermarkMenu {
                         ctx.drawImage(wm._previewImage, x, y, w, h);
                     } else if (wm.type === 'text' && wm.text) {
                         // Scale font to fit the watermark box
-                        const charCount = Math.max(1, wm.text.length);
-                        const widthBased = w / (charCount * 0.6);
-                        const heightBased = h * 0.8;
-                        const fontSize = Math.max(8, Math.min(widthBased, heightBased));
+                        const fontSize = fitFontSize(wm.text, w, h);
 
                         ctx.font = `bold ${fontSize}px sans-serif`;
                         ctx.textAlign = 'center';
@@ -356,11 +353,13 @@ export class WatermarkMenu {
                 // Time input change handlers
                 startInput.onchange = () => {
                     const val = parseTime(startInput.value);
-                    if (val !== null) area.startTime = val;
+                    if (val !== null) area.startTime = Math.min(val, player.duration);
+                    startInput.value = formatTime(area.startTime);
                 };
                 endInput.onchange = () => {
                     const val = parseTime(endInput.value);
-                    if (val !== null) area.endTime = val;
+                    if (val !== null) area.endTime = Math.min(val, player.duration);
+                    endInput.value = formatTime(area.endTime);
                 };
 
                 // X/Y/W/H input change handlers
@@ -413,10 +412,22 @@ export class WatermarkMenu {
 
         elements.processBtn.onclick = async () => {
             if (state.watermarkAreas.length === 0) {
-                elements.messages.error.textContent = "No watermark areas defined.";
+                elements.messages.error.textContent = "Draw a box on the video first.";
                 elements.messages.error.classList.remove('hidden');
                 return;
             }
+
+            // Nothing would be drawn for these.
+            const empty = state.watermarkAreas.findIndex(wm => wm.type === 'image' ? !wm.imageFile : !wm.text.trim());
+            const backwards = state.watermarkAreas.findIndex(wm => wm.endTime <= wm.startTime);
+            if (empty >= 0 || backwards >= 0) {
+                elements.messages.error.textContent = empty >= 0
+                    ? `Watermark #${empty + 1} has no ${state.watermarkAreas[empty].type === 'image' ? 'image' : 'text'} yet.`
+                    : `Watermark #${backwards + 1} ends before it starts.`;
+                elements.messages.error.classList.remove('hidden');
+                return;
+            }
+            elements.messages.error.classList.add('hidden');
 
             updateSelection(-1);
 
@@ -456,6 +467,17 @@ export class WatermarkMenu {
 }
 
 /**
+ * The size at which a text fits its box. The preview and the export use the
+ * same one, or the saved text is another size than the one that was placed.
+ * @param {string} text
+ * @param {number} width
+ * @param {number} height
+ */
+function fitFontSize(text, width, height) {
+    return Math.max(8, Math.min(width / (Math.max(1, text.length) * 0.6), height * 0.8));
+}
+
+/**
  * One watermark as the processor takes it: its box rounded to pixels, and a
  * text one with its font sized to fit the box and placed in its middle.
  * @param {Object} wm - a watermark area from the editor
@@ -475,10 +497,7 @@ function toWatermarkConfig(wm) {
 
     if (wm.type === 'text') {
         // Pre-calculate font size and centering
-        const heightConstraint = wm.height * 0.8;
-        const charCount = Math.max(1, wm.text.length);
-        const widthConstraint = (wm.width * 0.9) / (charCount * 0.5);
-        const finalFontSize = Math.max(12, Math.min(heightConstraint, widthConstraint));
+        const finalFontSize = fitFontSize(wm.text, wm.width, wm.height);
 
         // Measure text for centering
         const tempCanvas = document.createElement('canvas');

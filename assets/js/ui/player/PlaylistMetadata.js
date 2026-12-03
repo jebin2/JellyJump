@@ -26,6 +26,29 @@ export const PlaylistMetadata = {
     },
 
     /**
+     * Items whose details were still being read when the page closed: they
+     * are saved as "Loading..." and nothing would read them again until they
+     * were played. A file read from disk (desktop) would be read whole for
+     * this, so it only loses the claim that it is loading; playing it fills
+     * the length in.
+     */
+    async _resumeInterruptedMetadata() {
+        for (const item of this.items.filter(i => i.duration === 'Loading...')) {
+            if (item.localPath || !item.isLocal) {
+                item.duration = '--:--';
+            } else {
+                try {
+                    await this.ensureMetadata(item);
+                } catch {
+                    item.duration = '--:--'; // its file is gone
+                }
+            }
+            this._updateItemUI(item);
+        }
+        this.save();
+    },
+
+    /**
      * Read one item's details if it has none yet (tools need them).
      * @param {Object} item
      */

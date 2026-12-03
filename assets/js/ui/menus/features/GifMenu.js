@@ -131,7 +131,7 @@ export class GifMenu {
         // Input Event Listeners
         startInput.addEventListener('change', () => {
             const time = parseTime(startInput.value);
-            if (!isNaN(time)) {
+            if (time !== null) {
                 startTime = Math.min(Math.max(0, time), duration);
                 if (startTime >= endTime) startTime = Math.max(0, endTime - 1);
                 updateUI();
@@ -145,7 +145,7 @@ export class GifMenu {
 
         endInput.addEventListener('change', () => {
             const time = parseTime(endInput.value);
-            if (!isNaN(time)) {
+            if (time !== null) {
                 endTime = Math.min(Math.max(0, time), duration);
                 if (endTime <= startTime) endTime = Math.min(duration, startTime + 1);
                 updateUI();

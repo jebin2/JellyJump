@@ -9,6 +9,9 @@ import cropTemplates from '../templates/crop.html?raw';
 
 installTemplates(cropTemplates);
 
+/** The smallest crop, in pixels of the video. */
+const MIN_CROP = 64;
+
 /**
  * Crop: drag a box over the main player's picture, and keep what is inside.
  */
@@ -52,8 +55,6 @@ export class CropMenu {
             preview: { scale: 1, offsetX: 0, offsetY: 0, displayWidth: 0, displayHeight: 0 },
         };
 
-        const MIN_SIZE = 40;
-
         // === STEP 1: The box goes over the main player's picture ===
         const stage = await lendPicture(modal, playlist);
         if (!stage) return;
@@ -69,7 +70,7 @@ export class CropMenu {
             updateBoxPosition(elements.cropBox, state);
             updateInputs(elements, state);
         };
-        const cleanup = setupDragHandlers(elements.cropOverlay, elements.cropBox, state, MIN_SIZE, onUpdate);
+        const cleanup = setupDragHandlers(elements.cropOverlay, elements.cropBox, state, MIN_CROP, onUpdate);
 
         // === STEP 4: Handle Inputs ===
         setupInputHandlers(elements, state);
@@ -130,12 +131,12 @@ function setupInputHandlers(elements, state) {
     const handleChange = () => {
         state.box.x = Math.max(0, parseInt(elements.inputs.left.value) || 0);
         state.box.y = Math.max(0, parseInt(elements.inputs.top.value) || 0);
-        state.box.width = Math.max(100, parseInt(elements.inputs.width.value) || 100);
-        state.box.height = Math.max(100, parseInt(elements.inputs.height.value) || 100);
+        state.box.width = Math.max(MIN_CROP, parseInt(elements.inputs.width.value) || MIN_CROP);
+        state.box.height = Math.max(MIN_CROP, parseInt(elements.inputs.height.value) || MIN_CROP);
 
         // Clamp to video bounds
-        state.box.x = Math.min(state.box.x, state.video.width - 100);
-        state.box.y = Math.min(state.box.y, state.video.height - 100);
+        state.box.x = Math.min(state.box.x, Math.max(0, state.video.width - MIN_CROP));
+        state.box.y = Math.min(state.box.y, Math.max(0, state.video.height - MIN_CROP));
         state.box.width = Math.min(state.box.width, state.video.width - state.box.x);
         state.box.height = Math.min(state.box.height, state.video.height - state.box.y);
 
@@ -145,7 +146,9 @@ function setupInputHandlers(elements, state) {
     };
 
     Object.values(elements.inputs).forEach(input => {
-        input.addEventListener('input', handleChange);
+        // Once a number is finished: on every key, "300" was clamped and
+        // rewritten at its first digit.
+        input.addEventListener('change', handleChange);
     });
 }
 
@@ -155,10 +158,15 @@ function setupCropButton(elements, state, item, playlist, modal) {
         const width = Math.floor(state.box.width / 2) * 2;
         const height = Math.floor(state.box.height / 2) * 2;
 
-        if (width < 64 || height < 64) {
-            showError(elements.messages.error, 'Crop must be at least 64px');
+        if (width < MIN_CROP || height < MIN_CROP) {
+            showError(elements.messages.error, `Crop must be at least ${MIN_CROP}px`);
             return;
         }
+        if (width >= state.video.width - 1 && height >= state.video.height - 1) {
+            showError(elements.messages.error, 'The box is the whole picture. Make it smaller first.');
+            return;
+        }
+        elements.messages.error.classList.add('hidden');
 
         showProgress(elements.progress, `Cropping to ${width}x${height}...`);
         await runMenuJob({

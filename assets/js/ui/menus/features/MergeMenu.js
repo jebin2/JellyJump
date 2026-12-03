@@ -3,8 +3,10 @@ import { Modal } from '../../Modal.js';
 import { MediaProcessor } from '../../../processing/MediaProcessor.js';
 import { MediaMetadata } from '../../../shared/utils/MediaMetadata.js';
 import { runMenuJob } from '../core/MenuJob.js';
+import { moveButtons } from '../core/MoveButtons.js';
 import { Toast } from '../../../shared/utils/Toast.js';
 import { installTemplates } from '../core/Templates.js';
+import { isAudioItem } from '../../player/PlaylistItemKind.js';
 import mergeTemplates from '../templates/merge.html?raw';
 
 installTemplates(mergeTemplates);
@@ -80,8 +82,9 @@ export class MergeMenu {
             }
 
             if (maxWidth > 0 && maxHeight > 0) {
-                widthInput.value = maxWidth;
-                heightInput.value = maxHeight;
+                // The encoder takes even sizes only.
+                widthInput.value = Math.ceil(maxWidth / 2) * 2;
+                heightInput.value = Math.ceil(maxHeight / 2) * 2;
                 maxResolutionHint.textContent = `Max detected: ${maxWidth}×${maxHeight}`;
             } else {
                 maxResolutionHint.textContent = 'Could not detect resolution';
@@ -114,7 +117,10 @@ export class MergeMenu {
             if (item.url && (item.url.includes('.m3u8') || item.url.includes('/hls/'))) return false;
 
             // Exclude audio files
-            if (item.isAudio) return false;
+            if (isAudioItem(item)) return false;
+
+            // A GIF made here is listed as a video, but there is no video in it
+            if (/\.gif$/i.test(item.title || '')) return false;
 
             // Check by type/mimeType/fileType properties
             const itemType = item.type || item.mimeType || item.fileType || '';
@@ -170,16 +176,32 @@ export class MergeMenu {
                     el.classList.remove('hover:bg-tertiary');
                 }
 
-                el.addEventListener('click', () => {
+                const add = () => {
                     // Always add to merge list (allowing duplicates)
                     selectedVideos.push(item);
                     renderAvailable();
                     renderSelected();
                     updateUI();
+                };
+                el.draggable = false;
+                el.setAttribute('role', 'button');
+                el.setAttribute('aria-label', `Add ${item.title}`);
+                el.tabIndex = 0;
+                el.addEventListener('click', add);
+                el.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    e.preventDefault();
+                    add();
+                    availableList.children[idx]?.focus();
                 });
 
                 availableList.appendChild(el);
             });
+        };
+
+        const moveSelected = (from, to) => {
+            selectedVideos.splice(to, 0, ...selectedVideos.splice(from, 1));
+            renderSelected();
         };
 
         // Helper: Render Selected Videos (Draggable)
@@ -202,6 +224,10 @@ export class MergeMenu {
                 titleEl.textContent = item.title;
                 titleEl.title = item.title;
                 el.querySelector('.item-dur').textContent = item.duration || '--:--';
+
+                el.prepend(moveButtons({
+                    list: selectedList, index: idx, count: selectedVideos.length, name: item.title, move: moveSelected,
+                }));
 
                 // Remove Button
                 el.querySelector('.remove-item-btn').addEventListener('click', (e) => {
@@ -240,10 +266,7 @@ export class MergeMenu {
                     const toIdx = idx;
 
                     if (fromIdx !== toIdx) {
-                        const movedItem = selectedVideos[fromIdx];
-                        selectedVideos.splice(fromIdx, 1);
-                        selectedVideos.splice(toIdx, 0, movedItem);
-                        renderSelected();
+                        moveSelected(fromIdx, toIdx);
                     }
                 });
 
@@ -262,14 +285,18 @@ export class MergeMenu {
         mergeBtn.addEventListener('click', async () => {
             if (selectedVideos.length < 2) return;
 
-            const targetWidth = parseInt(widthInput.value);
-            const targetHeight = parseInt(heightInput.value);
+            const targetWidth = Math.round(parseFloat(widthInput.value) / 2) * 2;
+            const targetHeight = Math.round(parseFloat(heightInput.value) / 2) * 2;
             const scaleMode = scaleSelect.value;
             const backgroundColor = bgColorInput.value;
 
             // Validate
             if (!targetWidth || !targetHeight || targetWidth < 128 || targetHeight < 128) {
                 Toast.show('Enter a resolution of at least 128×128.', 4000, true);
+                return;
+            }
+            if (targetWidth > 7680 || targetHeight > 7680) {
+                Toast.show('Enter a resolution of at most 7680×7680.', 4000, true);
                 return;
             }
 

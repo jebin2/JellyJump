@@ -27,7 +27,7 @@
  *        still holds the live stream this item refers to. Without it a webcam
  *        item cannot be restored, and it falls through to the ordinary paths
  *        exactly as it did before.
- * @returns {'needsReload'|'webcam'|'youtube'|'stream'|'fetch'|'local'}
+ * @returns {'needsReload'|'webcam'|'youtube'|'stream'|'image'|'fetch'|'local'}
  */
 export function classifyPlaylistItem(video, { hasWebcamStream = false } = {}) {
     if (!video) return 'local';
@@ -44,5 +44,26 @@ export function classifyPlaylistItem(video, { hasWebcamStream = false } = {}) {
         return 'stream';
     }
 
+    if (isGif(video)) return 'image';
+
     return video.blob_url ? 'local' : 'fetch';
+}
+
+/**
+ * Whether the item is a GIF: the GIF tool puts its results in the playlist.
+ * @param {object} item
+ */
+export function isGif(item) {
+    return !!item?.isLocal && /\.gif$/i.test(item.title || '');
+}
+
+/**
+ * Whether the item is sound without a picture: an audio file, or an audio
+ * track a tool took out of a video.
+ * @param {object} item
+ */
+export function isAudioItem(item) {
+    return !!item && !item.isYouTube
+        && (!!item.isAudio || !!item.isAudioOnly
+            || /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|wma)$/i.test(item.title || ''));
 }

@@ -87,12 +87,26 @@ export class ExportMenu {
         await playlist.ensureMetadata(item);
         let duration = 0;
         if (typeof item.duration === 'string' && item.duration !== '--:--') {
-            duration = parseTime(item.duration);
+            duration = parseTime(item.duration) ?? 0;
         }
         startInput.value = formatTime(0);
         endInput.value = formatTime(duration);
 
+        const errorMessage = content.querySelector('.error-message');
         exportBtn.addEventListener('click', async () => {
+            // Checked before the job starts: an unreadable time used to count
+            // as "from the start" or "to the end" without saying so.
+            const start = startInput.value.trim() ? parseTime(startInput.value) : 0;
+            const asked = endInput.value.trim() ? parseTime(endInput.value) : duration;
+            const end = asked === null ? null : Math.min(asked, duration || asked);
+            const problem = start === null || end === null ? 'Enter times like 1:23.4.'
+                : !(end > start) ? 'The end has to come after the start.' : '';
+            if (errorMessage) {
+                errorMessage.textContent = problem;
+                errorMessage.classList.toggle('hidden', !problem);
+            }
+            if (problem) return;
+
             // The colour effects as they are now. The job may wait behind
             // another, and the edit panel puts the player's effects away
             // again when this tool closes; a copy keeps what was asked for.
@@ -105,10 +119,6 @@ export class ExportMenu {
                 modal,
                 failureText: (err) => err.message || 'Export failed.',
                 work: async ({ signal, onProgress }) => {
-                    const start = parseTime(startInput.value) || 0;
-                    const end = parseTime(endInput.value) || duration;
-                    if (!(end > start)) throw new Error('The end has to come after the start.');
-
                     const source = await MediaMetadata.getSourceBlob(item, () => playlist.save());
                     const blob = await MediaProcessor.process({
                         source,

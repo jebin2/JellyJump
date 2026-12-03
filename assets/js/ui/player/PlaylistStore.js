@@ -36,6 +36,11 @@ export const PlaylistStore = {
                 this.isLoading = false; // Loaded successfully
                 this.render();
 
+                // Not awaited, and not after the restore below: that can wait
+                // on the user, for the password of an encrypted video.
+                this._resumeInterruptedMetadata()
+                    .catch((error) => Logger.warn('[Playlist] Reading unfinished items failed:', error));
+
                 if (playbackState) {
                     let indexToRestore = -1;
 

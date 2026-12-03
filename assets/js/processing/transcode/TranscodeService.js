@@ -278,7 +278,7 @@ export async function process({
         conversion = await MediaBunny.Conversion.init(conversionOptions);
 
         if (onProgress) {
-            conversion.onProgress = onProgress;
+            conversion.onProgress = (fraction) => onProgress(fraction); // its second argument is a time, not a label
         }
 
         if (subtitleTracks.length) {

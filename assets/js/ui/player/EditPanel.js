@@ -1,5 +1,6 @@
 // @ts-check
 import { ITEM_SELECTED_EVENT } from './PlaylistPlayback.js';
+import { isGif } from './PlaylistItemKind.js';
 import { Settings } from '../../shared/settings/Settings.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { Toast } from '../../shared/utils/Toast.js';
@@ -256,6 +257,10 @@ export class EditPanel {
      *   click; `step` moves along the edits rather than to another video
      */
     openItem(item, { focus = true, step = false } = {}) {
+        if (isGif(item)) {
+            if (focus) Toast.show('A GIF cannot be edited. Edit the video it was made from.', 4000);
+            return;
+        }
         if (!this._leaveTool()) return;
         this.item = item;
         if (!step) {

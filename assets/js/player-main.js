@@ -71,7 +71,9 @@ async function initializeApp() {
             {
                 title: 'JellyJump in 30 seconds',
                 url: new URL(config.sampleVideoPath, window.location.href).href,
-                isLocal: true
+                // Not local: a local item is saved without its address, and
+                // was gone from the playlist on the second visit.
+                isLocal: false
             }
         ], true); // true = autoplay on page load
     }

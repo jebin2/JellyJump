@@ -363,7 +363,7 @@ export class PlatformCrypto {
             ? ciphertext
             : macInput(headerBytes, await CryptoHelper.sha256(ciphertext)));
         if (!CryptoHelper._constantTimeEqual(storedHmac, computedHmac)) {
-            throw new Error('Integrity check failed. File tampered or wrong password.');
+            throw new Error('Wrong password, or the file is damaged (integrity check failed).');
         }
         Logger.log('[PlatformCrypto] HMAC OK — decrypting…');
         progress(0.90);

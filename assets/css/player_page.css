@@ -629,7 +629,6 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1rem;
-    max-height: 300px;
     margin-bottom: 1.5rem;
 }
 
@@ -637,7 +636,7 @@
 .selected-section {
     display: flex;
     flex-direction: column;
-    height: 250px;
+    height: clamp(180px, 36vh, 380px);
     min-width: 0;
     background-color: rgba(0, 0, 0, 0.2);
     border-radius: 8px;
@@ -794,11 +793,42 @@
     background-color: rgba(255, 255, 255, 0.05);
 }
 
-/* Thumbnail */
-.item-thumb {
-    flex-shrink: 0;
-    border: 1px solid var(--border-color);
+@media (max-width: 560px) {
+    /* One list above the other, and each option on a line of its own. */
+    .merge-grid-container { grid-template-columns: minmax(0, 1fr); }
+
+    .available-section,
+    .selected-section { height: 200px; }
+
+    .merge-options { flex-wrap: wrap; }
+    .resolution-options { flex-basis: 100% !important; }
 }
+
+/* Up and down, in the lists of Merge and the slideshow */
+.move-btns {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+}
+
+.move-btn {
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    color: var(--text-secondary);
+    font-size: 10px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+    .move-btn { padding: 7px 10px; }
+    .merge-item .merge-item__remove { padding: 6px 10px; opacity: 1; }
+}
+
+.move-btn:hover:not(:disabled) { color: var(--accent-primary); }
+.move-btn:disabled { opacity: 0.25; cursor: default; }
 
 /* Info */
 .merge-item__info {
@@ -1195,6 +1225,8 @@
     color: var(--text-secondary);
 }
 
+.job-status svg { flex-shrink: 0; } /* a long file name squeezed the tick away */
+.job-status-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .job-status-done { color: var(--text-primary); }
 .job-status-error { color: var(--error-color); white-space: normal; }
 
@@ -1378,6 +1410,13 @@
 /* -----------------------------------------
    Slideshow Tool
    ----------------------------------------- */
+.gif-view {
+    display: block;
+    max-width: 100%;
+    max-height: 60vh;
+    margin: 0 auto;
+}
+
 .slideshow-dropzone {
     border: 2px dashed var(--border-light);
     border-radius: 6px;
@@ -1405,7 +1444,7 @@
 /* Grid: drag | thumb | filename | duration | remove */
 .slideshow-row-grid {
     display: grid;
-    grid-template-columns: 20px 56px 1fr 90px 28px;
+    grid-template-columns: 24px 56px 1fr 90px 28px;
     gap: 8px;
     align-items: center;
 }

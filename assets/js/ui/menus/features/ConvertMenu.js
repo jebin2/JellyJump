@@ -258,7 +258,7 @@ export class ConvertMenu {
             targetFormat = ext;
 
             // Fallback if format not supported
-            if (!['mp4', 'webm', 'mov', 'flac'].includes(targetFormat)) {
+            if (!['mp4', 'webm', 'mov', 'mkv', 'flac'].includes(targetFormat)) {
                 Logger.warn(`Format ${targetFormat} not explicitly supported, defaulting to MP4.`);
                 targetFormat = 'mp4';
             }

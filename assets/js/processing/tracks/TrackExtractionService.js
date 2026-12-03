@@ -68,7 +68,7 @@ export async function extractTrackStreamCopy({ source, trackIndex, trackType, fo
         }
 
         if (onProgress) {
-            conversion.onProgress = onProgress;
+            conversion.onProgress = (fraction) => onProgress(fraction); // its second argument is a time, not a label
         }
 
         await executeConversion(conversion, signal);

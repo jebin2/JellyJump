@@ -314,7 +314,9 @@ export class PlaylistUI {
                     const { ConfirmDialog } = await import('../../shared/utils/ConfirmDialog.js');
                     const confirmed = await ConfirmDialog.confirm({
                         title: 'Remove Video',
-                        message: 'Remove current video from playlist?'
+                        message: `Remove "${this.playlist.items[this.playlist.activeIndex].title}" from the playlist?`,
+                        confirmText: 'Remove',
+                        confirmStyle: 'danger',
                     });
                     if (confirmed) {
                         this.playlist.removeItem(this.playlist.activeIndex);
