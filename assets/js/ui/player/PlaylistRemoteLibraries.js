@@ -71,6 +71,13 @@ export class PlaylistRemoteLibraries {
         this.playlist.state.offlineRemoteSources.delete(url);
         this.playlist._updatePlayerNavigationState();
 
+        const folder = this.playlist.items.find(i => i.remoteSource === url)?.path?.split('/')[0];
+        if (folder) {
+            this.playlist.expandedFolders.add(folder);
+            this.playlist.render();
+            this.playlist.renderer.revealFolder(folder);
+        }
+
         if (result.complete) {
             Toast.show(`Added ${total} file${total === 1 ? '' : 's'} from ${info.name}`);
         } else {
@@ -285,7 +292,7 @@ export class PlaylistRemoteLibraries {
         note.textContent = (items.length || !this.playlist.state.offlineRemoteSources.has(source)
             ? `${items.length} file${items.length === 1 ? '' : 's'} from ${origin}. `
             : `${origin} cannot be reached right now. `)
-            + 'Paste this link into Add Link on another device to open the same library there.';
+            + 'Paste this link into Add from URL on another device to open the same library there.';
         body.appendChild(note);
 
         const row = document.createElement('div');
@@ -295,6 +302,7 @@ export class PlaylistRemoteLibraries {
         link.type = 'text';
         link.readOnly = true;
         link.className = 'share-link';
+        link.setAttribute('aria-label', 'Share link');
         link.value = source;
         link.addEventListener('focus', () => link.select());
         row.appendChild(link);

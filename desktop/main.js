@@ -8,6 +8,7 @@ const { handleCliArgs, isTerminalInvocation, isQueryInvocation } = require('./cl
 const libraryIndex = require('./library-index');
 const { createReadGrants } = require('./read-grants');
 const { createCopies } = require('./copies');
+const { createConfigFile } = require('./config-file');
 
 /**
  * Answer a read-only flag as plain Node, with no Chromium at all.
@@ -145,6 +146,7 @@ if (process.platform === 'linux') {
 }
 
 const configPath = path.join(app.getPath('userData'), 'jellyjump.json');
+const configFile = createConfigFile(configPath);
 
 /**
  * The pid of a headless instance that is actually still alive, if there is one.
@@ -264,14 +266,7 @@ ipcMain.handle('write-config', async (event, data) => {
         // every save, and since the playlist saves once a second during
         // playback, sharing would hand out a brand new token afterwards and
         // silently break every link already pasted on another device.
-        let existing = {};
-        try {
-            existing = JSON.parse(await fs.promises.readFile(configPath, 'utf8'));
-        } catch {
-            // No config yet, or unreadable; this write creates it.
-        }
-        const merged = { ...existing, ...data };
-        await fs.promises.writeFile(configPath, JSON.stringify(merged, null, 2), 'utf8');
+        await configFile.update((existing) => ({ ...existing, ...data }));
         return { success: true };
     } catch (error) {
         return { success: false, error: error.message };
@@ -423,16 +418,7 @@ registerShareIpc({
             return null;
         }
     },
-    writeShareToken: async (token) => {
-        let data = {};
-        try {
-            data = JSON.parse(await fs.promises.readFile(configPath, 'utf8'));
-        } catch {
-            // No config yet; the token is the first thing to go in it.
-        }
-        data.shareToken = token;
-        await fs.promises.writeFile(configPath, JSON.stringify(data, null, 2), 'utf8');
-    },
+    writeShareToken: (token) => configFile.update((data) => ({ ...data, shareToken: token })),
 });
 
 // ============================================

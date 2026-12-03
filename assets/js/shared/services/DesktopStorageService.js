@@ -1,4 +1,5 @@
 // @ts-check
+import { storedItem } from './storedItem.js';
 import { Logger } from "../utils/Logger.js";
 import { desktopBridge } from '../platform/Platform.js';
 import { PLAYLIST_MARKER } from './IndexedDBService.js';
@@ -23,8 +24,19 @@ import { PLAYLIST_MARKER } from './IndexedDBService.js';
 /** Bytes per message when writing a copy to disk. */
 const COPY_CHUNK = 8 * 1024 * 1024;
 
+/** @type {DesktopStorageService|null} the one there is */
+let shared = null;
+
 export class DesktopStorageService {
+    /**
+     * One for the page, however many ask for it. Each used to have its own
+     * idea of the playlist and of the copies being written: two saves at once
+     * wrote the same copy together and left it empty, and one that had read
+     * the config earlier put an old playlist back.
+     */
     constructor() {
+        if (shared) return shared;
+        shared = this;
         /** @type {Map<string, Promise<string|null>>} copies being written, by item id */
         this._storing = new Map();
         /** @type {Set<string>} items with a file in memory that get no copy (a dropped file) */
@@ -82,20 +94,7 @@ export class DesktopStorageService {
             .filter((item) => item.isLocal && item.file && !item.localPath && !item.isWebcam && !this._notCopies.has(item.id))
             .map(item => this._storeCopy(item)));
 
-        this._data.playlist = items.map(item => ({
-            id: item.id,
-            title: item.title,
-            duration: item.duration,
-            thumbnail: item.thumbnail,
-            isLocal: item.isLocal,
-            path: item.path,
-            url: item.isLocal ? '' : item.url,
-            originalIndex: item.originalIndex,
-            fileSize: item.fileSize,
-            fileType: item.fileType,
-            mimeType: item.mimeType,
-            localPath: item.localPath,
-        }));
+        this._data.playlist = items.map(storedItem);
 
         // Release in-memory blobs after saving, as IndexedDBService does --
         // but only files that can be read back from disk. A copy that could

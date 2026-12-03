@@ -99,7 +99,7 @@ export class ShareMenu {
         // Sharing is on: the link is the whole point of this screen.
         body.appendChild(this._note(
             `Sharing ${state.itemCount} file${state.itemCount === 1 ? '' : 's'}. Open JellyJump on a `
-            + 'device on your tailnet, then paste this with Add Link.',
+            + 'device on your tailnet, then paste this with Add from URL.',
             'hint',
         ));
 
@@ -110,6 +110,7 @@ export class ShareMenu {
         link.type = 'text';
         link.readOnly = true;
         link.className = 'share-link';
+        link.setAttribute('aria-label', 'Share link');
         link.value = state.url;
         link.addEventListener('focus', () => link.select());
         linkRow.appendChild(link);

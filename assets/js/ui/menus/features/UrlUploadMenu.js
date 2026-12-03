@@ -25,7 +25,7 @@ export const UrlUploadMenu = {
         }
 
         const modal = new Modal({ maxWidth: '500px' });
-        modal.setTitle('Add Video from URL');
+        modal.setTitle('Add from URL');
         modal.setBody(contentTemplate.content.cloneNode(true));
         modal.setFooter(footerTemplate.content.cloneNode(true));
 

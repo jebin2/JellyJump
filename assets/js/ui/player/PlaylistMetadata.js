@@ -2,6 +2,7 @@
 import { Logger } from '../../shared/utils/Logger.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { formatTime } from '../../shared/utils/mediaUtils.js';
+import { explainPlaybackFailure } from './playbackFailure.js';
 
 /**
  * Reading what items are: durations and details, stream thumbnails, items
@@ -243,10 +244,13 @@ export const PlaylistMetadata = {
      */
     markItemBroken(itemId, error) {
         const item = this.items.find(i => i.id === itemId);
-        if (!item || item.isBroken) return;
+        if (!item) return;
 
         item.isBroken = true;
-        item.errorMessage = error || 'Stream unavailable';
+        item.errorMessage = explainPlaybackFailure(item, error || 'It could not be opened.');
+        // Only a mark in the list before, which a list scrolled elsewhere, or
+        // closed on a phone, does not show: a black picture and no reason.
+        Toast.show(`${item.title}: ${item.errorMessage}`, 6000, true);
         Logger.log(`[Playlist] Marked as broken: ${item.title}`);
 
         this.renderer.markItemBrokenInDOM(item.id);
@@ -254,12 +258,11 @@ export const PlaylistMetadata = {
     },
 
     /**
-     * Validate streams in a folder (check if they're accessible)
-     * @param {string} folderPath - Path of the folder to validate
-     * @param {string} m3uSource - Source URL of the M3U (for reference)
+     * Check which channels in a folder can be played
+     * @param {string} folderPath - Path of the folder to check
      * @private
      */
-    async _validateStreams(folderPath, m3uSource) {
+    async _validateStreams(folderPath) {
         // Get all stream items in this folder
         const prefix = folderPath + '/';
         const folderItems = this.state.items.filter(item => {

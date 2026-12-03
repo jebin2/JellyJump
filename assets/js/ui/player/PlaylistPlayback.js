@@ -119,10 +119,22 @@ export const PlaylistPlayback = {
             }
             throw e;
         }
+        if (!this._isPlayingItem(video)) return;
 
         this._updateStreamItemMetadata(video, index);
         this._clearLoadGuard();
         this.save();
+    },
+
+    /**
+     * Whether this is still the chosen item. Loading takes a while, and another
+     * may have been chosen meanwhile: the rest of this one's steps -- play, its
+     * thumbnail, its duration -- would then be done to that one.
+     * @param {{id: string}} video
+     * @private
+     */
+    _isPlayingItem(video) {
+        return this.items[this.activeIndex]?.id === video.id;
     },
 
     /**
@@ -282,6 +294,12 @@ export const PlaylistPlayback = {
             // crash loop. Cleared once the player has the media loaded.
             this._setLoadGuard(video);
 
+            // Tried again: it is marked anew if it still does not play.
+            if (video.isBroken) {
+                video.isBroken = false;
+                this.renderer?.markItemBrokenInDOM(video.id, false);
+            }
+
             // Handle streams (HLS/Live) - load directly without MediaMetadata processing
             // YouTube goes straight to the player, which hands it to YouTube's
             // iframe. Everything below this — caching, metadata extraction,
@@ -299,6 +317,7 @@ export const PlaylistPlayback = {
             }
 
             if (!await this._ensureItemSource(video, index, autoplay)) return;
+            if (!this._isPlayingItem(video)) return;
 
             // Final safety check: Ensure we have a valid URL before loading
             if (!video.blob_url) {
@@ -331,6 +350,7 @@ export const PlaylistPlayback = {
 
             // Subtitles saved with the item come back with it.
             await this.player.load(video.blob_url, autoplay, video.id, video.subtitleTracks || null);
+            if (!this._isPlayingItem(video)) return;
             this._clearLoadGuard();
             await this._loadFoundSubtitles(video);
 

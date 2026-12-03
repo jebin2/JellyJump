@@ -112,10 +112,18 @@ async function run(page, origin) {
         const firstTitles = p.items.map(i => i.title);
         await p._syncM3UPlaylist('list', src);
         const synced = p.items.map(i => i.title);
-        return { firstTitles, synced, saved: calls.filter(c => c[0] === 'save').length };
+        const newsId = p.items.find(i => i.title === 'News').id;
+        await p.handleUrlUpload(src);
+        const again = p.items.map(i => i.title);
+        for (const item of p.items) delete item.m3uSource;
+        await p.handleUrlUpload(src);
+        return { again, keptId: newsId === src + '10', old: p.items.length, firstTitles, synced, saved: calls.filter(c => c[0] === 'save').length };
     `)(page);
     check(m3u.firstTitles.join() === 'mine.mp4,News,Sport', `its channels are added (${m3u.firstTitles})`);
     check(m3u.synced.join() === 'mine.mp4,News,Music,Film', `a sync replaces them with the list as it is now, and keeps the rest (${m3u.synced})`);
+    check(m3u.keptId, 'a channel that is still there keeps its id, as it may be playing');
+    check(m3u.again.join() === 'mine.mp4,News,Music,Film', `adding the list again does not make a second copy (${m3u.again})`);
+    check(m3u.old === 4, `nor when it was saved before the list was remembered (${m3u.old})`);
     check(m3u.saved >= 2, 'and the playlist is saved each time');
 
     console.log('\na link list');

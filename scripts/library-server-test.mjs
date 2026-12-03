@@ -101,7 +101,7 @@ check(landing.status === 200, `opening the link works (${landing.status})`);
 check((landing.headers.get('content-type') || '').includes('text/html'),
     'the link renders a page rather than JSON');
 const landingBody = await landing.text();
-check(landingBody.includes('Add Link'), 'the page says what to do with the link');
+check(landingBody.includes('Add from URL'), 'the page says what to do with the link');
 check((await fetch(`${base}/`)).status === 401, 'the link still requires the token');
 
 console.log('\nlisting');
@@ -156,6 +156,10 @@ check(partial.status === 206, 'a range request returns 206');
 check(partial.headers.get('content-range') === `bytes 4-9/${body.length}`, 'reports the right Content-Range');
 check(await partial.text() === '456789', 'returns exactly the requested bytes');
 
+const saved = await fetch(`${base}/api/stream/${clip.id}?download=1`, { headers: auth });
+check(saved.headers.get('content-disposition') === `attachment; filename*=UTF-8''${encodeURIComponent(clip.name)}`
+    && partial.headers.get('content-disposition') === null, `?download=1 is sent to be saved (${saved.headers.get('content-disposition')}), playback is not`);
+await saved.arrayBuffer();
 const openEnded = await fetch(`${base}/api/stream/${clip.id}`, { headers: { ...auth, Range: 'bytes=30-' } });
 check(await openEnded.text() === 'uvwxyz', 'an open-ended range runs to the end');
 

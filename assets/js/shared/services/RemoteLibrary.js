@@ -193,6 +193,21 @@ function streamUrl(url, entry, token) {
 }
 
 /**
+ * Where to download an item's file from. A library is asked to send it as a
+ * download, or the browser opens the video instead of saving it; one shared by
+ * an older version ignores that.
+ * @param {{url?: string|null, isRemoteLibrary?: boolean}} item
+ * @returns {string}
+ */
+export function downloadAddress(item) {
+    const address = item.url ?? '';
+    if (!item.isRemoteLibrary) return address;
+    const url = new URL(address);
+    url.searchParams.set('download', '1');
+    return url.href;
+}
+
+/**
  * One listing entry as a playlist item. Shared by both fetch paths so a
  * streamed library and a whole-response one are indistinguishable afterwards.
  * @param {any} item - one entry of the listing

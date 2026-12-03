@@ -1,4 +1,5 @@
 import { nameOf } from '../../shared/services/RemoteLibrary.js';
+import { displayTitle, canDownloadItem } from './PlaylistItemKind.js';
 
 /** Key for the outer list in the batch-depth map, which is otherwise by path. */
 const ROOT_LIST = '\u0000root';
@@ -59,6 +60,7 @@ export class PlaylistRenderer {
         // to fling the user back to the top of a list they were reading. Both
         // are captured here and put back below.
         const position = this._capturePosition();
+        const searchCleared = !!this._renderedQuery && !p.searchQuery;
 
         p.container.innerHTML = '';
         p.container.style.overflowY = 'auto';
@@ -78,7 +80,10 @@ export class PlaylistRenderer {
         }
 
         this._restorePosition(position);
-        this.updateUI();
+        // The list was drawn again, not a new item chosen: it stays where the
+        // user has it, and a folder they closed stays closed. Coming back from
+        // a search, the place to be is what was found and played.
+        this.updateUI({ reveal: searchCleared });
     }
 
     /**
@@ -141,7 +146,7 @@ export class PlaylistRenderer {
             `.playlist-folder[data-remote-source="${CSS.escape(source)}"]`
         );
         const countSpan = wrapper?.querySelector('.folder-count');
-        if (countSpan) countSpan.textContent = `(${count})`;
+        if (countSpan) countSpan.textContent = `(${count.toLocaleString()})`;
     }
 
     /**
@@ -188,7 +193,6 @@ export class PlaylistRenderer {
             infoBtn.title = 'Library details and share link';
             infoBtn.setAttribute('aria-label', `Details for ${name}`);
             infoBtn.innerHTML = '<svg width="14" height="14" fill="currentColor"><use href="assets/icons/sprite.svg#icon-info"></use></svg>';
-            infoBtn.style.marginRight = '5px';
             infoBtn.onclick = (e) => { e.stopPropagation(); p.remoteLibraries.showInfo(source); };
             header.insertBefore(infoBtn, removeBtn);
 
@@ -283,6 +287,7 @@ export class PlaylistRenderer {
         // observers for detached nodes alive.
         container._batchSentinel = sentinel;
         container._batchObserver = observer;
+        container._batchNode = node;
 
         this.renderBatch(container, node);
         this._replayBatchDepth(container, node, restoreKey);
@@ -311,6 +316,52 @@ export class PlaylistRenderer {
             this.renderBatch(container, node);
             if (container.dataset.renderedCount === before) break;
         }
+    }
+
+    /**
+     * Draw more of a list until it holds what is looked for.
+     * @param {HTMLElement} container
+     * @param {string} selector - of a direct child
+     * @returns {HTMLElement|null}
+     * @private
+     */
+    _drawUntil(container, selector) {
+        const find = () => container.querySelector(`:scope > ${selector}`);
+        let found = find();
+        while (!found && container._batchObserver) {
+            this.renderBatch(container, container._batchNode);
+            found = find();
+        }
+        return found;
+    }
+
+    /**
+     * An item's row, drawn now if the list has not got that far down.
+     * @param {string} id
+     * @param {string[]} folders - the paths of the folders it is in, outermost
+     *   first; all of them open
+     * @returns {HTMLElement|null}
+     */
+    drawItem(id, folders) {
+        let container = this.playlist.container;
+        if (!this.playlist.searchQuery) {
+            for (const path of folders) {
+                const folder = this._drawUntil(container, `.playlist-folder[data-path="${CSS.escape(path)}"]`);
+                container = folder?.querySelector(':scope > .playlist-children');
+                if (!container) return null;
+            }
+        }
+        return this._drawUntil(container, `.playlist-item[data-id="${CSS.escape(id)}"]`);
+    }
+
+    /**
+     * Bring a folder just added into view: folders are sorted by name, so it
+     * is rarely where the list happens to be.
+     * @param {string} path - of a folder at the top of the list
+     */
+    revealFolder(path) {
+        this._drawUntil(this.playlist.container, `.playlist-folder[data-path="${CSS.escape(path)}"]`)
+            ?.scrollIntoView({ block: 'start' });
     }
 
     /** Stop watching for more: everything this container holds is on screen. */
@@ -410,6 +461,9 @@ export class PlaylistRenderer {
             const itemEntries = node.items.map(i => ({ type: 'item', data: i }));
 
             node.allContent = [...folderEntries, ...itemEntries];
+            // What the folder holds, with all its subfolders: a library of
+            // 3,593 files is not "(10)" because they are in 10 folders.
+            node.totalCount = node.items.length + childrenFolders.reduce((sum, f) => sum + f.totalCount, 0);
         };
 
         finalizeNode(root);
@@ -517,27 +571,30 @@ export class PlaylistRenderer {
         const folderName = header.querySelector('.folder-name');
         const removeBtn = header.querySelector('.folder-remove-btn');
 
-        if (folderData.m3uSource) {
+        // Only on the list's own folder: it reloads all of it.
+        if (folderData.m3uSource && !folderData.path.includes('/')) {
             const syncBtn = document.createElement('button');
             syncBtn.className = 'playlist-action-btn folder-sync-btn';
-            syncBtn.title = 'Sync M3U Playlist';
+            syncBtn.title = 'Reload this channel list';
+            syncBtn.setAttribute('aria-label', `Reload ${folderData.name}`);
             syncBtn.innerHTML = '<svg width="14" height="14" fill="currentColor"><use href="assets/icons/sprite.svg#icon-loop"></use></svg>';
             syncBtn.onclick = (e) => {
                 e.stopPropagation();
                 p._syncM3UPlaylist(folderData.path, folderData.m3uSource);
             };
             header.insertBefore(syncBtn, removeBtn);
-
+        }
+        if (folderData.m3uSource) {
             const validateBtn = document.createElement('button');
             validateBtn.className = 'playlist-action-btn folder-validate-btn';
-            validateBtn.title = 'Validate Streams';
-            validateBtn.innerHTML = '<svg width="14" height="14" fill="currentColor"><use href="assets/icons/sprite.svg#icon-search"></use></svg>';
+            validateBtn.title = 'Check which channels work';
+            validateBtn.setAttribute('aria-label', `Check which channels in ${folderData.name} work`);
+            validateBtn.innerHTML = '<svg width="14" height="14" fill="currentColor"><use href="assets/icons/sprite.svg#icon-check"></use></svg>';
             validateBtn.onclick = (e) => {
                 e.stopPropagation();
-                p._validateStreams(folderData.path, folderData.m3uSource);
+                p._validateStreams(folderData.path);
             };
             header.insertBefore(validateBtn, removeBtn);
-            removeBtn.style.marginLeft = '5px';
         }
 
         // Only on the library's own folder. Nested folders share the source, so
@@ -563,10 +620,6 @@ export class PlaylistRenderer {
                 e.stopPropagation();
                 p.remoteLibraries.showInfo(folderData.remoteSource);
             };
-            // Two icons side by side otherwise touch: the action buttons carry
-            // no styling of their own, which is why the M3U branch below spaces
-            // its pair the same way.
-            infoBtn.style.marginRight = '5px';
             header.insertBefore(infoBtn, removeBtn);
 
             const refreshBtn = document.createElement('button');
@@ -592,7 +645,7 @@ export class PlaylistRenderer {
             toggle.classList.add('expanded');
         }
 
-        const count = folderData.totalCount !== undefined ? folderData.totalCount : (folderData.allContent ? folderData.allContent.length : 0);
+        const count = folderData.totalCount ?? 0;
 
         folderName.innerHTML = '';
 
@@ -610,7 +663,7 @@ export class PlaylistRenderer {
         if (count > 0 || isLoadingLibrary) {
             const countSpan = document.createElement('span');
             countSpan.className = 'folder-count';
-            countSpan.textContent = `(${count})`;
+            countSpan.textContent = `(${count.toLocaleString()})`;
             countSpan.style.opacity = '0.7';
             countSpan.style.fontSize = '0.9em';
             countSpan.style.marginLeft = '6px';
@@ -716,20 +769,6 @@ export class PlaylistRenderer {
         const fragment = this.createItemHTML(item, item.originalIndex);
         const itemEl = fragment.querySelector('.playlist-item');
 
-        const titleEl = itemEl.querySelector('.playlist-title');
-        if (titleEl) {
-            titleEl.style.whiteSpace = 'nowrap';
-            titleEl.style.overflow = 'hidden';
-            titleEl.style.textOverflow = 'ellipsis';
-            titleEl.style.display = 'block';
-            titleEl.style.maxWidth = '100%';
-        }
-
-        const infoEl = itemEl.querySelector('.playlist-info');
-        if (infoEl) {
-            infoEl.style.minWidth = '0';
-        }
-
         this.attachItemEvents(itemEl);
         return itemEl;
     }
@@ -786,9 +825,22 @@ export class PlaylistRenderer {
         }
     }
 
-    updateUI() {
+    /** @param {HTMLElement} row @private */
+    _isInView(row) {
+        const list = this.playlist.container.getBoundingClientRect();
+        const { top, bottom, height } = row.getBoundingClientRect();
+        return height > 0 && bottom > list.top && top < list.bottom;
+    }
+
+    /**
+     * Mark the row of the item playing.
+     * @param {{reveal?: boolean}} [options] - reveal: go to it when its row is
+     *   not drawn, opening its folders (a new item was chosen)
+     */
+    updateUI({ reveal = true } = {}) {
         const p = this.playlist;
         const prevActive = p.container.querySelector('.playlist-item.active');
+        const following = reveal && !!prevActive && this._isInView(prevActive);
         if (prevActive) prevActive.classList.remove('active');
 
         if (p.activeIndex === -1) return;
@@ -797,7 +849,9 @@ export class PlaylistRenderer {
 
         if (activeEl) {
             activeEl.classList.add('active');
-        } else {
+            // Next keeps the list with it, unless the user was looking elsewhere.
+            if (following) activeEl.scrollIntoView({ block: 'nearest' });
+        } else if (reveal && !p.searchQuery) {
             p.scrollToPlaying().then(() => {
                 activeEl = p.container.querySelector(`.playlist-item[data-index="${p.activeIndex}"]`);
                 if (activeEl) {
@@ -852,19 +906,17 @@ export class PlaylistRenderer {
         
         if (itemEl) {
             // Update Parent Folder Count if it exists
-            const folder = itemEl.closest('.playlist-folder');
-            if (folder) {
-                const header = folder.querySelector('.playlist-folder-header');
-                const countSpan = header?.querySelector('.folder-name span:last-child');
-                if (countSpan && countSpan.textContent.startsWith('(')) {
-                    const currentCount = parseInt(countSpan.textContent.replace(/\D/g, ''));
-                    const newCount = Math.max(0, currentCount - 1);
-                    countSpan.textContent = `(${newCount})`;
-                    // If folder is now empty, remove it entirely
-                    if (newCount === 0) folder.remove();
-                }
-            }
+            let folder = itemEl.parentElement?.closest('.playlist-folder');
             itemEl.remove();
+            // Every folder around it counts it.
+            while (folder) {
+                const outer = folder.parentElement?.closest('.playlist-folder');
+                const countSpan = folder.querySelector(':scope > .playlist-folder-header .folder-count');
+                const left = Number(countSpan?.textContent.replace(/\D/g, '')) - 1;
+                if (left > 0) countSpan.textContent = `(${left.toLocaleString()})`;
+                else folder.remove();
+                folder = outer;
+            }
         }
 
         // Patch remaining visible indices to stay in sync without a full re-render
@@ -882,7 +934,7 @@ export class PlaylistRenderer {
      * @param {string} folderPath - Path of the folder to remove
      */
     removeFolderFromDOM(folderPath) {
-        const folderEl = this.playlist.container.querySelector(`.playlist-folder[data-path="${folderPath}"]`);
+        const folderEl = this.playlist.container.querySelector(`.playlist-folder[data-path="${CSS.escape(folderPath)}"]`);
         if (folderEl) {
             folderEl.remove();
         }
@@ -900,13 +952,14 @@ export class PlaylistRenderer {
     }
 
     /**
-     * Mark an item as broken in the DOM
-     * @param {string} itemId 
+     * Mark an item as broken in the DOM, or no longer
+     * @param {string} itemId
+     * @param {boolean} [isBroken]
      */
-    markItemBrokenInDOM(itemId) {
+    markItemBrokenInDOM(itemId, isBroken = true) {
         const itemEl = this.playlist.container.querySelector(`.playlist-item[data-id="${itemId}"]`);
         if (itemEl) {
-            itemEl.classList.add('playlist-item--broken');
+            itemEl.classList.toggle('playlist-item--broken', isBroken);
         }
     }
 
@@ -936,11 +989,16 @@ export class PlaylistRenderer {
 
         itemEl.dataset.index = index;
         itemEl.dataset.id = item.id;
+        if (index === this.playlist.activeIndex) itemEl.classList.add('active');
         itemEl.setAttribute('aria-label', `Play ${item.title || 'Unknown Video'}`);
 
+        if (!canDownloadItem(item)) itemEl.querySelector('.playlist-download-btn')?.remove();
         if (item.needsReload) itemEl.classList.add('needs-reload');
         if (item.error) itemEl.classList.add('error');
-        if (item.isBroken) itemEl.classList.add('playlist-item--broken');
+        if (item.isBroken) {
+            itemEl.classList.add('playlist-item--broken');
+            if (item.errorMessage) itemEl.title = item.errorMessage;
+        }
         if (item.isWebcam) itemEl.classList.add('recording-item');
 
         // Codecs this browser cannot decode are marked rather than hidden: the
@@ -978,7 +1036,9 @@ export class PlaylistRenderer {
 
         if (item.thumbnail) {
             thumbnail.style.backgroundImage = `url(${item.thumbnail})`;
-            thumbnail.style.backgroundSize = 'cover';
+            // A channel's logo is shown whole, not cropped like a picture.
+            thumbnail.style.backgroundSize = item.m3uSource && !item.thumbnail.startsWith('data:') ? 'contain' : 'cover';
+            thumbnail.style.backgroundRepeat = 'no-repeat';
             thumbnail.style.backgroundPosition = 'center';
         } else {
             const placeholderTemplate = document.getElementById('video-placeholder-template');
@@ -991,11 +1051,7 @@ export class PlaylistRenderer {
         durationOverlay.textContent = item.duration || '--:--';
         thumbnail.appendChild(durationOverlay);
 
-        let titleText = item.title || 'Unknown Video';
-        titleText = titleText.replace(/\.[^/.]+$/, "");
-        titleText = titleText.replace(/[_-]/g, " ");
-        titleText = titleText.replace(/\b\w/g, l => l.toUpperCase());
-
+        const titleText = displayTitle(item);
         title.textContent = titleText;
         title.setAttribute('title', titleText);
 
@@ -1008,15 +1064,5 @@ export class PlaylistRenderer {
         if (duration) duration.style.display = 'none';
 
         return clone;
-    }
-
-    countFolderChildren(folder) {
-        let count = folder.items?.length || 0;
-        if (folder.children) {
-            for (const child of Object.values(folder.children)) {
-                count += this.countFolderChildren(child);
-            }
-        }
-        return count;
     }
 }

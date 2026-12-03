@@ -4,7 +4,7 @@
  * file, and that the items it produces point at streamable URLs.
  *
  * The failure this guards against is specific and was reported from the app:
- * pasting a share link into Add Link fetched the server's HTML page and died
+ * pasting a share link into Add from URL fetched the server's HTML page and died
  * with "unsupported or unrecognizable format".
  *
  *   node scripts/remote-library-test.mjs

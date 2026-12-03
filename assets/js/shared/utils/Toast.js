@@ -29,13 +29,17 @@ export const Toast = {
             padding: 12px 24px;
             border-radius: 8px;
             font-weight: 600;
-            z-index: 9999;
+            z-index: 30000; /* over the playlist (10000) and dialogs (20000) */
             opacity: 0;
             transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
             box-shadow: 0 4px 12px rgba(0,0,0,0.2);
             pointer-events: none;
             text-align: center;
+            box-sizing: border-box;
+            width: max-content;
             min-width: 200px;
+            max-width: min(560px, calc(100vw - 32px));
+            overflow-wrap: anywhere;
         `;
         
         // An action (e.g. "Copy details") makes the toast clickable; plain

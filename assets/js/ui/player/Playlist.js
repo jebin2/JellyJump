@@ -14,7 +14,7 @@ import { PlaylistNavigation } from './PlaylistNavigation.js';
 import { PlaylistRemoteLibraries } from './PlaylistRemoteLibraries.js';
 import { PlaylistProcessor } from "../../shared/services/PlaylistProcessor.js";
 import { ShareState } from '../../shared/services/ShareState.js';
-import { forgetLink as forgetRemoteLink } from '../../shared/services/RemoteLibrary.js';
+import { forgetLink as forgetRemoteLink, downloadAddress } from '../../shared/services/RemoteLibrary.js';
 import { PlaylistStore } from './PlaylistStore.js';
 import { PlaylistMetadata } from './PlaylistMetadata.js';
 import { PlaylistIngest } from './PlaylistIngest.js';
@@ -71,6 +71,9 @@ export class Playlist {
             this._revokeAllBlobUrls();
         };
         window.addEventListener('beforeunload', this._beforeUnloadHandler);
+        // Leaving while something loads is not the crash the guard is for.
+        this._pageHideHandler = () => this._clearLoadGuard();
+        window.addEventListener('pagehide', this._pageHideHandler);
 
         // Load saved data, then fill in what a scan finds on disk.
         //
@@ -287,6 +290,7 @@ export class Playlist {
             window.removeEventListener('beforeunload', this._beforeUnloadHandler);
             this._beforeUnloadHandler = null;
         }
+        window.removeEventListener('pagehide', this._pageHideHandler);
         
         // Cleanup UI and D&D
         this.ui.destroy();
@@ -379,7 +383,9 @@ export class Playlist {
             // Sanitize filename using shared utility
             filename = sanitizeFilename(filename);
 
-            if (!item.blob_url) {
+            // A library's file goes from its machine to the disk: a film read
+            // into memory first could be more than there is.
+            if (!item.blob_url && !item.isRemoteLibrary) {
                 // Show loading state in UI
                 if (downloadBtn) {
                     downloadBtn.classList.add('loading');
@@ -394,8 +400,13 @@ export class Playlist {
             // Trigger download
             const downloadLink = /** @type {HTMLAnchorElement|null} */ (document.getElementById('mb-download-link'));
             if (downloadLink) {
-                downloadLink.href = item.blob_url;
+                const href = /^(blob|data):/.test(item.blob_url ?? '') ? item.blob_url : downloadAddress(item);
+                downloadLink.href = href;
                 downloadLink.download = filename;
+                // A file on another site: the browser may open it instead of
+                // saving it, which must not be instead of this page.
+                downloadLink.target = /^https?:/i.test(href) && new URL(href).origin !== window.location.origin ? '_blank' : '';
+                downloadLink.rel = 'noopener';
                 downloadLink.click();
             }
 

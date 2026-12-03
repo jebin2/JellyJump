@@ -92,11 +92,7 @@ export class M3UParser {
             }
         }
 
-        // Extract channel name (after the last comma)
-        const nameMatch = line.match(/,(.+)$/);
-        if (nameMatch) {
-            info.name = nameMatch[1].trim();
-        }
+        info.name = this._nameOf(line);
 
         // Fallback to tvg-name if name not found
         if (!info.name && info.tvgName) {
@@ -104,6 +100,24 @@ export class M3UParser {
         }
 
         return info;
+    }
+
+    /**
+     * The channel's name: what follows the first comma outside quotes. An
+     * attribute can hold commas itself, as a browser's user agent does
+     * ("… (KHTML, like Gecko) …"), and the name can too.
+     * @param {string} line
+     * @returns {string}
+     * @private
+     */
+    static _nameOf(line) {
+        let quoted = false;
+        for (let i = 0; i < line.length; i++) {
+            if (line[i] === '"') quoted = !quoted;
+            else if (line[i] === ',' && !quoted) return line.slice(i + 1).trim();
+        }
+        // A quote left open somewhere: the name is at least after the last one.
+        return quoted ? line.slice(line.lastIndexOf('"') + 1).replace(/^[^,]*,/, '').trim() : '';
     }
 
     /**

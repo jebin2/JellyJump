@@ -3,7 +3,7 @@ import { AppError } from '../errors/AppError.js';
 import { Logger } from "../utils/Logger.js";
 import { MediaMetadata } from '../utils/MediaMetadata.js';
 import { M3UParser } from '../utils/M3UParser.js';
-import { StreamDetector } from '../utils/StreamDetector.js';
+import { channelItems, checkChannels } from './ChannelList.js';
 import { generateId } from '../utils/mediaUtils.js';
 
 /** @typedef {import('../types.js').PlaylistItem} PlaylistItem */
@@ -164,44 +164,7 @@ export class PlaylistProcessor {
                 throw new Error('No channels found in this playlist.');
             }
 
-            // Extract playlist name from URL for root folder
-            const urlPath = new URL(url).pathname;
-            let playlistName = urlPath.split('/').pop() || 'IPTV Playlist';
-            playlistName = playlistName.replace('.m3u', '').replace(/_/g, ' ');
-            // Capitalize first letter
-            playlistName = playlistName.charAt(0).toUpperCase() + playlistName.slice(1);
-
-            // Convert channels to playlist items with folder hierarchy
-            return channels.map(channel => {
-                // Build path: PlaylistName/Group/ChannelName
-                const group = channel.group || 'Uncategorized';
-                const channelName = channel.name || 'Unknown Channel';
-                const path = `${playlistName}/${group}/${channelName}`;
-
-                return {
-                    id: channel.id || generateId(),
-                    title: channelName,
-                    url: channel.url,
-                    blob_url: channel.url,
-                    duration: 'LIVE',
-                    thumbnail: channel.logo || '',
-                    isLocal: false,
-                    isStream: true,
-                    isLive: true,
-                    file: null,
-                    fileType: 'application/vnd.apple.mpegurl',
-                    mimeType: 'application/vnd.apple.mpegurl',
-                    path: path,
-                    m3uSource: url,
-                    m3uData: {
-                        tvgId: channel.tvgId,
-                        tvgName: channel.tvgName,
-                        language: channel.language,
-                        country: channel.country,
-                        group: channel.group
-                    }
-                };
-            });
+            return channelItems(channels, url);
         } catch (error) {
             Logger.error('[PlaylistProcessor] Failed to import M3U:', error);
             // Reached nothing, with the device online: in a browser that is
@@ -217,94 +180,13 @@ export class PlaylistProcessor {
     }
 
     /**
-     * Check if a stream URL is accessible
-     * @param {string} url - Stream URL to check
-     * @returns {Promise<boolean>} - True if accessible
+     * Check which of a list of channels can be read, and mark each one.
+     * @param {PlaylistItem[]} items
+     * @param {(done: number, item: PlaylistItem, isBroken: boolean) => void} [onProgress]
+     * @param {AbortSignal} [signal]
      */
-    static async checkStreamAccessibility(url) {
-        const streamType = StreamDetector.detect(url);
-
-        // For HLS streams, do a simple HEAD/GET fetch to check manifest accessibility
-        if (streamType === StreamDetector.TYPE_HLS) {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            try {
-                const response = await fetch(url, { method: 'HEAD', signal: controller.signal });
-                clearTimeout(timeoutId);
-                return response.ok;
-            } catch {
-                clearTimeout(timeoutId);
-                return false;
-            }
-        }
-
-        // TYPE_FILE means URL doesn't look like a valid stream
-        if (streamType === StreamDetector.TYPE_FILE) {
-            return false;
-        }
-
-        // For other types, use fetch-based checking
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-        try {
-            const response = await fetch(url, {
-                method: 'HEAD',
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-            return response.ok;
-        } catch (err) {
-            clearTimeout(timeoutId);
-            if (/** @type {Error} */ (err).name === 'AbortError') return false;
-
-            // CORS error - try no-cors mode as fallback
-            try {
-                const controller2 = new AbortController();
-                const timeoutId2 = setTimeout(() => controller2.abort(), 3000);
-
-                await fetch(url, {
-                    method: 'HEAD',
-                    signal: controller2.signal,
-                    mode: 'no-cors'
-                });
-
-                clearTimeout(timeoutId2);
-                return true;
-            } catch {
-                return false;
-            }
-        }
-    }
-
-    /**
-     * Validate a list of streams
-     * @param {PlaylistItem[]} items 
-     * @param {Function} onProgress 
-     * @returns {Promise<{total: number, broken: number, valid: number}>} Results summary
-     */
-    static async validateStreams(items, onProgress) {
-        const results = { total: items.length, broken: 0, valid: 0 };
-        
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-            const isValid = await this.checkStreamAccessibility(item.url ?? '');
-            
-            if (!isValid) {
-                item.isBroken = true;
-                results.broken++;
-            } else {
-                item.isBroken = false;
-                results.valid++;
-            }
-            
-            if (onProgress) onProgress((i + 1) / items.length, item, !isValid);
-            
-            // Small delay to avoid overwhelming the network
-            await new Promise(r => setTimeout(r, 50));
-        }
-        
-        return results;
+    static validateStreams(items, onProgress, signal) {
+        return checkChannels(items, onProgress, signal);
     }
 
     /**

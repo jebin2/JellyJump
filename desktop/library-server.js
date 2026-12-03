@@ -19,7 +19,8 @@
  *   GET /api/library              listing, plus any .jjlist files as text
  *   GET /api/stream/:id           the file, with Range support; by the token,
  *                                 or by the file's own key (?sig=, from the
- *                                 listing), so a stream URL is not the token
+ *                                 listing), so a stream URL is not the token;
+ *                                 ?download=1 has it saved, not opened
  */
 const http = require('http');
 const fs = require('fs');
@@ -166,7 +167,7 @@ function landingPage({ name, count }) {
   <p class="sub">${count} file${count === 1 ? '' : 's'} available. This page means the link works.</p>
   <ol>
     <li>Open JellyJump on this device.</li>
-    <li>Use <strong>Add Link</strong> and paste the address below.</li>
+    <li>Use <strong>Add from URL</strong> and paste the address below.</li>
   </ol>
   <div class="link">
     <input id="link" readonly>
@@ -235,7 +236,8 @@ function parseRange(header, size) {
     return { start, end: Math.min(end, size - 1) };
 }
 
-function streamFile(req, res, entry) {
+/** @param {boolean} asDownload - to be saved, not opened in the browser */
+function streamFile(req, res, entry, asDownload) {
     const range = parseRange(req.headers.range, entry.size);
     if (range === 'invalid') {
         res.writeHead(416, { 'Content-Range': `bytes */${entry.size}` });
@@ -249,6 +251,11 @@ function streamFile(req, res, entry) {
         'Accept-Ranges': 'bytes',
         'Cache-Control': 'private, max-age=0',
     };
+    if (asDownload) {
+        // encodeURIComponent leaves these, which the header's grammar does not.
+        const name = encodeURIComponent(entry.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+        headers['Content-Disposition'] = `attachment; filename*=UTF-8''${name}`;
+    }
     // The file as it is now: size and modification time. A player that kept
     // pieces of it (its remote buffer) compares this on every piece, and a
     // file replaced or re-encoded under the same name drops what was kept.
@@ -411,7 +418,7 @@ function handle(req, res) {
     if (stream) {
         const entry = libraryIndex.resolveServable(stream[1]);
         if (!entry) return sendJson(res, 404, { error: 'Not found' });
-        return streamFile(req, res, entry);
+        return streamFile(req, res, entry, url.searchParams.has('download'));
     }
 
     return sendJson(res, 404, { error: 'Not found' });

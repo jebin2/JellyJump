@@ -163,7 +163,7 @@ export class CorePlayer {
         this.onStreamError = null;
 
         this.currentVideoId = null;
-        this.sourceUrl = null;
+        this.sourceUrl = null; this.loadId = 0; // and the load that owns the player (MediaLifecycle)
 
         // Stream / Webcam playback
         this.stream = null;

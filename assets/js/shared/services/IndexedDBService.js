@@ -1,4 +1,5 @@
 // @ts-check
+import { storedItem } from './storedItem.js';
 import { Logger } from "../utils/Logger.js";
 import { config } from '../config/index.js';
 
@@ -189,26 +190,9 @@ export class IndexedDBService {
                 // CRITICAL: Do NOT clear fileStore here. 
                 // We only want to ADD/UPDATE files that are present in memory.
 
-                items.forEach(item => {
-                    // 1. Prepare item for storage
-                    const storedItem = {
-                        id: item.id,
-                        title: item.title,
-                        duration: item.duration,
-                        thumbnail: item.thumbnail,
-                        isLocal: item.isLocal,
-                        path: item.path,
-                        // Keep URL for remote items, clear for local
-                        url: item.isLocal ? '' : item.url,
-                        originalIndex: item.originalIndex,
-                        fileSize: item.fileSize,
-                        fileType: item.fileType,
-                        mimeType: item.mimeType,
-                        localPath: item.localPath,
-                        optimizeDeclined: item.optimizeDeclined
-                    };
-
-                    playlistStore.put(storedItem);
+                items.forEach((item, order) => {
+                    // 1. The item itself
+                    playlistStore.put({ ...storedItem(item), order });
 
                     // 2. If local and has file in memory, save it to files store
                     if (withFiles && item.isLocal && item.file) {
@@ -240,7 +224,11 @@ export class IndexedDBService {
             const itemsRequest = playlistStore.getAll();
 
             itemsRequest.onsuccess = () => {
-                const storedItems = itemsRequest.result;
+                // The store gives them by id, which is random: the list came
+                // back shuffled on every reload. Saved before that, they have
+                // no order to go back to.
+                const storedItems = itemsRequest.result
+                    .sort((/** @type {{order?: number}} */ a, /** @type {{order?: number}} */ b) => (a.order ?? 0) - (b.order ?? 0));
                 const restoredItems = storedItems.map((/** @type {PlaylistItem} */ item) => {
                     const restored = { ...item };
                     if (restored.isLocal) {

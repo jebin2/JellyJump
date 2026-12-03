@@ -72,6 +72,8 @@ export function disposeMediaBunnyResources(player) {
 }
 
 export async function resetPlayer(player) {
+    // A load still running has nothing to load into any more.
+    player.loadId = ++loadCount;
     player.pause();
 
     if (player.isLive || player.isStreamMode) {
@@ -172,6 +174,16 @@ const LOCAL_SOURCE = /^(blob|file):/i;
 const FETCH_ATTEMPTS = 4;
 
 /**
+ * The same, for a server that has not answered even once. A blip is still
+ * survived, but a channel that is off the air or does not allow other sites
+ * says so in seconds, not after fifteen of them on a black screen.
+ */
+const FIRST_ANSWER_ATTEMPTS = 2;
+
+/** How long a stream's server has to answer the first time, in ms. */
+const FIRST_ANSWER_MS = 10000;
+
+/**
  * How long to wait before retrying a failed fetch, and when to stop.
  *
  * UrlSource's default is infinite exponential backoff capped at 16s, which
@@ -186,12 +198,49 @@ const FETCH_ATTEMPTS = 4;
  * backoff attempts, which playing from a shared library over Wi-Fi genuinely
  * needs, and then gives up as well.
  * @param {string} url
+ * @param {{answered: boolean}} server - whether it ever answered (firstAnswerFetch)
  */
-function retryPolicyFor(url) {
+function retryPolicyFor(url, server) {
     if (LOCAL_SOURCE.test(url)) return () => null;
-    return (previousAttempts) => (previousAttempts >= FETCH_ATTEMPTS
-        ? null
-        : Math.min(2 ** previousAttempts, 8));
+    return (previousAttempts, error) => {
+        // It had its time already; asking again would only double the wait.
+        if (error?.name === 'TimeoutError') return null;
+        const most = server.answered ? FETCH_ATTEMPTS : FIRST_ANSWER_ATTEMPTS;
+        return previousAttempts >= most ? null : Math.min(2 ** previousAttempts, 8);
+    };
+}
+
+/**
+ * The playback fetch, noting in `server` when the server first answers. A
+ * stream's has FIRST_ANSWER_MS to do it: an address nobody is at can
+ * otherwise hang for minutes. A file's has no limit, as a large one on a slow
+ * machine may well take its time.
+ * @param {{answered: boolean}} server
+ * @param {boolean} isHls
+ * @returns {typeof fetch}
+ */
+function firstAnswerFetch(server, isHls) {
+    const fetchMedia = mediaFetchFn('playback');
+    return async (input, init) => {
+        if (server.answered || !isHls) {
+            const response = await fetchMedia(input, init);
+            server.answered = true;
+            return response;
+        }
+        let timer;
+        try {
+            const response = await Promise.race([
+                fetchMedia(input, init),
+                new Promise((_, reject) => {
+                    timer = setTimeout(() => reject(new DOMException('The server did not answer', 'TimeoutError')), FIRST_ANSWER_MS);
+                }),
+            ]);
+            server.answered = true;
+            return response;
+        } finally {
+            clearTimeout(timer);
+        }
+    };
 }
 
 /**
@@ -229,14 +278,14 @@ async function explainSourceFailure(url, error) {
  * reached (the plain source then reports why), or a newer load meanwhile.
  * @returns {Promise<any|null>} the MediaBunny source, with player.media.remote set
  */
-async function openBufferedSource(player, url, isHls) {
+async function openBufferedSource(player, url, isHls, isCurrent) {
     if (isHls || !/^https?:/i.test(url)) return null;
     try {
         const remote = await openRemotePlayback(url, {
             init: player.config.withCredentials ? { credentials: 'include' } : {},
             isPlaying: () => player.isPlaying,
         });
-        if (player.sourceUrl !== url) {
+        if (!isCurrent()) {
             // Another load started while this one opened; it owns the player.
             remote.close();
             return null;
@@ -250,31 +299,49 @@ async function openBufferedSource(player, url, isHls) {
     }
 }
 
-export async function setupPlayerMediaTracks(player, url, isHls) {
+/** Thrown to stop a load once a newer one has the player. */
+class SupersededLoad extends Error {}
+
+/**
+ * @param {() => boolean} isCurrent - false once another load has started:
+ *   nothing found after that may be put on the player, which by then holds
+ *   the other video's tracks
+ */
+async function setupPlayerMediaTracks(player, url, isHls, isCurrent) {
+    const stillOurs = () => { if (!isCurrent()) throw new SupersededLoad(); };
     const urlSourceOptions = player.config.withCredentials ? { requestInit: { credentials: 'include' } } : {};
     Logger.log(`[MediaLifecycle] Setting up tracks for ${url} (isHls: ${isHls})`);
-    const buffered = await openBufferedSource(player, url, isHls);
-    player.media.input = new MediaBunny.Input({
+    const buffered = await openBufferedSource(player, url, isHls, isCurrent);
+    stillOurs();
+    const server = { answered: false };
+    const input = new MediaBunny.Input({
         source: buffered ?? new MediaBunny.UrlSource(url, {
-            ...urlSourceOptions, getRetryDelay: retryPolicyFor(url), fetchFn: mediaFetchFn('playback'),
+            ...urlSourceOptions, getRetryDelay: retryPolicyFor(url, server), fetchFn: firstAnswerFetch(server, isHls),
         }),
         formats: [...(MediaBunny.HLS_FORMATS || []), ...MediaBunny.ALL_FORMATS]
     });
+    player.media.input = input;
 
     if (!isHls) {
+        let duration;
         try {
-            player.duration = await player.input.computeDuration();
+            duration = await input.computeDuration();
         } catch (e) {
+            stillOurs();
             throw await explainSourceFailure(url, e);
         }
+        stillOurs();
+        player.duration = duration;
         player.media.remote?.setDuration(player.duration);
         player.announce.progress();
     }
 
     try {
         Logger.log('[MediaLifecycle] Fetching primary video track...');
-        player.media.videoTrack = await player.input.getPrimaryVideoTrack();
-        
+        const videoTrack = await input.getPrimaryVideoTrack();
+        stillOurs();
+        player.media.videoTrack = videoTrack;
+
         // Asked before the branch below, because a track that cannot be decoded
         // has to be dropped rather than set up: nothing checked this at all
         // before, so a codec the browser has no decoder for produced a sink
@@ -334,8 +401,10 @@ export async function setupPlayerMediaTracks(player, url, isHls) {
                 fit: 'contain'
             });
 
-            player.canvas.width = await player.videoTrack.getDisplayWidth();
-            player.canvas.height = await player.videoTrack.getDisplayHeight();
+            const [width, height] = [await videoTrack.getDisplayWidth(), await videoTrack.getDisplayHeight()];
+            stillOurs();
+            player.canvas.width = width;
+            player.canvas.height = height;
             Logger.log(`[MediaLifecycle] Video dimensions: ${player.canvas.width}x${player.canvas.height}`);
         } else {
             Logger.log('[MediaLifecycle] No video track found - enabling Audio Mode');
@@ -346,13 +415,16 @@ export async function setupPlayerMediaTracks(player, url, isHls) {
         }
 
         Logger.log('[MediaLifecycle] Fetching primary audio track...');
-        player.media.audioTrack = await pickDecodableAudioTrack(player.input);
+        const audioTrack = await pickDecodableAudioTrack(input);
+        stillOurs();
+        player.media.audioTrack = audioTrack;
 
         if (player.audioTrack) {
             Logger.log(`[MediaLifecycle] Audio track found: ${await player.audioTrack.getCodec()}`);
             player.media.audioSink = new MediaBunny.AudioBufferSink(player.audioTrack);
         }
     } catch (e) {
+        stillOurs();
         Logger.error('[MediaLifecycle] Error setting up media tracks:', e);
         throw await explainSourceFailure(url, e);
     }
@@ -360,9 +432,12 @@ export async function setupPlayerMediaTracks(player, url, isHls) {
     player.announce.tracks();
 }
 
-export async function handlePlayerHlsState(player) {
+/** @param {() => void} stillOurs - throws once a newer load has the player */
+async function handlePlayerHlsState(player, stillOurs) {
     Logger.log('[MediaLifecycle] Handling HLS state...');
-    player.isLive = player.videoTrack ? await player.videoTrack.isLive() : false;
+    const isLive = player.videoTrack ? await player.videoTrack.isLive() : false;
+    stillOurs();
+    player.isLive = isLive;
 
     Logger.log(`[Live:Load] isLive=${player.isLive}, videoTrack=${!!player.videoTrack}, audioTrack=${!!player.audioTrack}, audioSink=${!!player.audioSink}`);
 
@@ -375,7 +450,8 @@ export async function handlePlayerHlsState(player) {
             player.videoTrack.getDurationFromMetadata({ skipLiveWait: true }),
             player.videoTrack.getLiveRefreshInterval(),
         ]);
-        
+        stillOurs();
+
         // Start 3 segments back to avoid stuttering at the live edge
         const backoff = (refreshInterval || 6) * 3;
         const startTs = Math.max(0, (currentDur ?? 0) - backoff);
@@ -386,7 +462,9 @@ export async function handlePlayerHlsState(player) {
         player.duration = 0;
     } else {
         player.stream.liveStartTimestamp = null;
-        player.duration = await player.input.getDurationFromMetadata() ?? 0;
+        const duration = await player.input.getDurationFromMetadata() ?? 0;
+        stillOurs();
+        player.duration = duration;
         Logger.log(`[Live:Load] VOD duration=${player.duration.toFixed(3)}s`);
     }
 
@@ -536,7 +614,11 @@ export async function cleanupPlayerMediaBunny(player) {
 let loadCount = 0;
 
 export async function loadPlayerMedia(player, url, autoplay = false, videoId = null, savedSubtitles = null) {
-    Logger.setTrace('load', ++loadCount);
+    const load = ++loadCount;
+    Logger.setTrace('load', load);
+    player.loadId = load;
+    const isCurrent = () => player.loadId === load;
+    const stillOurs = () => { if (!isCurrent()) throw new SupersededLoad(); };
     player.sourceUrl = url;
     try {
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
@@ -570,6 +652,7 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         if (isHls) player.isLive = true;
 
         await cleanupPlayerForLoad(player);
+        stillOurs();
 
         // The embed is kept alive across YouTube videos and only dropped
         // here, where what comes next is finally known — leaving it would
@@ -600,12 +683,14 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         Logger.log(`Loading media: ${url}`);
         player.currentVideoId = videoId || url;
 
-        await setupPlayerMediaTracks(player, url, isHls);
+        await setupPlayerMediaTracks(player, url, isHls, isCurrent);
 
-        if (isHls) await handlePlayerHlsState(player);
+        if (isHls) await handlePlayerHlsState(player, stillOurs);
+        stillOurs();
         if (savedSubtitles?.length > 0) player.subtitles?.restoreSavedSubtitles(savedSubtitles);
 
         await handlePlayerInitialFrame(player, autoplay);
+        stillOurs();
         // Open: what is read from now on is playback, and the buffer starts
         // reading ahead of it. Once all of the file is kept, it is as good as
         // a local one: the seek bar's thumbnails are made from the pieces.
@@ -625,8 +710,20 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         Logger.log('Media loaded successfully');
 
     } catch (error) {
+        // Another video was chosen meanwhile. Whatever went wrong here --
+        // usually its own file being closed under it -- is not that one's
+        // failure: it used to be marked broken while it played.
+        if (!isCurrent()) {
+            Logger.log(`Load ${load} left for a newer one`);
+            return;
+        }
         Logger.error('Error loading media:', error);
         player.setLoading(false);
+        // Put up before it was known whether the stream would open.
+        if (player.isLive) {
+            player.isLive = false;
+            player.announce.streamState();
+        }
         if (player.onStreamError && player.currentVideoId) {
             player.onStreamError(player.currentVideoId, error.message || 'Failed to load media');
         }
