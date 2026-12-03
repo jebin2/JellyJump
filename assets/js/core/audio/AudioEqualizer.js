@@ -4,11 +4,9 @@
  * Provides 3-band EQ: Bass, Mid, Treble using BiquadFilterNodes
  */
 export class AudioEqualizer {
-    /**
-     * @param {AudioContext} audioContext - The Web Audio API context
-     */
-    constructor(audioContext) {
-        this.audioContext = audioContext;
+    constructor() {
+        /** @type {AudioContext|null} */
+        this.audioContext = null;
         this.isInitialized = false;
 
         // EQ bands (gain in dB, range: -12 to +12)
@@ -36,11 +34,14 @@ export class AudioEqualizer {
     }
 
     /**
-     * Initialize the EQ filter chain
+     * Build the filter chain, with the bands as they are set now. The bands
+     * can be set before there is any sound, and outlive the audio context.
+     * @param {AudioContext} audioContext
      * @returns {BiquadFilterNode} The first node in the chain (connect your source to this)
      */
-    init() {
-        if (this.isInitialized) return this.bassFilter;
+    init(audioContext) {
+        if (this.isInitialized && this.audioContext === audioContext) return this.bassFilter;
+        this.audioContext = audioContext;
 
         // Bass filter (lowshelf at 60Hz)
         this.bassFilter = this.audioContext.createBiquadFilter();

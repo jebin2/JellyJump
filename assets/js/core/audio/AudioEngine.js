@@ -1,5 +1,4 @@
 // @ts-check
-import { AudioEqualizer } from './AudioEqualizer.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { getPlayerPlaybackTime } from '../playback/PlaybackState.js';
 import { syncYouTubeAudio } from '../youtube/YouTubePlayback.js';
@@ -20,9 +19,8 @@ export async function initPlayerAudio(player) {
     player.mixNode = player.audioContext.createGain();
     player.mixNode.connect(player.gainNode);
 
-    if (player.config.controls.equalizer) {
-        player.audioEqualizer = new AudioEqualizer(player.audioContext);
-        player.audioEqualizer.init();
+    if (player.audioEqualizer) {
+        player.audioEqualizer.init(player.audioContext);
         const eqOutput = player.audioEqualizer.getOutputNode();
 
         // Source connection still happens later during audio scheduling.

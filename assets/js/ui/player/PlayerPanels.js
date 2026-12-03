@@ -1,29 +1,44 @@
 import { updatePlayerVolumeUI } from './PlayerUIUpdates.js';
+
+/** The player's pop-up panels that are open, each with its button. */
+function openPanels(player) {
+    const { ui } = player;
+    const hide = (panel) => () => { panel.style.display = 'none'; };
+    const shown = (panel) => !!panel && panel.style.display !== 'none';
+    return [
+        { button: ui.ccBtn, panel: ui.ccPanel, open: shown(ui.ccPanel), close: hide(ui.ccPanel) },
+        { button: ui.audioBtn, panel: ui.audioMenu, open: !!ui.audioMenu?.classList.contains('visible'),
+            close: () => ui.audioMenu.classList.remove('visible') },
+        { button: ui.speedBtn, panel: ui.speedPanel, open: shown(ui.speedPanel), close: hide(ui.speedPanel) },
+        { button: ui.filtersBtn, panel: ui.filterPanel, open: shown(ui.filterPanel),
+            close: () => setPlayerFilterPanelOpen(player, false) },
+        { button: ui.audioSettingsBtn, panel: ui.audioPanel, open: shown(ui.audioPanel), close: hide(ui.audioPanel) },
+        { button: ui.loopBtn, panel: ui.loopPanel, open: shown(ui.loopPanel), close: hide(ui.loopPanel) },
+    ].filter(({ button, panel, open }) => button && panel && open);
+}
+
+/** A click anywhere else closes a panel. */
 export function handlePlayerDocumentClick(player, e) {
-    if (player.ui.ccPanel && player.ui.ccBtn &&
-        !player.ui.ccBtn.contains(e.target) && !player.ui.ccPanel.contains(e.target)) {
-        player.ui.ccPanel.style.display = 'none';
-    }
-    if (player.ui.audioBtn && player.ui.audioMenu && !player.ui.audioBtn.contains(e.target) && !player.ui.audioMenu.contains(e.target)) {
-        player.ui.audioMenu.classList.remove('visible');
-    }
-    if (player.ui.speedPanel && player.ui.speedBtn &&
-        !player.ui.speedBtn.contains(e.target) && !player.ui.speedPanel.contains(e.target)) {
-        player.ui.speedPanel.style.display = 'none';
-    }
-    if (player.ui.filterPanel && player.ui.filtersBtn &&
-        !player.ui.filtersBtn.contains(e.target) && !player.ui.filterPanel.contains(e.target)) {
-        setPlayerFilterPanelOpen(player, false);
-    }
-    if (player.ui.audioPanel && player.ui.audioSettingsBtn &&
-        !player.ui.audioSettingsBtn.contains(e.target) && !player.ui.audioPanel.contains(e.target)) {
-        player.ui.audioPanel.style.display = 'none';
-    }
-    if (player.ui.loopPanel && player.ui.loopBtn &&
-        !player.ui.loopBtn.contains(e.target) && !player.ui.loopPanel.contains(e.target)) {
-        player.ui.loopPanel.style.display = 'none';
+    for (const { button, panel, close } of openPanels(player)) {
+        if (!button.contains(e.target) && !panel.contains(e.target)) close();
     }
     player.restoreAutoplayAudio('User interaction');
+}
+
+/**
+ * Escape closes an open panel, and gives the focus back to its button if it
+ * was in there.
+ */
+export function handlePlayerPanelKey(player, e) {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+    // A dialog over the page owns the key.
+    if (document.querySelector('.mb-modal-overlay')) return;
+    for (const { button, panel, close } of openPanels(player)) {
+        const held = panel.contains(document.activeElement);
+        close();
+        if (held) button.focus();
+        e.preventDefault();
+    }
 }
 
 export function updatePlayerSpeedMenu(player) {
