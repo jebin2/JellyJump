@@ -24,8 +24,19 @@ import { PLAYLIST_MARKER } from './IndexedDBService.js';
 /** Bytes per message when writing a copy to disk. */
 const COPY_CHUNK = 8 * 1024 * 1024;
 
+/** @type {DesktopStorageService|null} the one there is */
+let shared = null;
+
 export class DesktopStorageService {
+    /**
+     * One for the page, however many ask for it. Each used to have its own
+     * idea of the playlist and of the copies being written: two saves at once
+     * wrote the same copy together and left it empty, and one that had read
+     * the config earlier put an old playlist back.
+     */
     constructor() {
+        if (shared) return shared;
+        shared = this;
         /** @type {Map<string, Promise<string|null>>} copies being written, by item id */
         this._storing = new Map();
         /** @type {Set<string>} items with a file in memory that get no copy (a dropped file) */

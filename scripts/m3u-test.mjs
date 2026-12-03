@@ -71,6 +71,29 @@ console.log('\nchecking which work');
     const checked = many.filter(i => i.isBroken !== undefined).length;
     check(most > 4, `several at once (${most})`);
     check(checked >= 30 && checked < 60, `stopping stops it, and leaves the rest unmarked (${checked} of 200)`);
+
+    // Every list has servers that are gone: waiting out each of their channels
+    // was most of the time a check took.
+    const realTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, ms, ...rest) => realTimeout(fn, ms / 100, ...rest);
+    const perServer = new Map();
+    let all = 0, mostAll = 0, mostOne = 0, askedGone = 0;
+    globalThis.fetch = (url, { signal }) => new Promise((resolve, reject) => {
+        const { host } = new URL(url);
+        const here = (perServer.get(host) ?? 0) + 1;
+        perServer.set(host, here);
+        mostOne = Math.max(mostOne, here);
+        mostAll = Math.max(mostAll, ++all);
+        const end = (how) => () => { if (perServer.get(host) !== null) { perServer.set(host, perServer.get(host) - 1); all--; } how(); };
+        if (host === 'gone.example') { askedGone++; signal.addEventListener('abort', end(() => reject(new DOMException('', 'AbortError'))), { once: true }); }
+        else realTimeout(end(() => resolve(new Response(''))), 5);
+    });
+    const mixed = Array.from({ length: 600 }, (_, i) => ({ url: i % 3 ? `https://s${i % 40}.example/${i}` : `https://gone.example/${i}` }));
+    const mixedResult = await checkChannels(mixed);
+    globalThis.setTimeout = realTimeout;
+    check(mostAll > 30 && mostOne <= 6, `many at once, few on one server (${mostAll}, ${mostOne})`);
+    check(askedGone < 20 && mixedResult.broken === 200 && mixedResult.valid === 400, `a server that never answers is given up on (asked ${askedGone} times for 200)`);
+    check(mixed.every(i => i.isBroken === i.url.includes('gone')), 'and every channel is marked');
     globalThis.fetch = realFetch;
 }
 

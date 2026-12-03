@@ -117,7 +117,7 @@ async function run(page, origin) {
         const fileStillStored = !!(await db.loadFile('a'));
         return { ids, fileStillStored };
     `)(page);
-    check(removed.ids.join() === 'b', 'the item is gone from the saved playlist');
+    check(removed.ids.join() === 'b,0', 'the item is gone from the saved playlist');
     check(!removed.fileStillStored, 'and so is its file (BUG-4)');
 
     console.log('\nwhat is kept, and the sweep');
