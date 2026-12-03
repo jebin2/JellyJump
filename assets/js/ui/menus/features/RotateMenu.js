@@ -105,12 +105,15 @@ export class RotateMenu {
         processBtn.addEventListener('click', () => {
             // Normalize Rotation
             const normRotation = rotation % 360;
+            const errorMsg = footer.querySelector('.error-message');
+            const unchanged = normRotation === 0 && !flipH && !flipV;
+            errorMsg.textContent = 'Turn or flip the video first.';
+            errorMsg.classList.toggle('hidden', !unchanged);
+            if (unchanged) return;
 
             // Named after the original, beside it in the playlist.
             const originalName = item.file ? item.file.name : (item.title || 'video.mp4');
-            const nameParts = originalName.split('.');
-            const ext = nameParts.pop();
-            const newName = `${nameParts.join('.')}_rotated.${ext}`;
+            const newName = `${originalName.replace(/\.[^/.]+$/, '')}_rotated.mp4`; // what it is encoded to
 
             runMenuJob({
                 name: 'Rotate',

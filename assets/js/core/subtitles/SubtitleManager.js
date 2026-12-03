@@ -50,8 +50,8 @@ export class SubtitleManager {
                 }
 
                 currentCue = {
-                    start: parseTime(timeMatch[1]),
-                    end: parseTime(timeMatch[2]),
+                    start: parseTime(timeMatch[1]) ?? 0,
+                    end: parseTime(timeMatch[2]) ?? 0,
                     text: ''
                 };
             } else if (currentCue) {

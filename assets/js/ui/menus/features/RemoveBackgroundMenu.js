@@ -87,6 +87,11 @@ export class RemoveBackgroundMenu {
                                 (width * height - 1) * 4        // Bottom-Right
                             ];
 
+                            // Corners that differ are no backdrop, and their
+                            // average is a colour that is nowhere in the video.
+                            const channel = (c) => positions.map(pos => data[pos + c]);
+                            if ([0, 1, 2].some(c => Math.max(...channel(c)) - Math.min(...channel(c)) > 60)) return null;
+
                             let r = 0, g = 0, b = 0;
                             let count = 0;
 
@@ -113,6 +118,8 @@ export class RemoveBackgroundMenu {
                         if (detectedColor) {
                             Logger.log('[RemoveBackground] Auto-detected color:', detectedColor);
                             addColor(detectedColor);
+                        } else {
+                            renderColorsList();
                         }
                     } catch (e) {
                         Logger.warn('[RemoveBackground] Auto-detection failed:', e);
@@ -289,6 +296,7 @@ export class RemoveBackgroundMenu {
                 return;
             }
 
+            errorMessage.classList.add('hidden');
             downloadBtn.classList.add('hidden');
             // Its own rule for coming back: only with a custom background.
             customBgColorInput.disabled = true;

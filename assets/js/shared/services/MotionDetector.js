@@ -1,6 +1,7 @@
 // @ts-check
 import { Logger } from "../utils/Logger.js";
 import { MediaBunny } from "../media/MediaBunny.js";
+import { changedShare } from "../utils/mediaUtils.js";
 
 const { Input, BlobSource, UrlSource, ALL_FORMATS, CanvasSink, EncodedPacketSink } = MediaBunny;
 
@@ -20,7 +21,7 @@ export class MotionDetector {
      * Start detecting motion segments.
      * @param {string|File|Blob} resource - Video URL or File/Blob
      * @param {Object} options - Configuration options
-     * @param {number} [options.threshold=0.05] - Difference threshold (0.0 to 1.0) to consider "motion".
+     * @param {number} [options.threshold=0.03] - Share of the picture (0.0 to 1.0) that has to change to count as motion.
      * @param {number} [options.sampleRate=0.25] - Second interval (e.g. 0.25 = 4 checks per second).
      * @param {number} [options.width=64] - Processing width.
      * @param {number} [options.minDuration=1.0] - Minimum duration of a segment to be kept.
@@ -35,8 +36,7 @@ export class MotionDetector {
         this.isDetecting = true;
         const segments = [];
 
-        // Options (Lower threshold for motion than hard cut)
-        const threshold = options.threshold || 0.05;
+        const threshold = options.threshold || 0.03;
         const interval = options.sampleRate || 0.25;
         const processingWidth = options.width || 64;
         const mergeGap = options.mergeGap !== undefined ? options.mergeGap : 1.0;
@@ -113,7 +113,7 @@ export class MotionDetector {
                 let diff = 0;
 
                 if (previousData) {
-                    diff = this._calculateFrameDifference(previousData, currentData);
+                    diff = changedShare(previousData, currentData);
                     if (diff > threshold) {
                         isMotion = true;
                     }
@@ -199,25 +199,4 @@ export class MotionDetector {
         }
         this._input = null;
     }
-
-    /**
-     * @param {Uint8ClampedArray} data1
-     * @param {Uint8ClampedArray} data2
-     * @returns {number}
-     */
-    _calculateFrameDifference(data1, data2) {
-        if (data1.length !== data2.length) return 1.0;
-        let totalDiff = 0;
-        const len = data1.length;
-        for (let i = 0; i < len; i += 4) {
-            const rDiff = Math.abs(data1[i] - data2[i]);
-            const gDiff = Math.abs(data1[i + 1] - data2[i + 1]);
-            const bDiff = Math.abs(data1[i + 2] - data2[i + 2]);
-            totalDiff += (rDiff + gDiff + bDiff);
-        }
-        const numPixels = len / 4;
-        const maxTotalDiff = numPixels * 765;
-        return totalDiff / maxTotalDiff;
-    }
-
 }

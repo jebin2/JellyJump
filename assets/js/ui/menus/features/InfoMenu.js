@@ -498,7 +498,7 @@ export class InfoMenu {
                 // Audio from cached data + extended
                 audioCodec: item.audioInfo ? item.audioInfo.codec.toUpperCase() : 'N/A',
                 audioCodecString: item.audioInfo ? item.audioInfo.codec : 'N/A',
-                channels: item.audioInfo ? (item.audioInfo.channels === 2 ? 'Stereo (2)' : `${item.audioInfo.channels} Channels`) : 'N/A',
+                channels: item.audioInfo ? (item.audioInfo.channels === 2 ? 'Stereo (2)' : item.audioInfo.channels === 1 ? 'Mono (1)' : `${item.audioInfo.channels} Channels`) : 'N/A',
                 sampleRate: item.audioInfo ? `${(item.audioInfo.sampleRate / 1000).toFixed(1)} kHz` : 'N/A',
                 audioBitrate: audioBitrate,
                 language: item.audioInfo ? (item.audioInfo.languageCode === 'und' ? 'Undetermined' : item.audioInfo.languageCode) : 'N/A',

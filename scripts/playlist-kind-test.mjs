@@ -8,7 +8,7 @@
  *
  *   node scripts/playlist-kind-test.mjs
  */
-import { classifyPlaylistItem as kind } from '../assets/js/ui/player/PlaylistItemKind.js';
+import { classifyPlaylistItem as kind, isAudioItem } from '../assets/js/ui/player/PlaylistItemKind.js';
 
 let pass = 0, fail = 0;
 const check = (ok, label) => {
@@ -16,6 +16,17 @@ const check = (ok, label) => {
     else { fail++; console.log(`  FAIL  ${label}`); }
 };
 const withStream = { hasWebcamStream: true };
+
+console.log('\na GIF, made by the GIF tool');
+check(kind({ isLocal: true, title: 'clip.GIF', blob_url: 'blob:x' }) === 'image', 'is shown, not played');
+check(kind({ isLocal: true, title: 'clip.gif' }) === 'image', 'before it is read from storage too');
+check(kind({ isLocal: true, title: 'gif.mp4' }) === 'fetch', 'a video only named after one is played');
+
+console.log('\nsound without a picture');
+check(isAudioItem({ title: 'song.mp3' }), 'an audio file, by its name');
+check(isAudioItem({ title: 'clip.mp4', isAudioOnly: true }), 'an audio track taken out of a video');
+check(!isAudioItem({ title: 'clip.mp4' }), 'not a video');
+check(!isAudioItem({ title: 'My song.mp3', isYouTube: true }), 'not a YouTube video named after one');
 
 console.log('\nthe ordinary cases');
 check(kind({ blob_url: 'blob:abc' }) === 'local', 'a file already in hand is local');

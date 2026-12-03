@@ -53,7 +53,7 @@ export async function losslessTrim({ source, trim, onProgress, signal }) {
             },
         });
 
-        if (onProgress) conversion.onProgress = onProgress;
+        if (onProgress) conversion.onProgress = (fraction) => onProgress(fraction); // its second argument is a time, not a label
 
         await executeConversion(conversion, signal);
         onProgress?.(1);

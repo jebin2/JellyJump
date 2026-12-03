@@ -101,7 +101,7 @@ export class SpeedReverseMenu {
                 // Forward at 1x with the audio is the same video again.
                 const unchanged = !isReverse && speed === 1 && audioCheckbox?.checked !== false;
                 processBtn.disabled = unchanged;
-                if (unchanged) processBtn.title = 'Pick another speed, reverse it, or leave out the audio';
+                processBtn.title = unchanged ? 'Pick another speed, reverse it, or leave out the audio' : '';
             }
         };
 

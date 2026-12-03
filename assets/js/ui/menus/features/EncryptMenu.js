@@ -47,6 +47,7 @@ export class EncryptMenu {
 
         let currentMode  = 'encrypt';
         let fileMetadata = null;
+        let inspected    = false; // the file has been looked at, below
         let sourceBlob   = null; // cached for duration estimate
 
         // Payloads above the in-RAM ceiling can't be held as one ArrayBuffer;
@@ -135,6 +136,11 @@ export class EncryptMenu {
         toggleCheckbox.addEventListener('change', () => {
             currentMode = toggleCheckbox.checked ? 'decrypt' : 'encrypt';
             updateModeUI();
+            // Decrypting has no size limit; encrypting says its own.
+            if (inspected) {
+                encryptBtn.disabled = false;
+                updatePlatformUI();
+            }
             errorMessage.classList.add('hidden');
         });
 
@@ -160,6 +166,7 @@ export class EncryptMenu {
             Logger.log(`[EncryptMenu] Could not read metadata: ${e.message}`);
         }
 
+        inspected = true;
         if (encryptBtn) encryptBtn.disabled = false;
         updateModeUI();
         updatePlatformUI();

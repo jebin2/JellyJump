@@ -11,10 +11,12 @@
  */
 export function formatTime(seconds) {
     if (seconds === null || seconds === undefined || isNaN(seconds)) return '--:--';
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.floor(seconds % 60);
-    const ms = Math.round((seconds % 1) * 1000);
+    // Rounded before it is split: 5.9996 is 6.000, not 5.1000.
+    const total = Math.round(seconds * 1000);
+    const h = Math.floor(total / 3600000);
+    const m = Math.floor((total % 3600000) / 60000);
+    const s = Math.floor((total % 60000) / 1000);
+    const ms = total % 1000;
     const msStr = `.${ms.toString().padStart(3, '0')}`;
     if (h > 0) {
         return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}${msStr}`;
@@ -25,18 +27,31 @@ export function formatTime(seconds) {
 /**
  * Parse time string to seconds
  * @param {string} timeStr - Format: HH:MM:SS.mmm or MM:SS.mmm or SS.mmm
- * @returns {number}
+ * @returns {number|null} null when it is not a time
  */
 export function parseTime(timeStr) {
     if (typeof timeStr === 'number') return timeStr;
-    const parts = timeStr.split(':').map(p => parseFloat(p) || 0);
-    if (parts.length === 3) {
-        return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    } else if (parts.length === 2) {
-        return parts[0] * 60 + parts[1];
-    } else {
-        return parts[0] || 0;
+    const parts = timeStr.trim().replace(',', '.').split(':');
+    if (parts.length > 3 || !parts.every(p => /^\s*(\d+\.?\d*|\.\d+)\s*$/.test(p))) return null;
+    return parts.reduce((total, part) => total * 60 + parseFloat(part), 0);
+}
+
+/**
+ * What is left of a video once some stretches are cut out of it. The cuts may
+ * overlap, lie inside one another and come in any order.
+ * @param {{start: number, end: number}[]} cuts
+ * @param {number} duration
+ * @returns {{start: number, end: number}[]}
+ */
+export function keptSegments(cuts, duration) {
+    const kept = [];
+    let from = 0;
+    for (const cut of [...cuts].sort((a, b) => a.start - b.start)) {
+        if (cut.start > from) kept.push({ start: from, end: Math.min(cut.start, duration) });
+        from = Math.max(from, cut.end);
     }
+    if (from < duration) kept.push({ start: from, end: duration });
+    return kept;
 }
 
 /**
@@ -85,3 +100,24 @@ export function sanitizeFilename(filename) {
     return sanitized;
 }
 
+/** How far a pixel's colour has to move, of 0 to 1, to count as changed: past compression noise. */
+const PIXEL_CHANGE = 0.08;
+
+/**
+ * The share of the pixels that differ between two frames. A share rather than
+ * the average difference: with a still camera one person crossing the picture
+ * is a small average, and went unnoticed.
+ * @param {Uint8ClampedArray} a - RGBA
+ * @param {Uint8ClampedArray} b - RGBA, as long
+ * @returns {number} 0 to 1; 1 for frames of different sizes
+ */
+export function changedShare(a, b) {
+    if (a.length !== b.length) return 1;
+    if (a.length === 0) return 0;
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 4) {
+        const diff = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+        if (diff > PIXEL_CHANGE * 765) changed++;
+    }
+    return changed / (a.length / 4);
+}

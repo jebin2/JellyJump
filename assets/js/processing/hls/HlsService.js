@@ -86,7 +86,7 @@ export async function processHls({ source, quality = 100, onProgress, signal }) 
             throw new Error('HLS conversion is invalid; see logs for details.');
         }
 
-        if (onProgress) currentConversion.onProgress = onProgress;
+        if (onProgress) currentConversion.onProgress = (fraction) => onProgress(fraction);
         await executeConversion(currentConversion, signal);
 
         Logger.log(`[MediaProcessor] HLS done — ${writtenFiles.size} files (${filesCreated} created), ${(bytesWritten / 1048576).toFixed(1)} MB in ${((performance.now() - startTime) / 1000).toFixed(1)} s`);

@@ -3,6 +3,7 @@ import { MediaProcessor } from '../../../processing/MediaProcessor.js';
 import { MediaMetadata } from '../../../shared/utils/MediaMetadata.js';
 import { runMenuJob } from '../core/MenuJob.js';
 import { installTemplates } from '../core/Templates.js';
+import { isAudioItem } from '../../player/PlaylistItemKind.js';
 import combineAvTemplates from '../templates/combine-av.html?raw';
 
 installTemplates(combineAvTemplates);
@@ -33,33 +34,30 @@ export class CombineAVMenu {
         const audioSelect = modalContent.querySelector('.combine-audio-select');
         const formatSelect = modalContent.querySelector('.combine-format-select');
         const combineBtn = modalContent.querySelector('.combine-btn');
+        const errorMessage = modalContent.querySelector('.error-message');
         const emptyState = modalContent.querySelector('.combine-empty-state');
 
-        const isStreamOrLive = (item) => {
-            if (item.isStream || item.isLive) return false;
+        const isFile = (item) => {
+            if (item.isStream || item.isLive || item.isYouTube) return false;
+            if (/\.gif$/i.test(item.title || '')) return false;
             if (item.url && (item.url.includes('.m3u8') || item.url.includes('/hls/'))) return false;
             return true;
         };
 
         const isValidVideo = (item) => {
-            if (!isStreamOrLive(item)) return false;
-            if (item.isAudio) return false;
+            if (!isFile(item)) return false;
+            if (isAudioItem(item)) return false;
             const itemType = item.type || item.mimeType || item.fileType || '';
             if (itemType.startsWith('audio')) return false;
-            const filename = item.title || item.path || item.url || '';
-            if (/\.(mp3|wav|flac|aac|ogg|m4a|opus|wma)$/i.test(filename)) return false;
             return true;
         };
 
-        const playableItems = playlist.items.filter(isStreamOrLive);
+        const playableItems = playlist.items.filter(isFile);
         const videoItems = playlist.items.filter(isValidVideo);
 
-        if (playableItems.length < 2 || videoItems.length === 0) {
-            emptyState.classList.remove('hidden');
-            combineBtn.setAttribute('disabled', 'true');
-        } else {
-            emptyState.classList.add('hidden');
-        }
+        const ready = playableItems.length >= 2 && videoItems.length > 0;
+        emptyState.classList.toggle('hidden', ready);
+        combineBtn.disabled = !ready;
 
         const populateSelect = (select, items) => {
             select.innerHTML = '';
@@ -73,14 +71,13 @@ export class CombineAVMenu {
 
         populateSelect(videoSelect, videoItems);
         populateSelect(audioSelect, playableItems);
-        videoSelect._items = videoItems;
-        audioSelect._items = playableItems;
-
-        const updateUI = () => {
-            const ready = videoItems.length > 0 && playableItems.length > 0;
-            combineBtn.disabled = !ready;
-        };
-        updateUI();
+        // Start from a pair that makes sense: the video being played, and the
+        // sound of some other file, an audio file if there is one.
+        const playing = videoItems.indexOf(playlist.items[playlist.activeIndex]);
+        if (playing >= 0) videoSelect.value = String(playing);
+        const video = videoItems[parseInt(videoSelect.value, 10)];
+        const audio = playableItems.find(i => i !== video && !videoItems.includes(i)) ?? playableItems.find(i => i !== video);
+        if (audio) audioSelect.value = String(playableItems.indexOf(audio));
 
         modal.open();
 
@@ -88,6 +85,11 @@ export class CombineAVMenu {
             const videoItem = videoItems[parseInt(videoSelect.value, 10)];
             const audioItem = playableItems[parseInt(audioSelect.value, 10)];
             if (!videoItem || !audioItem) return;
+            if (videoItem === audioItem) {
+                errorMessage.textContent = 'Choose two different files.';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
 
             const format = formatSelect.value;
 

@@ -1,8 +1,12 @@
 import { RecordMenu } from './RecordMenu.js';
+import { isAudioItem } from '../../player/PlaylistItemKind.js';
+
+/** The tools that do something with a file that has no picture. */
+const AUDIO_TOOLS = new Set(['trim', 'download-manage', 'encrypt', 'info']);
 
 /**
  * The tools for one playlist item, grouped, and whether it is a limited item
- * (a stream or a YouTube link) that only has a few. The edit panel shows them.
+ * (a stream, a YouTube link or an audio file) that only has a few. The edit panel shows them.
  * @param {Object} item - Playlist item
  * @returns {{sections: Array, limited: boolean}}
  */
@@ -11,7 +15,8 @@ export function itemToolSections(item) {
     const isRestricted = item.isStream || item.isLive || 
         (item.url && (item.url.includes('.m3u8') || item.url.includes('/live/') || item.url.includes('/hls/')));
 
-    const limited = item.isYouTube || isRestricted;
+    const audio = !isRestricted && isAudioItem(item);
+    const limited = item.isYouTube || isRestricted || audio;
 
     // Grouped by what the user is trying to do. Every tile has an icon of
     // its own: Cut and Multi-Cut used to share the scissors, and Tracks
@@ -57,8 +62,14 @@ export function itemToolSections(item) {
         { action: 'info', icon: 'icon-info', label: 'Info' },
     ] }];
 
+    const audioTools = [{
+        tools: videoTools.flatMap(({ tools }) => tools).filter(({ action }) => AUDIO_TOOLS.has(action)),
+    }];
+
     return {
-        sections: item.isYouTube ? youtubeTools : (isRestricted ? streamTools : videoTools),
+        sections: item.isYouTube ? youtubeTools
+            : isRestricted ? streamTools
+                : audio ? audioTools : videoTools,
         limited,
     };
 }

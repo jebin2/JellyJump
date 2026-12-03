@@ -50,10 +50,14 @@ export class ResizeMenu {
             return `${w / divisor}:${h / divisor}`;
         };
 
+        // Video codecs need even sizes: 480p of a 16:9 video is 853 wide.
+        const even = (n) => Math.round(n / 2) * 2;
+
         // Helper: Update Inputs
         const updateInputs = (w, h, source) => {
-            if (source !== 'width') widthInput.value = Math.round(w);
-            if (source !== 'height') heightInput.value = Math.round(h);
+            if (source !== 'width') widthInput.value = even(w);
+            if (source !== 'height') heightInput.value = even(h);
+            errorDisplay.classList.add('hidden');
         };
 
         // Load Metadata
@@ -140,8 +144,8 @@ export class ResizeMenu {
 
         // Resize Action
         resizeBtn.addEventListener('click', async () => {
-            const targetW = parseInt(widthInput.value);
-            const targetH = parseInt(heightInput.value);
+            const targetW = even(parseInt(widthInput.value));
+            const targetH = even(parseInt(heightInput.value));
 
             // Validation
             if (!targetW || !targetH || targetW < 128 || targetH < 128) {
@@ -150,12 +154,14 @@ export class ResizeMenu {
                 return;
             }
 
-            // Even numbers check (codec requirement)
-            if (targetW % 2 !== 0 || targetH % 2 !== 0) {
-                errorDisplay.textContent = 'Dimensions must be even numbers.';
+            if (targetW > 7680 || targetH > 7680) {
+                errorDisplay.textContent = 'Dimensions must be 7680px or less.';
                 errorDisplay.classList.remove('hidden');
                 return;
             }
+            errorDisplay.classList.add('hidden');
+            widthInput.value = targetW;
+            heightInput.value = targetH;
 
             progressStatus.textContent = `Resizing to ${targetW}x${targetH}...`;
             await runMenuJob({

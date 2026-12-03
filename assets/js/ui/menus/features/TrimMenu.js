@@ -4,6 +4,7 @@ import { formatTime, parseTime } from '../../../shared/utils/mediaUtils.js';
 import { openProcessMenu, FOOTER_CONFIGS } from '../core/MenuFactory.js';
 import { runMenuJob } from '../core/MenuJob.js';
 import { borrowMainPlayer, setPreviewRange } from '../core/PreviewPlayer.js';
+import { isAudioItem } from '../../player/PlaylistItemKind.js';
 import { installTemplates } from '../core/Templates.js';
 import trimTemplates from '../templates/trim.html?raw';
 
@@ -35,6 +36,10 @@ export class TrimMenu {
         const trimBtn = modalContent.querySelector('.trim-btn');
         const downloadBtn = modalContent.querySelector('.download-btn');
         const errorMessage = modalContent.querySelector('.error-message');
+
+        // Sound has no key frames to be exact about, so it is always copied.
+        const audio = isAudioItem(item);
+        if (audio) losslessToggle?.closest('label')?.classList.add('hidden');
 
         // Initial State
         trimBtn.disabled = true;
@@ -146,16 +151,17 @@ export class TrimMenu {
                 work: async ({ signal, onProgress }) => {
                     const source = await MediaMetadata.getSourceBlob(item, () => playlist.save());
                     const trim = { start: startTime, end: endTime };
-                    return losslessToggle?.checked
+                    return audio || losslessToggle?.checked
                         ? MediaProcessor.losslessTrim({ source, trim, onProgress, signal })
                         : MediaProcessor.process({ source, format: 'mp4', quality: 100, trim, onProgress, signal });
                 },
                 done: (blob) => {
-                    const ext = 'mp4';
+                    const ext = audio ? 'm4a' : 'mp4';
                     const filename = item.title.replace(/\.[^/.]+$/, "") + `-trimmed-${Math.round(startTime)}-${Math.round(endTime)}.${ext}`;
                     // Always add to Playlist
                     const { url } = playlist.insertProcessedItem(item, blob, filename, {
-                        type: `video/${ext}`,
+                        type: audio ? 'audio/mp4' : `video/${ext}`,
+                        ...(audio && { mediaType: 'audio', extra: { isAudio: true } }),
                         duration: formatTime(endTime - startTime),
                     });
                     downloadBtn.href = url;

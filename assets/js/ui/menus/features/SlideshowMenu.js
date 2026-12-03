@@ -4,6 +4,7 @@ import { CustomDropdown } from '../../../shared/utils/CustomDropdown.js';
 import { openProcessMenu, FOOTER_CONFIGS } from '../core/MenuFactory.js';
 import { decodeAudioRange, getAudioDuration } from '../../../shared/media/AudioHelpers.js';
 import { runMenuJob } from '../core/MenuJob.js';
+import { moveButtons } from '../core/MoveButtons.js';
 import { installTemplates } from '../core/Templates.js';
 import slideshowTemplates from '../templates/slideshow.html?raw';
 
@@ -63,7 +64,7 @@ export class SlideshowMenu {
         const errorMessage = modalContent.querySelector('.error-message');
 
         // --- State ---
-        const images = []; // { file, objectUrl, name }
+        const images = []; // { file, objectUrl, name, duration }
         let musicFile = null;
         let audioDuration = 0;
         let previewNode = null;
@@ -102,6 +103,11 @@ export class SlideshowMenu {
             imageListSection.classList.toggle('hidden', images.length === 0);
         };
 
+        const moveImage = (from, to) => {
+            images.splice(to, 0, ...images.splice(from, 1));
+            renderItems();
+        };
+
         const renderItems = () => {
             itemsList.innerHTML = '';
             images.forEach((img, index) => {
@@ -130,18 +136,25 @@ export class SlideshowMenu {
                     e.preventDefault();
                     item.style.outline = '';
                     if (dragSrcIndex !== null && dragSrcIndex !== index) {
-                        const moved = images.splice(dragSrcIndex, 1)[0];
-                        images.splice(index, 0, moved);
+                        const from = dragSrcIndex;
                         dragSrcIndex = null;
-                        renderItems();
+                        moveImage(from, index);
                     }
                 });
 
-                // Duration: clamp on blur
+                item.querySelector('.slideshow-item-drag').replaceChildren(moveButtons({
+                    list: itemsList, index, count: images.length, name: img.name, move: moveImage,
+                }));
+
+                // Duration: kept with the image, as the rows are drawn again
+                // on every change to the list.
                 const durInput = item.querySelector('.slideshow-item-duration');
-                durInput.addEventListener('blur', () => {
+                durInput.value = String(img.duration);
+                durInput.setAttribute('aria-label', `Seconds to show ${img.name}`);
+                durInput.addEventListener('change', () => {
                     const val = parseFloat(durInput.value);
-                    durInput.value = isNaN(val) ? '3' : String(Math.max(0.5, Math.min(60, val)));
+                    img.duration = isNaN(val) ? 3 : Math.max(0.5, Math.min(60, val));
+                    durInput.value = String(img.duration);
                 });
 
                 // Remove
@@ -162,13 +175,19 @@ export class SlideshowMenu {
                 if (!file.type.startsWith('image/')) continue;
                 const objectUrl = URL.createObjectURL(file);
                 objectUrls.push(objectUrl);
-                images.push({ file, objectUrl, name: file.name });
+                images.push({ file, objectUrl, name: file.name, duration: 3 });
             }
+            errorMessage?.classList.add('hidden');
             renderItems();
         };
 
         // --- Dropzone ---
         dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            fileInput.click();
+        });
         browseLink.addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
         fileInput.addEventListener('change', () => {
             if (fileInput.files.length) addImages(fileInput.files);
@@ -305,9 +324,7 @@ export class SlideshowMenu {
 
                 // Collect settings
                 const imageBlobs = images.map(img => img.file);
-                const imageDurations = Array.from(
-                    itemsList.querySelectorAll('.slideshow-item-duration')
-                ).map(inp => Math.max(0.5, parseFloat(inp.value) || 3));
+                const imageDurations = images.map(img => img.duration);
                 const transition = transitionDropdown.getValue();
                 const transitionDuration = parseFloat(transDurSlider.value) || 0.5;
                 const fps = parseInt(fpsDropdown.getValue(), 10) || 30;

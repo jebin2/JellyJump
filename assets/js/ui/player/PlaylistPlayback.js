@@ -2,6 +2,7 @@
 import { Logger } from '../../shared/utils/Logger.js';
 import { unlockIfEncrypted } from './EncryptedPlayback.js';
 import { classifyPlaylistItem } from './PlaylistItemKind.js';
+import { showGif } from './GifView.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { ConfirmDialog } from '../../shared/utils/ConfirmDialog.js';
 import { RecordMenu } from '../menus/features/RecordMenu.js';
@@ -192,6 +193,7 @@ export const PlaylistPlayback = {
             // Auto-remove and skip to next
             this._clearLoadGuard();
             Logger.warn(`File not found: ${video.title}. Removing and skipping.`);
+            Toast.show(`"${video.title}" is no longer available, so it was removed from the playlist.`, 6000, true);
 
             // 1. Data Removal (handles activeIndex adjustment)
             this.state.removeItem(index);
@@ -304,11 +306,23 @@ export const PlaylistPlayback = {
                 return;
             }
 
+            if (itemKind === 'image') {
+                this._clearLoadGuard();
+                this.player.pause?.();
+                this.player.setLoading?.(false);
+                video.isBroken = false; // as older versions marked it
+                // Not when only restoring the last session.
+                if (autoplay) showGif(video);
+                return;
+            }
+
             // An encrypted carrier plays as its placeholder unless it is
             // unlocked first; this swaps blob_url over to the decrypted file.
             // Closing the password dialog means "don't play this", so stop
             // here rather than loading the placeholder they just declined.
-            if (!await unlockIfEncrypted(video)) {
+            // The guard comes off while the password is asked for: a reload
+            // then is not a crash.
+            if (!await unlockIfEncrypted(video, { onPrompt: () => this._clearLoadGuard() })) {
                 this._clearLoadGuard();
                 return;
             }

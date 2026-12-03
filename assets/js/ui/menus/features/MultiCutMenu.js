@@ -1,6 +1,6 @@
 import { MediaProcessor } from '../../../processing/MediaProcessor.js';
 import { MediaMetadata } from '../../../shared/utils/MediaMetadata.js';
-import { formatTime, parseTime } from '../../../shared/utils/mediaUtils.js';
+import { formatTime, keptSegments, parseTime } from '../../../shared/utils/mediaUtils.js';
 import { openProcessMenu, FOOTER_CONFIGS } from '../core/MenuFactory.js';
 import { runMenuJob } from '../core/MenuJob.js';
 import { borrowMainPlayer, timelineMarks } from '../core/PreviewPlayer.js';
@@ -25,6 +25,7 @@ export class MultiCutMenu {
         const totalDuration = modalContent.querySelector('.multicut-total-duration');
         const multicutBtn = modalContent.querySelector('.multicut-btn');
         const downloadBtn = modalContent.querySelector('.download-btn');
+        const errorMessage = modalContent.querySelector('.error-message');
 
         multicutBtn.disabled = true;
 
@@ -39,13 +40,18 @@ export class MultiCutMenu {
         let player = null;
         let currentClipIndex = -1;
         let drawMarks = () => {};
+        const lastCutEnd = () => Math.max(0, ...clips.map(clip => clip.end));
 
         const updateTotalDuration = () => {
             drawMarks(clips, duration);
-            const removed = clips.reduce((sum, clip) => sum + (clip.end - clip.start), 0);
-            const remaining = duration - removed;
+            const remaining = keptSegments(clips, duration).reduce((sum, seg) => sum + (seg.end - seg.start), 0);
             totalDuration.textContent = formatTime(remaining);
-            multicutBtn.disabled = clips.length === 0;
+            const nothingLeft = clips.length > 0 && remaining < 0.1;
+            multicutBtn.disabled = clips.length === 0 || nothingLeft;
+            errorMessage.textContent = 'This removes the whole video. Shorten or delete a segment.';
+            errorMessage.classList.toggle('hidden', !nothingLeft);
+            addClipBtn.disabled = lastCutEnd() >= duration - 0.1;
+            addClipBtn.title = addClipBtn.disabled ? 'The last segment already reaches the end of the video' : '';
         };
 
         const renderClips = () => {
@@ -196,11 +202,11 @@ export class MultiCutMenu {
         updateTotalDuration();
 
         addClipBtn.addEventListener('click', () => {
-            const lastEnd = clips.length > 0 ? clips[clips.length - 1].end : 0;
-            const newClip = {
-                start: lastEnd,
-                end: Math.min(lastEnd + 10, duration)
-            };
+            const start = lastCutEnd();
+            // Ten seconds, less in a short video: the first one used to take
+            // all of it.
+            const length = Math.min(10, Math.max(1, duration / 4));
+            const newClip = { start, end: Math.min(start + length, duration) };
             clips.push(newClip);
             currentClipIndex = clips.length - 1;
             renderClips();
@@ -222,14 +228,7 @@ export class MultiCutMenu {
                     const source = await MediaMetadata.getSourceBlob(item, () => playlist.save());
 
                     // The cuts are what goes; what is kept is the gaps between them.
-                    const sortedClips = [...clips].sort((a, b) => a.start - b.start);
-                    const segments = [];
-                    let lastEnd = 0;
-                    for (const clip of sortedClips) {
-                        if (clip.start > lastEnd) segments.push({ start: lastEnd, end: clip.start });
-                        lastEnd = clip.end;
-                    }
-                    if (lastEnd < duration) segments.push({ start: lastEnd, end: duration });
+                    const segments = keptSegments(clips, duration);
                     if (segments.length === 0) {
                         throw new Error('No video remaining after removing all clips');
                     }

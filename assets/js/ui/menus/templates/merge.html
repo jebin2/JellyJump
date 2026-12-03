@@ -20,14 +20,13 @@
             <!-- Right Column: Selected Videos (Order) -->
             <div class="selected-videos-section selected-section">
                 <h4 class="text-sm font-bold mb-sm section-header">
-                    Merge Order
-                    (Drag to Reorder)</h4>
+                    Merge Order</h4>
                 <div
                     class="selected-list overflow-y-auto flex-1 border border-border rounded bg-secondary p-xs scroll-list">
                     <!-- Selected items injected here -->
                     <div
                         class="empty-selection-state text-center p-md text-muted text-sm italic h-full flex items-center justify-center">
-                        Select videos from the left to merge
+                        Pick videos from the list to merge
                     </div>
                 </div>
             </div>
@@ -36,17 +35,16 @@
         <!-- Merge Options (Outside Grid) -->
         <div class="merge-options">
             <!-- Merge Options (Flex Single Line) -->
-            <!-- Merge Options (Flex Single Line) -->
             <div class="merge-options flex gap-lg items-end mb-md w-full">
                 <!-- Target Resolution -->
                 <div class="resolution-options flex flex-col gap-xs" style="flex: 3;">
                     <div class="text-xs text-secondary font-mono uppercase text-nowrap">Target Resolution</div>
                     <div class="flex items-center gap-xs">
-                        <input type="number" id="merge-width"
+                        <input type="number" id="merge-width" aria-label="Width"
                             class="mb-input font-mono text-center w-full p-1 box-border" placeholder="W" min="128"
                             max="7680" step="2" style="height: 36px;">
                         <span class="text-secondary font-bold select-none">&times;</span>
-                        <input type="number" id="merge-height"
+                        <input type="number" id="merge-height" aria-label="Height"
                             class="mb-input font-mono text-center w-full p-1 box-border" placeholder="H" min="128"
                             max="7680" step="2" style="height: 36px;">
                     </div>
@@ -58,7 +56,7 @@
                 <!-- Scale Mode -->
                 <div class="scale-options flex flex-col gap-xs" style="flex: 3;">
                     <div class="text-xs text-secondary font-mono uppercase text-nowrap">Scale Mode</div>
-                    <select class="mb-select w-full py-0 px-2 text-sm scale-select box-border" style="height: 36px;">
+                    <select class="mb-select w-full text-sm scale-select box-border" aria-label="Scale mode" style="height: 36px; padding: 0 8px;">
                         <option value="proportional">Scale Proportionally</option>
                         <option value="center">Keep Original Size</option>
                         <option value="fill">Scale to Fill</option>
@@ -114,10 +112,11 @@
                     <use href="assets/icons/sprite.svg#icon-download"></use>
                 </svg>
             </a>
-            <button class="btn jellyjump-btn-small merge-btn" title="Merge" aria-label="Merge" disabled>
+            <button class="btn jellyjump-btn-small flex-center gap-xs merge-btn" title="Merge" aria-label="Merge" disabled>
                 <svg width="16" height="16" fill="currentColor">
                     <use href="assets/icons/sprite.svg#icon-copy"></use>
                 </svg>
+                <span>Merge</span>
             </button>
         </div>
     </div>
@@ -127,16 +126,13 @@
 <template id="merge-item-template">
     <div class="merge-item flex items-center gap-sm p-xs rounded hover:bg-tertiary cursor-pointer border border-transparent mb-xs"
         draggable="true">
-        <div class="item-thumb w-8 h-8 bg-black rounded overflow-hidden flex-shrink-0">
-            <!-- Thumb or placeholder -->
-        </div>
         <div class="item-info flex-1 merge-item__info">
             <div class="item-title text-sm font-bold merge-item__title"></div>
             <div class="item-meta text-xs text-muted">
                 <span class="item-dur"></span>
             </div>
         </div>
-        <button class="remove-item-btn text-muted hover:text-danger merge-item__remove" title="Remove">
+        <button class="remove-item-btn text-muted hover:text-danger merge-item__remove" title="Remove" aria-label="Remove">
             &times;
         </button>
     </div>

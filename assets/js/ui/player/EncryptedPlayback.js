@@ -132,19 +132,21 @@ const inFlight = new Map();
  * false means the user closed the dialog without unlocking, which is a choice
  * to play nothing rather than an error to report.
  * @param {Object} video playlist item, with blob_url and optionally file
+ * @param {{onPrompt?: () => void}} [options] onPrompt runs when the password is
+ *   about to be asked for
  * @returns {Promise<boolean>}
  */
-export async function unlockIfEncrypted(video) {
+export async function unlockIfEncrypted(video, { onPrompt } = {}) {
     if (!video || video.isStream || video.isRemoteLibrary) return true;
 
     const pending = inFlight.get(video);
     if (pending) return pending;
-    const run = _unlock(video).finally(() => inFlight.delete(video));
+    const run = _unlock(video, onPrompt).finally(() => inFlight.delete(video));
     inFlight.set(video, run);
     return run;
 }
 
-async function _unlock(video) {
+async function _unlock(video, onPrompt) {
     // Unlocked earlier this session: point at the plaintext again rather than
     // asking a second time. Not just a fast path — the playlist rebuilds
     // blob_url from the file on disk between plays, which is the carrier, so
@@ -177,6 +179,7 @@ async function _unlock(video) {
     if (!isCarrier) { video.jjcChecked = true; return true; }
 
     Logger.log(`[EncryptedPlayback] ${video.title} is a JJC4 carrier — asking for the password`);
+    onPrompt?.();
     const result = await promptAndDecrypt(carrier, video.title);
     if (!result) return false;
 

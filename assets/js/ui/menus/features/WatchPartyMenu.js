@@ -196,7 +196,7 @@ export class WatchPartyMenu {
             try {
                 const which = await party.accept(code);
                 answerField.value = '';
-                status.textContent = `Friend ${which} is connected. The next link is ready below.`;
+                status.textContent = `Friend ${which} is connected. The next link is ready above.`;
                 await renderViewers();
                 // Each friend needs their own pair, so the next one is queued up
                 // immediately rather than making them ask for it.
