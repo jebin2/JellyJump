@@ -88,7 +88,18 @@ async function main() {
     // Not awaited: play() on a live stream has no point of completion and its
     // promise can stay pending for good. Arrival is what matters, and that is
     // what loadedmetadata reports.
-    video.play().catch(() => {});
+    video.play().catch((error) => {
+        // Refused because of the sound: start silent, and offer it.
+        if (error?.name !== 'NotAllowedError') return;
+        video.muted = true;
+        video.play().catch(() => {});
+        el('sound').hidden = false;
+    });
+    el('sound').addEventListener('click', () => {
+        video.muted = false;
+        video.play().catch(() => {});
+        el('sound').hidden = true;
+    });
     // Either event is enough to know there is a picture; whichever lands first
     // reveals it. loadedmetadata alone has been observed not to fire for a
     // stream attached while the element was not being rendered.
