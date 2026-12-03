@@ -63,7 +63,7 @@ async function runHeadless(configPath) {
     }
 
     console.log(`Sharing.\n\n    ${state.url}\n`);
-    console.log('Paste that into Add Link in JellyJump on any device on your tailnet.');
+    console.log('Paste that into Add from URL in JellyJump on any device on your tailnet.');
     console.log('This link is a credential — anyone with it and tailnet access can play your library.');
     console.log('\nScanning for media — the library fills in as it goes, so reload it there to see more.');
 
