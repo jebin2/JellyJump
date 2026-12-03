@@ -3,6 +3,22 @@ import { nameOf } from '../../shared/services/RemoteLibrary.js';
 /** Key for the outer list in the batch-depth map, which is otherwise by path. */
 const ROOT_LIST = '\u0000root';
 
+/**
+ * Enter and Space on a row that is announced as a button. Only when the row
+ * itself has the focus: its own buttons answer for themselves. Kept from the
+ * player, whose Space is play/pause.
+ * @param {HTMLElement} el
+ * @param {() => void} action
+ */
+function onActivateKey(el, action) {
+    el.addEventListener('keydown', (e) => {
+        if (e.target !== el || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        action();
+    });
+}
+
 export class PlaylistRenderer {
     constructor(playlist) {
         this.playlist = playlist;
@@ -626,6 +642,7 @@ export class PlaylistRenderer {
         info.style.alignItems = 'center';
         info.style.minWidth = '0';
         info.style.gap = '8px';
+        info.setAttribute('aria-expanded', String(isExpanded));
 
         removeBtn.setAttribute('aria-label', `Remove folder ${folderData.name}`);
 
@@ -657,6 +674,7 @@ export class PlaylistRenderer {
                 toggle.classList.remove('expanded');
                 p.expandedFolders.delete(folderData.path);
             }
+            info.setAttribute('aria-expanded', String(hidden));
         };
 
         // Guarded rather than left unwired, so a later change here cannot
@@ -670,6 +688,8 @@ export class PlaylistRenderer {
             e.stopPropagation();
             if (!isLoadingLibrary) toggleDrawer();
         };
+
+        onActivateKey(info, () => { if (!isLoadingLibrary) toggleDrawer(); });
 
         removeBtn.onclick = (e) => {
             e.stopPropagation();
@@ -730,6 +750,8 @@ export class PlaylistRenderer {
             if (e.target.closest('.playlist-keep-btn')) return;
             p.selectItem(getCurrentIndex());
         });
+
+        onActivateKey(itemEl, () => p.selectItem(getCurrentIndex()));
 
         const keepBtn = itemEl.querySelector('.playlist-keep-btn');
         if (keepBtn) {

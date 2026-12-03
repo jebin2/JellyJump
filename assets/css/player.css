@@ -68,7 +68,7 @@
 
 /* Accessibility Focus Styles */
 .playlist-item:focus-visible,
-.playlist-folder-header:focus-visible,
+.playlist-folder-info:focus-visible,
 button:focus-visible {
     outline: 2px solid var(--accent-primary);
     outline-offset: -2px;

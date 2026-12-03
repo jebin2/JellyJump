@@ -29,8 +29,8 @@
 
                     <span class="text-sm">Custom Color</span>
                     <div class="flex items-center gap-xs ml-auto">
-                        <input type="color" id="custom-bg-color" value="#ffffff"
-                            class="w-8 h-8 p-0 border-0 rounded cursor-pointer" disabled>
+                        <input type="color" aria-label="Background color" id="custom-bg-color" value="#ffffff"
+                            class="p-0 border-0 rounded cursor-pointer" style="position: static; width: 32px; height: 32px;" disabled>
                     </div>
                 </label>
             </div>
@@ -69,17 +69,17 @@
         <div class="flex-1 grid gap-sm w-full">
             <div class="flex items-center gap-sm text-xs text-secondary">
                 <span class="font-mono shrink-0 text-right" style="width: 80px;">Sim</span>
-                <input type="range" class="quality-slider similarity-slider flex-1" min="0" max="100" value="40">
+                <input type="range" aria-label="Similarity" class="quality-slider similarity-slider flex-1" min="0" max="100" value="40">
                 <span class="similarity-value font-mono w-8 text-right text-primary">0.40</span>
             </div>
             <div class="flex items-center gap-sm text-xs text-secondary">
                 <span class="font-mono shrink-0 text-right" style="width: 80px;">Smooth</span>
-                <input type="range" class="quality-slider smoothness-slider flex-1" min="0" max="100" value="8">
+                <input type="range" aria-label="Smoothness" class="quality-slider smoothness-slider flex-1" min="0" max="100" value="8">
                 <span class="smoothness-value font-mono w-8 text-right text-primary">0.08</span>
             </div>
             <div class="flex items-center gap-sm text-xs text-secondary">
                 <span class="font-mono shrink-0 text-right" style="width: 80px;">Spill</span>
-                <input type="range" class="quality-slider spill-slider flex-1" min="0" max="100" value="10">
+                <input type="range" aria-label="Spill" class="quality-slider spill-slider flex-1" min="0" max="100" value="10">
                 <span class="spill-value font-mono w-8 text-right text-primary">0.10</span>
             </div>
         </div>

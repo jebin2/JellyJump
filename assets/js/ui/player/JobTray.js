@@ -175,7 +175,7 @@ export class JobTray {
             body = job.results.length
                 ? job.results.map((r, i) => `
                     <div class="job-row-foot">
-                        <span class="job-status job-status-done" title="${escapeHtml(r.filename)}">${ICON('icon-check', 12)} ${escapeHtml(r.filename)}</span>
+                        <span class="job-status job-status-done" title="${escapeHtml(r.filename)}">${ICON('icon-check', 12)} <span class="job-status-name">${escapeHtml(r.filename)}</span></span>
                         <span class="job-actions">
                             <button class="job-text-btn job-play" data-job-action="play" data-result="${i}">${ICON('icon-play', 12)} Play</button>
                             ${this.onEdit ? `<button class="job-text-btn" data-job-action="edit" data-result="${i}" title="Edit this result">${ICON('icon-edit', 12)} Edit</button>` : ''}

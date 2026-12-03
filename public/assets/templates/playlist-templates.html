@@ -78,9 +78,9 @@
 <!-- Folder Header Template -->
 <template id="playlist-folder-header-template">
     <div class="playlist-folder-header">
-        <div class="playlist-folder-info">
-            <span class="playlist-toggle">▶</span>
-            <span class="folder-icon">📁</span>
+        <div class="playlist-folder-info" role="button" tabindex="0">
+            <span class="playlist-toggle" aria-hidden="true">▶</span>
+            <span class="folder-icon" aria-hidden="true">📁</span>
             <span class="folder-name"></span>
         </div>
         <button class="playlist-remove-btn folder-remove-btn" title="Remove Folder" aria-label="Remove folder">

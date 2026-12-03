@@ -111,8 +111,9 @@ export class ConfirmDialog {
 
             // Delay before attaching event listeners to prevent initialization race conditions
             setTimeout(() => {
-                // Focus confirm button
-                confirmBtn.focus();
+                // Enter presses the focused button, and must not be what
+                // deletes something.
+                (confirmStyle === 'danger' ? cancelBtn : confirmBtn).focus();
 
                 // Handle escape key
                 keydownHandler = (/** @type {KeyboardEvent} */ e) => {
