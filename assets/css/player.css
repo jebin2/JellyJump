@@ -1071,6 +1071,8 @@ button:focus-visible {
     border: none;
     color: var(--text-secondary);
     font-size: 12px;
+    min-width: 32px;
+    min-height: 28px;
     cursor: pointer;
     text-decoration: underline;
 }
@@ -1617,20 +1619,50 @@ button:focus-visible {
 
 .jellyjump-controls.size-minimal #mb-mute-btn,
 .jellyjump-controls.size-minimal .jellyjump-volume-slider,
-.jellyjump-controls.size-minimal #mb-audio-container,
 .jellyjump-controls.size-minimal #mb-next-btn,
 .jellyjump-controls.size-minimal #mb-prev-btn {
     display: none;
 }
 
-.jellyjump-controls.size-minimal [data-control="speed"],
-.jellyjump-controls.size-minimal [data-control="loop"],
-.jellyjump-controls.size-minimal [data-control="captions"] {
-    display: none;
+/* A phone held upright. Everything else stays: the buttons share the width,
+   and the time sits over the picture's corner, above the seek bar. */
+.jellyjump-controls.size-minimal .jellyjump-controls-row,
+.jellyjump-controls.size-minimal .jellyjump-controls-right {
+    gap: 0;
+}
+
+.jellyjump-controls.size-minimal .jellyjump-controls-right {
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-end;
+}
+
+.jellyjump-controls.size-minimal .jellyjump-controls-row > :first-child .jellyjump-btn {
+    width: 36px;
+}
+
+.jellyjump-controls.size-minimal .jellyjump-controls-right > * {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 44px;
+}
+
+.jellyjump-controls.size-minimal .jellyjump-btn {
+    height: 40px;
+    padding: 0 !important;
 }
 
 .jellyjump-controls.size-minimal .jellyjump-time {
-    display: none;
+    position: absolute;
+    right: 10px;
+    bottom: 100%;
+    margin: 0 0 4px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.6);
+    color: var(--text-primary);
+    font-size: 11px;
+    pointer-events: none;
 }
 
 /* -----------------------------------------

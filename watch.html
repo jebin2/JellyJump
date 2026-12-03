@@ -91,6 +91,13 @@
            the layout and in the tab order with nothing to do. */
         #full[hidden] { display: none; }
 
+        #sound {
+            position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+            padding: .8rem 1.2rem; background: rgba(0, 0, 0, .72);
+            border-color: var(--accent-primary); font-size: var(--text-base);
+        }
+        #sound[hidden], #stage:not(.live) #sound { display: none; }
+
         video { width: 100%; background: #000; border-radius: 8px; display: block; }
         /* Collapsed rather than hidden until a frame has arrived. */
         #stage:not(.live) video { height: 1px; opacity: 0; }
@@ -187,7 +194,7 @@
         <h1>Send this code back</h1>
         <p>The host needs this to finish connecting. Paste it wherever they sent you the link.</p>
         <div class="row">
-            <input id="code" readonly spellcheck="false">
+            <input id="code" aria-label="Code to send back" readonly spellcheck="false">
             <button id="copy" type="button">Copy</button>
         </div>
         <!-- Shown only if the connection gives up while this code is still
@@ -225,6 +232,9 @@
              frame stays put and this says what is happening, rather than the
              page declaring the party over and collapsing the picture. -->
         <p id="interrupted" class="interrupted" hidden>Reconnecting…</p>
+        <!-- A browser may refuse to start sound on a page nobody has touched.
+             The film then starts without it, and this turns it on. -->
+        <button id="sound" type="button" hidden>🔇 Tap for sound</button>
         <!-- Fullscreen is not playback control: it changes nothing about what
              the host is sending or where it is, so a viewer gets it. Pause and
              seek are what they do not get, and this adds neither. -->

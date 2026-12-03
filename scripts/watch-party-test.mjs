@@ -424,6 +424,45 @@ check(restartId === 1, `a party started after stopping begins at Friend 1 (got F
 await hostPage.evaluate(()=>window.player.watchParty.stop());
 await hostPage.waitForTimeout(400);
 
+// ── a browser that will not start sound on its own ──
+// Refused, the film used to stand still with nothing to press.
+const refused = await (async () => {
+  const inv = await hostPage.evaluate(async base => {
+    const r = await window.player.watchParty.invite({ baseUrl: base });
+    return r.link;
+  }, `${origin}/watch.html`);
+  const g = await b.newPage();
+  await g.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    let touched = false;
+    addEventListener('click', () => { touched = true; }, true);
+    HTMLMediaElement.prototype.play = function () {
+      return this.muted || touched ? play.call(this)
+        : Promise.reject(new DOMException('sound needs a click', 'NotAllowedError'));
+    };
+  });
+  await g.goto(inv);
+  await g.waitForFunction(() => document.getElementById('code')?.value.length > 0, null, { timeout: 40000 });
+  await hostPage.evaluate(code => window.player.watchParty.accept(code), await g.inputValue('#code'));
+  await g.waitForSelector('#sound', { state: 'visible', timeout: 30000 }).catch(() => {});
+  const look = () => g.evaluate(() => {
+    const v = document.getElementById('video');
+    return { muted: v.muted, paused: v.paused, offered: document.getElementById('sound').checkVisibility() };
+  });
+  const before = await look();
+  if (before.offered) await g.click('#sound');
+  await g.waitForTimeout(300);
+  const after = await look();
+  await g.close();
+  return { before, after };
+})();
+check(!refused.before.paused && refused.before.muted && refused.before.offered,
+  `a film refused its sound plays silent and offers it (${JSON.stringify(refused.before)})`);
+check(!refused.after.paused && !refused.after.muted && !refused.after.offered,
+  `and one tap turns it on (${JSON.stringify(refused.after)})`);
+await hostPage.evaluate(()=>window.player.watchParty.stop());
+await hostPage.waitForTimeout(400);
+
 // ── an invitation has to be answerable from outside this house ──
 // Only `host` candidates means this machine's own addresses, which work
 // between two computers on one network and nowhere else. The srflx one is

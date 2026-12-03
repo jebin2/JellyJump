@@ -16,7 +16,7 @@ import { mountPlayerShell, initPlayerResizeObserver } from './PlayerShell.js';
 import { createHelpOverlay } from './PlayerOverlays.js';
 import { createPlayerControls } from './PlayerControlsView.js';
 import { attachPlayerBindings } from './PlayerBindings.js';
-import { handlePlayerDocumentClick } from './PlayerPanels.js';
+import { handlePlayerDocumentClick, handlePlayerPanelKey } from './PlayerPanels.js';
 import { updatePlayerFullscreenUI, showPlayerBezel } from './PlayerUIUpdates.js';
 import { PlayerKeyboard } from './PlayerKeyboard.js';
 import { PlayerSubtitles } from './PlayerSubtitles.js';
@@ -56,6 +56,7 @@ export const playerView = {
         const listeners = [
             ['visibilitychange', () => handlePlayerVisibilityChange(player)],
             ['click', (e) => handlePlayerDocumentClick(player, e)],
+            ['keydown', (e) => handlePlayerPanelKey(player, e)],
         ];
         if (controls.fullscreen) {
             const fullscreen = () => updatePlayerFullscreenUI(player);

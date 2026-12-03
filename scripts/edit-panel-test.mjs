@@ -176,6 +176,21 @@ async function run(page, origin) {
     // One frame at the fixture's 15 fps.
     check(Math.abs(stepped - 3 - 1 / 15) < 0.02, `. steps one frame (${stepped.toFixed(3)})`);
 
+    console.log('\nin a short window, a phone held sideways');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.click('.edit-panel .tools-tile[data-action=encrypt]');
+    await page.waitForTimeout(800);
+    const short = await page.evaluate(() => ({
+        apply: document.querySelector('.edit-panel-tool-footer .process-action-btn').getBoundingClientRect().bottom,
+        layout: document.querySelector('.player-layout').scrollHeight,
+        scrolls: ((el) => el.scrollHeight > el.clientHeight)(document.querySelector('.edit-panel-tool-body')),
+    }));
+    check(short.apply <= 390 && short.layout <= 390, `the tool's button stays on the screen (${JSON.stringify(short)})`);
+    check(short.scrolls, 'and its settings scroll above it');
+    await page.click('.edit-panel-back');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(400);
+
     console.log('\napplying a cut opens the result to go on from');
     await page.click('.edit-panel .tools-tile[data-action=trim]');
     await page.waitForTimeout(800);

@@ -45,6 +45,7 @@ import { PlaybackAnchor } from './playback/PlaybackAnchor.js';
 import { BroadcastStream } from './streaming/BroadcastStream.js';
 import { WatchParty } from './streaming/WatchParty.js';
 import { VideoFrameQueue } from './playback/VideoFrameQueue.js';
+import { AudioEqualizer } from './audio/AudioEqualizer.js';
 import { AudioBufferQueue } from './audio/AudioBufferQueue.js';
 import { ReversePlayback } from './playback/ReversePlayback.js';
 import { PlayerTiming } from './PlayerTiming.js';
@@ -117,6 +118,8 @@ export class CorePlayer {
         this.audioContext = null;
         this.gainNode = null;
         this.mixNode = null;
+        // There from the start, so what is set before the first play is kept.
+        this.audioEqualizer = this.config.controls.equalizer ? new AudioEqualizer() : null;
         this.nextAudioTime = 0;
         this.isAudioInitialized = false;
         this.currentAudioSource = null;
