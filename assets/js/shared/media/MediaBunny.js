@@ -25,12 +25,14 @@ import * as MediaBunny from '../../lib/mediabunny.js';
 import { registerAc3Decoder } from '../../lib/mediabunny-ac3.js';
 import { registerProresDecoder } from '../../lib/mediabunny-prores.js';
 import { Logger } from '../utils/Logger.js';
+import { installSoftwareFallback } from './VideoDecoderFallback.js';
 
 // Match the project Logger convention: full logs in dev, errors only in production.
 if (!Logger.isEnabled()) {
     MediaBunny.Logging.level = MediaBunny.LogLevel.Errors;
 }
 
+installSoftwareFallback();
 registerAc3Decoder();
 registerProresDecoder();
 

@@ -53,7 +53,8 @@ One folder per operation (`trim/`, `speed/`, `merge/`, `transcode/`,
 
 - `media/`: reading media, needed by the player and by processing alike —
   the MediaBunny loader, inputs, metadata, the overlay compositor, subtitle
-  conversion, the helpers that read audio and frames backwards.
+  conversion, the helpers that read audio and frames backwards, the software
+  decoder used when the hardware one fails (`VideoDecoderFallback`).
 - `config/`: the app's configuration and the list of outside services.
 - `errors/`: the error type, its codes, and the handler for uncaught errors.
 - `settings/`: the user's saved preferences (`Settings`); the only place
