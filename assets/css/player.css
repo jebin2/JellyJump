@@ -2232,16 +2232,17 @@ body.fullscreen-active {
 }
 
 /* -----------------------------------------
-   Error Overlay
+   A folder's own buttons: reload, check, details
    ----------------------------------------- */
-/* Sync Button Styles (M3U) */
-.folder-sync-btn {
+.playlist-action-btn {
     background: none;
     border: none;
     color: var(--text-secondary);
     cursor: pointer;
-    padding: 4px;
-    opacity: 0;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    flex-shrink: 0;
     transition: opacity 0.2s, color 0.2s, background 0.2s;
     display: flex;
     align-items: center;
@@ -2249,13 +2250,17 @@ body.fullscreen-active {
     border-radius: 4px;
 }
 
-.playlist-folder-header:hover .folder-sync-btn {
-    opacity: 1;
+.playlist-action-btn:hover {
+    color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.1);
 }
 
-.folder-sync-btn:hover {
-    color: var(--accent-primary, #00aff0);
-    background: rgba(var(--accent-primary-rgb), 0.1);
+.folder-validate-btn {
+    opacity: 0;
+}
+
+.playlist-folder-header:hover .folder-validate-btn {
+    opacity: 1;
 }
 
 /* -----------------------------------------
@@ -2288,30 +2293,6 @@ body.fullscreen-active {
 
 .playlist-item--broken .playlist-thumbnail {
     filter: grayscale(50%) brightness(0.7);
-}
-
-/* Validate button on M3U folders */
-.folder-validate-btn {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    padding: 4px;
-    opacity: 0;
-    transition: opacity 0.2s, color 0.2s, background 0.2s;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 4px;
-}
-
-.playlist-folder-header:hover .folder-validate-btn {
-    opacity: 1;
-}
-
-.folder-validate-btn:hover {
-    color: var(--warning-color);
-    background: rgba(255, 170, 0, 0.1);
 }
 
 /* -----------------------------------------

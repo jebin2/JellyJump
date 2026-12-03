@@ -67,3 +67,31 @@ export function isAudioItem(item) {
         && (!!item.isAudio || !!item.isAudioOnly
             || /\.(mp3|m4a|aac|flac|wav|ogg|oga|opus|wma)$/i.test(item.title || ''));
 }
+
+/** File extensions a title ends with, and not "3.16 Channel" or "Vol. 2". */
+const MEDIA_EXTENSION = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|flv|ogv|3gp|3g2|ts|m2ts|mts|mpe?g|mp3|m4a|aac|flac|wav|ogg|oga|opus|wma|ac3|eac3|gif|m3u8)$/i;
+
+/**
+ * An item's title as the list shows it. A file's name is tidied up; a
+ * channel's or a YouTube video's was written to be read, and is left alone.
+ * @param {{title?: string, isStream?: boolean, isYouTube?: boolean}} item
+ * @returns {string}
+ */
+export function displayTitle(item) {
+    const title = item.title || 'Unknown Video';
+    if (item.isStream || item.isYouTube) return title;
+    return title
+        .replace(MEDIA_EXTENSION, '')
+        .replace(/[_-]/g, ' ')
+        .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+/**
+ * Whether there is a file to download: a channel has no end, and a YouTube
+ * item is a web page. Both buttons used to take the whole page there.
+ * @param {object} item
+ */
+export function canDownloadItem(item) {
+    const kind = classifyPlaylistItem(item);
+    return kind !== 'stream' && kind !== 'youtube';
+}

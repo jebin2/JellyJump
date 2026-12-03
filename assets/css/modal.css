@@ -38,6 +38,11 @@
     animation: scaleIn 0.2s ease-out;
 }
 
+/* It takes the focus when it opens; the ring is for the controls in it. */
+.mb-modal:focus {
+    outline: none;
+}
+
 .mb-modal-large {
     max-width: 800px;
 }

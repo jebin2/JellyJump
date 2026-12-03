@@ -451,20 +451,29 @@ export const PlaylistIngest = {
         try {
             const newItems = await this.processor.importM3U(url);
 
-            // If syncing, remove OLD items from this source first
-            if (isSync) {
-                this.state.setItems(this.items.filter(item => item.m3uSource !== url));
-                Logger.log(`[M3U] Removed old items for sync: ${url}`);
+            // The list as it is now replaces what came from it before, also
+            // when the same address is added again. A channel that is still
+            // there keeps its id: it may be the one playing.
+            // Channels saved before lists were remembered are known by address.
+            const addresses = new Set(newItems.map(item => item.url));
+            const isFromList = (item) => item.m3uSource === url
+                || (!item.m3uSource && !item.isLocal && !!item.path?.includes('/') && addresses.has(item.url));
+            const before = new Map(this.items.filter(isFromList).map(item => [item.url, item]));
+            for (const item of newItems) {
+                const old = before.get(item.url);
+                if (old) Object.assign(item, { id: old.id, isBroken: old.isBroken, errorMessage: old.errorMessage, thumbnail: item.thumbnail || old.thumbnail });
             }
-
-            // Add all items at once
-            this.state.addItems(newItems);
+            this.state.setItems([...this.items.filter(item => !isFromList(item)), ...newItems]);
             this.save();
+
+            const folder = newItems[0]?.path?.split('/')[0];
+            if (folder && !isSync) this.expandedFolders?.add(folder);
             this.render();
+            if (folder && !isSync) this.renderer?.revealFolder(folder);
             this._updatePlayerNavigationState();
 
             // Show success message
-            Toast.show(`${isSync ? 'Synced' : 'Added'} ${newItems.length} channels`);
+            Toast.show(`${isSync || before.size ? 'Updated:' : 'Added'} ${newItems.length.toLocaleString()} channels`);
 
         } catch (error) {
             Logger.error('[M3U] Failed to import playlist:', error);
@@ -479,11 +488,11 @@ export const PlaylistIngest = {
      */
     async _syncM3UPlaylist(name, url) {
         if (!url) return;
-        Toast.show(`Syncing ${name}...`);
+        Toast.show(`Updating ${name}...`);
         try {
             await this._handleM3UPlaylist(url, true);
         } catch (e) {
-            Toast.show(`Sync failed: ${e.message}`, 3000, true);
+            Toast.show(`Could not update ${name}: ${e.message}`, 5000, true);
         }
     },
 };

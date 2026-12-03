@@ -49,8 +49,10 @@ export const PlaylistStore = {
                         indexToRestore = this.items.findIndex(item => item.id === playbackState.activeId);
                     }
 
-                    // Fallback to index if ID not found or not present
-                    if (indexToRestore === -1 && typeof playbackState.index === 'number') {
+                    // By place only in a list saved before ids were. An id that
+                    // is not here was a shared library's file or a scanned one,
+                    // and something else is in its place now.
+                    if (!playbackState.activeId && typeof playbackState.index === 'number') {
                         indexToRestore = playbackState.index;
                     }
 
@@ -78,8 +80,12 @@ export const PlaylistStore = {
                             });
 
                             // Don't auto-play on restore, just load
-                            // Use selectItem to handle on-demand loading
-                            await this.selectItem(indexToRestore, false);
+                            // Use selectItem to handle on-demand loading.
+                            // Not awaited: a channel that is slow to answer, or
+                            // a password being asked for, held back the shared
+                            // libraries and the scan that come next.
+                            this.selectItem(indexToRestore, false)
+                                .catch((error) => Logger.error('[Playlist] Could not load the last item again:', error));
                         }
                     }
                 }

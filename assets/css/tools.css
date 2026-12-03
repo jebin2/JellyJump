@@ -550,12 +550,7 @@
    Stream Validation Modal
    ----------------------------------------- */
 .validation-modal-content {
-    padding: 20px;
     text-align: center;
-}
-
-.validation-progress-container {
-    margin: 20px 0;
 }
 
 .validation-progress-bar {
@@ -570,7 +565,6 @@
 .validation-progress-fill {
     height: 100%;
     background: var(--accent-primary);
-    transition: width 0.3s ease;
     width: 0%;
 }
 
@@ -588,11 +582,11 @@
     color: var(--text-secondary);
 }
 
-.validation-counts .count-broken {
+.validation-counts .count-broken b {
     color: var(--error-color);
 }
 
-.validation-counts .count-working {
+.validation-counts .count-working b {
     color: var(--accent-primary);
 }
 
@@ -600,31 +594,10 @@
     font-size: 12px;
     color: var(--text-secondary);
     margin-top: 10px;
+    min-height: 1.5em;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 100%;
-}
-
-.validation-actions {
-    margin-top: 20px;
-    display: flex;
-    justify-content: center;
-}
-
-.validation-ok-btn {
-    background: var(--accent-primary);
-    border: none;
-    color: #000;
-    padding: 10px 30px;
-    border-radius: 4px;
-    cursor: pointer;
-    font-weight: bold;
-    transition: background 0.2s;
-}
-
-.validation-ok-btn:hover {
-    background: var(--accent-secondary);
 }
 
 /* -----------------------------------------

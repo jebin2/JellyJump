@@ -1,4 +1,5 @@
 // @ts-check
+import { storedItem } from './storedItem.js';
 import { Logger } from "../utils/Logger.js";
 import { desktopBridge } from '../platform/Platform.js';
 import { PLAYLIST_MARKER } from './IndexedDBService.js';
@@ -82,20 +83,7 @@ export class DesktopStorageService {
             .filter((item) => item.isLocal && item.file && !item.localPath && !item.isWebcam && !this._notCopies.has(item.id))
             .map(item => this._storeCopy(item)));
 
-        this._data.playlist = items.map(item => ({
-            id: item.id,
-            title: item.title,
-            duration: item.duration,
-            thumbnail: item.thumbnail,
-            isLocal: item.isLocal,
-            path: item.path,
-            url: item.isLocal ? '' : item.url,
-            originalIndex: item.originalIndex,
-            fileSize: item.fileSize,
-            fileType: item.fileType,
-            mimeType: item.mimeType,
-            localPath: item.localPath,
-        }));
+        this._data.playlist = items.map(storedItem);
 
         // Release in-memory blobs after saving, as IndexedDBService does --
         // but only files that can be read back from disk. A copy that could

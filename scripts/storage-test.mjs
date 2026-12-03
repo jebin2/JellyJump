@@ -61,6 +61,7 @@ async function run(page, origin) {
         const items = [
             { id: 'a', title: 'clip.mp4', isLocal: true, file, duration: '0:04', path: 'clip.mp4' },
             { id: 'b', title: 'Remote', isLocal: false, url: 'https://example.invalid/v.mp4' },
+            { id: '0', title: 'News', isLocal: false, url: 'https://example.invalid/news.m3u8', isStream: true, isLive: true, m3uSource: 'https://example.invalid/list.m3u' },
         ];
         await db.savePlaylist(items);
         return { released: items[0].file === null, remoteKept: items[1].url };
@@ -79,10 +80,13 @@ async function run(page, origin) {
             ids: items.map(i => i.id),
             local: items.find(i => i.id === 'a'),
             remote: items.find(i => i.id === 'b'),
+            channel: items.find(i => i.id === '0'),
             name: file?.name, type: file?.type, intact,
         };
     `)(page);
-    check(loaded.ids.join() === 'a,b', `both items come back, in order (${loaded.ids})`);
+    check(loaded.ids.join() === 'a,b,0', `the items come back in the playlist's order, not their ids' (${loaded.ids})`);
+    check(loaded.channel?.isStream && loaded.channel?.isLive && loaded.channel?.m3uSource === 'https://example.invalid/list.m3u',
+        'a channel comes back as a live one, with the list it is from');
     check(loaded.local?.file === null && loaded.local?.url === null, 'a local item comes back without a file or URL (read on demand)');
     check(loaded.local?.title === 'clip.mp4' && loaded.local?.duration === '0:04', 'with its title and duration');
     check(loaded.remote?.url === 'https://example.invalid/v.mp4', 'a remote item comes back with its URL');
