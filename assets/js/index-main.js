@@ -62,6 +62,13 @@ document.addEventListener('DOMContentLoaded', function () {
         mobileBtn.addEventListener('click', toggleMenu);
         if (overlay) overlay.addEventListener('click', toggleMenu);
 
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && navLinksContainer.classList.contains('active')) {
+                toggleMenu();
+                mobileBtn.focus();
+            }
+        });
+
         // Close menu when clicking a link
         navLinksContainer.querySelectorAll('a, button').forEach(link => {
             link.addEventListener('click', () => {

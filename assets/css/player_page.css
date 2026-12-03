@@ -6,7 +6,11 @@
 .player-layout {
     display: grid;
     grid-template-columns: 1fr auto;
+    /* The window's height and no more: a tool longer than a short window
+       scrolls inside the panel, and its Apply button stays on the screen. */
+    grid-template-rows: minmax(0, 1fr);
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
     overflow: hidden;
 }
@@ -252,9 +256,10 @@
 @media (max-width: 768px) {
     .player-layout {
         grid-template-columns: 1fr;
-        grid-template-rows: auto 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
         /* Video auto-sized, playlist fills remaining */
         height: 100vh;
+        height: 100dvh;
         overflow: hidden;
         position: relative;
     }
@@ -1810,6 +1815,7 @@
 .edit-panel-tool > .edit-panel-tool-body {
     flex: 1;
     min-height: 0;
+    overflow-y: auto;
     padding: var(--space-md);
 }
 

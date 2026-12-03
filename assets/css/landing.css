@@ -351,14 +351,23 @@
         justify-content: center;
         padding: var(--space-2xl);
         border-left: var(--border-medium) solid var(--accent-primary);
-        transition: right var(--transition-normal) var(--ease-standard);
+        /* Hidden as well as off the screen, or Tab still goes through it. */
+        visibility: hidden;
+        transition: right var(--transition-normal) var(--ease-standard),
+            visibility var(--transition-normal);
         z-index: 1001;
     }
 
     .nav-links.active {
         right: 0;
+        visibility: visible;
         box-shadow: -100px 0 0 rgba(0, 0, 0, 0.5);
         /* Overlay effect on the left */
+    }
+
+    .nav-links .nav-link {
+        padding: var(--space-sm) var(--space-lg);
+        font-size: var(--text-lg);
     }
 
     /* Mobile Menu Button */
