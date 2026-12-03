@@ -120,5 +120,27 @@ console.log('\nthe log');
     check(kept.length === 3000 && kept.at(-1).message === '[Test] line 3499', `the newest 3000 entries are kept (${kept.length})`);
 }
 
+console.log('\n?debug=1 is not remembered');
+{
+    const data = new Map([['jj:debug', 'true']]); // saved by a version that did remember it
+    const before = { location: globalThis.location, localStorage: globalThis.localStorage };
+    globalThis.localStorage = /** @type {any} */ ({
+        getItem: (k) => data.get(k) ?? null,
+        setItem: (k, v) => { data.set(k, v); },
+        removeItem: (k) => { data.delete(k); },
+    });
+    let fresh = 0;
+    const open = async (search) => {
+        globalThis.location = /** @type {any} */ ({ hostname: 'example.com', search });
+        return (await import(`../assets/js/shared/utils/Logger.js?fresh=${fresh++}`)).Logger;
+    };
+    check((await open('')).isDebugRequested() === false, 'off on the plain address, also where it was once saved');
+    const on = await open('?debug=1');
+    check(on.isDebugRequested() && on.isEnabled(), 'on with ?debug=1');
+    const after = await open('');
+    check(!after.isDebugRequested() && !after.isEnabled(), 'off again on the next plain load');
+    Object.assign(globalThis, before);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail === 0 ? 0 : 1);

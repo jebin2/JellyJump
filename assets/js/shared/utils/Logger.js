@@ -1,11 +1,8 @@
 // @ts-check
 /**
  * Logger Utility
- * Only logs to console when running on localhost (development mode).
- * In production, all log calls are silently ignored.
+ * Prints to the console on localhost, or with `?debug=1` in the address.
  */
-
-import { Settings } from '../settings/Settings.js';
 
 // globalThis.location works in both window and worker contexts
 const _hostname = globalThis.location?.hostname ?? '';
@@ -16,38 +13,15 @@ const isLocalhost = _hostname === 'localhost' ||
 /**
  * Logging can also be switched on anywhere, which is the only way to get a log
  * out of the places the awkward faults happen: a deployed build, or a library
- * reached over Tailscale, neither of which is localhost. `?debug=1` turns it on
- * for one load and remembers it; `?debug=0` forgets it again.
- *
- * Workers have no search string of their own, so the flag is read from storage,
- * which the page has already set by the time any worker starts.
+ * reached over Tailscale, neither of which is localhost. Only while `?debug=1`
+ * is in the address: it is not remembered, so the plain address never shows
+ * the Log button.
  */
-function _readDebugFlag() {
-    try {
-        const search = globalThis.location?.search ?? '';
-        if (search) {
-            const want = new URLSearchParams(search).get('debug');
-            if (want === '1' || want === 'true') {
-                Settings.set('debug', true);
-                return true;
-            }
-            if (want === '0' || want === 'false') {
-                Settings.remove('debug');
-                return false;
-            }
-        }
-        return Settings.get('debug', false) === true;
-    } catch {
-        // Private windows and blocked storage both land here; the flag is a
-        // convenience, so losing it must never break the page.
-        return false;
-    }
-}
-
-const debugRequested = _readDebugFlag();
+const debugRequested = ['1', 'true'].includes(
+    new URLSearchParams(globalThis.location?.search ?? '').get('debug') ?? '');
 const loggingOn = isLocalhost || debugRequested;
 if (debugRequested && !isLocalhost) {
-    console.log('[JellyJump] debug logging is on (add ?debug=0 to turn it off)');
+    console.log('[JellyJump] debug logging is on (?debug=1 in the address)');
 }
 
 /**

@@ -39,8 +39,6 @@ const KEYS = {
     speed: { old: 'jellyjump-speed', legacy: (raw) => Number.parseFloat(raw) || undefined },
     /** Control bar laid over the picture (`overlay`) or below it (`fixed`). */
     controlBarMode: { old: 'controlBarMode', legacy: (raw) => raw },
-    /** Logging on outside localhost (`?debug=1`). */
-    debug: { old: 'jellyjump-debug', legacy: (raw) => raw === '1' || undefined },
     /** The edit panel's Undo history, per working copy (EditPanel). */
     editHistory: { old: 'jellyjump-edit-history' },
     /** Shared-library links to open again on the next load (RemoteLibrary). */
@@ -155,8 +153,7 @@ export function capProgress(map) {
 function notify(name, value) {
     for (const fn of listeners.get(name) ?? []) {
         // A listener's mistake is reported like any uncaught error (ErrorReporter)
-        // and does not stop the others. Not through Logger: Logger reads its
-        // own flag from here.
+        // and does not stop the others.
         try { fn(value); } catch (error) { globalThis.reportError?.(error); }
     }
 }
