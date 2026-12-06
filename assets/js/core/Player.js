@@ -40,8 +40,7 @@ import { PlayerStream } from './streaming/PlayerStream.js';
 
 import { Logger } from '../shared/utils/Logger.js';
 import { MediaTracks } from './playback/MediaTracks.js';
-import { PlaybackEpoch } from './playback/PlaybackEpoch.js';
-import { PlaybackAnchor } from './playback/PlaybackAnchor.js';
+import { PlaybackSession } from './playback/PlaybackSession.js';
 import { BroadcastStream } from './streaming/BroadcastStream.js';
 import { WatchParty } from './streaming/WatchParty.js';
 import { VideoFrameQueue } from './playback/VideoFrameQueue.js';
@@ -123,17 +122,17 @@ export class CorePlayer {
         this.nextAudioTime = 0;
         this.currentAudioSource = null;
         this.activeSources = [];
-        this.vodAnchor = new PlaybackAnchor();
         this.playbackId = 0;
 
         // MediaBunny playback state
         this.queuedAudioNodes = new Set();
-        this.epoch = new PlaybackEpoch();
-        this.frames = new VideoFrameQueue(this.epoch);
+        // Position, the anchor and the current run (core/playback/PlaybackSession.js),
+        // on the audio clock.
+        this.playback = new PlaybackSession(this.audio);
+        this.frames = new VideoFrameQueue(this.playback);
         this.audioBuffers = new AudioBufferQueue();
         this.broadcast = new BroadcastStream(this);
         this.watchParty = new WatchParty(this);
-        this.playbackTimeAtStart = 0;
         this.audioContextStartTime = null;
 
         /** Seeks coalesced by requestSeek: the latest target, and whether one is decoding. */
@@ -143,7 +142,6 @@ export class CorePlayer {
 
         // Scrubbing state
         this.isScrubbing = false;
-        this.scrubWasPlaying = false;
 
         // Render Callbacks
         this.afterFrameRenderCallbacks = [];

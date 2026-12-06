@@ -43,7 +43,7 @@ function fakePlayer() {
         audioSink: {},
         videoTrack: {},
         frames: { isOpen: true, pending: { timestamp: 1 }, isFetching: false },
-        vodAnchor: { isAnchored: true },
+        playback: { anchor: { isAnchored: true } },
         isPlaying: true,
         isLive: false,
         isStreamMode: false,

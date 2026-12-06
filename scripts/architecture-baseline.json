@@ -5,7 +5,8 @@
     "localStorageFiles": 0,
     "directElectronChecks": 0,
     "externalUrlFiles": 0,
-    "audioGraphReads": 0
+    "audioGraphReads": 0,
+    "playbackStateReads": 0
   },
   "wrongWayImports": []
 }

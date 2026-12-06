@@ -23,7 +23,7 @@ export async function playPlayer(player) {
     if (!player.videoTrack && !player.audioTrack) return;
     clearPlayerStall(player);   // the context is resumed below
 
-    Logger.log(`[Play] Starting playback - isAudioMode: ${player.isAudioMode}, playbackTimeAtStart: ${player.playbackTimeAtStart}`);
+    Logger.log(`[Play] Starting playback - isAudioMode: ${player.isAudioMode}, playbackTimeAtStart: ${player.playback.startPosition}`);
 
     try {
         initPlayerAudio(player);
@@ -113,7 +113,7 @@ export async function playPlayer(player) {
     // Anchored before anything asks the clock, not after.
     //
     // When no audio anchor exists, position is measured as the time elapsed
-    // since fallbackStartTime plus playbackTimeAtStart. Left over from an
+    // since fallbackStartTime plus startPosition. Left over from an
     // earlier play, that origin reports a position with no relation to where
     // playback actually is -- and this used to be set below, after both the
     // check and the rebuild had already read it.
@@ -127,12 +127,12 @@ export async function playPlayer(player) {
     // isPlaying stayed true, so the player looked healthy while drawing fell
     // from about 15fps to about 1fps. Pressing play after a video had ended
     // froze the picture the same way, for the same reason.
-    player.fallbackStartTime = performance.now();
+    player.playback.fallbackStartTime = performance.now();
 
     const currentPosition = getPlayerPlaybackTime(player);
     if (player.duration > 1.0 && currentPosition >= player.duration - 0.5) {
         Logger.log(`[Play] Resetting to start (position=${currentPosition.toFixed(2)}, duration=${player.duration.toFixed(2)})`);
-        player.playbackTimeAtStart = 0;
+        player.playback.startPosition = 0;
         // Both clocks move with the position, or the next reader disagrees.
         //
         // The anchor is the one that matters here and was the harder half to
@@ -142,8 +142,8 @@ export async function playPlayer(player) {
         // duration) reported a position past the end, the iterator was opened
         // there, and it was exhausted on arrival. seekPlayerTo already clears
         // it when repositioning; this branch is a reposition that did not.
-        player.fallbackStartTime = performance.now();
-        player.vodAnchor.clear();
+        player.playback.fallbackStartTime = performance.now();
+        player.playback.anchor.clear();
         await startPlayerVideoIterator(player);
     } else if (!player.frames.isOpen) {
         await startPlayerVideoIterator(player);
@@ -151,7 +151,7 @@ export async function playPlayer(player) {
 
     if (player.audioSink) {
         if (!player.isLive) {
-            const startTime = player.playbackTimeAtStart;
+            const startTime = player.playback.startPosition;
             await closePlayerAudioBufferIterator(player);
             Logger.log(`[Play] Starting audio iterator at time: ${startTime.toFixed(2)}s`);
             const audioIterator = player.audioBuffers.open(player.audioSink, startTime);
@@ -161,7 +161,7 @@ export async function playPlayer(player) {
 
             const vodAnchorWall = player.audio.now + 0.02;
             const vodAnchorContent = vodPrefetchedBuffer?.timestamp ?? startTime;
-            player.vodAnchor.set(vodAnchorWall, vodAnchorContent);
+            player.playback.anchor.set(vodAnchorWall, vodAnchorContent);
             Logger.log(`[Play] VOD anchor prefetched — wall=${vodAnchorWall.toFixed(3)}, content=${vodAnchorContent.toFixed(3)}, buffer=${vodPrefetchedBuffer ? 'ok' : 'null'}`);
 
             runPlayerAudioIterator(player, audioIterator, vodAnchorWall, vodAnchorContent, vodPrefetchedBuffer);
@@ -197,9 +197,9 @@ export function pausePlayer(player, showOverlay = true) {
 
     if (calculatedTime < 0.1 && player.currentTime > 1.0) {
         Logger.warn(`[Pause] Correction: the playback clock returned ${calculatedTime} but currentTime is ${player.currentTime}. Keeping ${player.currentTime}.`);
-        player.playbackTimeAtStart = player.currentTime;
+        player.playback.startPosition = player.currentTime;
     } else {
-        player.playbackTimeAtStart = calculatedTime;
+        player.playback.startPosition = calculatedTime;
     }
     clearPlayerStall(player);   // read the held position first; the context is suspended below
     player.isPlaying = false;

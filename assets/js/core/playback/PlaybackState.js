@@ -14,21 +14,10 @@ export function getPlayerPlaybackTime(player) {
         return player.streamVideo.currentTime;
     }
 
-    const anchor = player.isLive ? player.stream?.anchor : player.vodAnchor;
-
-    // Held while waiting for data (BufferingGuard): the context is suspended
-    // then, so its time, and with it the position, stand still.
-    if (anchor?.isAnchored && player.audio.isOpen
-        && (player.audio.state === 'running' || isPlayerStalled(player))) {
-        return anchor.positionAt(player.audio.now, player.playbackRate);
-    }
-
-    if (player.isPlaying && player.fallbackStartTime !== undefined) {
-        const elapsedRealTime = (performance.now() - player.fallbackStartTime) / 1000;
-        return elapsedRealTime * player.playbackRate + player.playbackTimeAtStart;
-    }
-
-    return player.playbackTimeAtStart;
+    const anchor = player.isLive ? player.stream?.anchor : player.playback.anchor;
+    // Held while waiting for data (BufferingGuard): see PlaybackSession.position.
+    return player.playback.position(anchor, player.playbackRate,
+        { playing: player.isPlaying, held: isPlayerStalled(player) });
 }
 
 export async function handlePlayerVisibilityChange(player) {
@@ -114,7 +103,7 @@ export function completePlayerMedia(player) {
     }
 
     player.pause();
-    player.playbackTimeAtStart = player.duration;
+    player.playback.startPosition = player.duration;
     player.currentTime = player.duration;
     player.announce.progress();
     player.announce?.ended();
@@ -123,7 +112,7 @@ export function completePlayerMedia(player) {
 
 export async function seekPlayerTo(player, time) {
     resetBufferWaitChoice(player);   // a sized wait applies again after a seek
-    Logger.log(`[Seek] seek time=${time.toFixed(3)}, vodAnchorWall=${player.vodAnchor.wall?.toFixed(3)}, vodAnchorContent=${player.vodAnchor.content?.toFixed(3)}, playbackTime=${getPlayerPlaybackTime(player).toFixed(3)}`);
+    Logger.log(`[Seek] seek time=${time.toFixed(3)}, vodAnchorWall=${player.playback.anchor.wall?.toFixed(3)}, vodAnchorContent=${player.playback.anchor.content?.toFixed(3)}, playbackTime=${getPlayerPlaybackTime(player).toFixed(3)}`);
 
     player.setLoading(true);
 
@@ -142,11 +131,11 @@ export async function seekPlayerTo(player, time) {
     // scheduled buffers, so this can't make a paused player audible.
     player.audio.resume().catch(() => { });
 
-    player.playbackTimeAtStart = Math.max(0, Math.min(player.duration, time));
-    player.currentTime = player.playbackTimeAtStart;
+    player.playback.startPosition = Math.max(0, Math.min(player.duration, time));
+    player.currentTime = player.playback.startPosition;
     player.announce.progress();
 
-    player.vodAnchor.clear();
+    player.playback.anchor.clear();
 
     try {
         await startPlayerVideoIterator(player);
@@ -160,7 +149,7 @@ export async function seekPlayerTo(player, time) {
     // playing — which this no longer is.
     const landedAtEnd = !player.isLive
         && player.duration > 0
-        && player.playbackTimeAtStart >= player.duration;
+        && player.playback.startPosition >= player.duration;
 
     if (wasPlaying && landedAtEnd) {
         // Anything still queued belongs to the item being left, not to whatever
@@ -230,14 +219,14 @@ export function playerSeek(player, e) {
 export function playerScrubStart(player, e) {
     player.isScrubbing = true;
     // Playing backwards counts as playing: it resumes, backwards, on release.
-    player.scrubWasPlaying = player.isPlaying || !!player.reverse?.active;
+    player.playback.scrubWasPlaying = player.isPlaying || !!player.reverse?.active;
 
-    if (player.scrubWasPlaying) player.pause(false);
+    if (player.playback.scrubWasPlaying) player.pause(false);
 
     // Wake the context pause() just suspended while we are guaranteed to be
     // inside the input event (scrub start is always user input), so the
     // play() on scrub end finds it running instead of stalling on iOS.
-    if (player.scrubWasPlaying && player.audio.isOpen) {
+    if (player.playback.scrubWasPlaying && player.audio.isOpen) {
         player.audio.resume().catch(() => { });
     }
 
@@ -272,7 +261,7 @@ export function playerScrubEnd(player, e) {
         document.removeEventListener('mouseup', handlers.end);
     }
 
-    if (player.scrubWasPlaying) player.play();
+    if (player.playback.scrubWasPlaying) player.play();
 }
 
 export function savePlayerPlaybackState(player) {

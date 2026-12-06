@@ -13,6 +13,7 @@
 import { getPlayerPlaybackTime } from '../assets/js/core/playback/PlaybackState.js';
 import { PlaybackAnchor } from '../assets/js/core/playback/PlaybackAnchor.js';
 import { AudioSession } from '../assets/js/core/audio/AudioSession.js';
+import { PlaybackSession } from '../assets/js/core/playback/PlaybackSession.js';
 
 let pass = 0, fail = 0;
 const check = (ok, label) => {
@@ -24,15 +25,15 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
 /** A player with just the fields the clock reads, and an audio clock we move by hand. */
 function fakePlayer({ state = 'running', now = 100, rate = 1, playing = true, atStart = 0 } = {}) {
     const clock = { state, currentTime: now };
+    const playback = new PlaybackSession(AudioSession.over(clock));
+    playback.startPosition = atStart;
     return {
         isStreamMode: false,
         isLive: false,
         isPlaying: playing,
         playbackRate: rate,
-        playbackTimeAtStart: atStart,
-        vodAnchor: new PlaybackAnchor(),
+        playback,
         clock,
-        audio: AudioSession.over(clock),
     };
 }
 
@@ -59,7 +60,7 @@ console.log('\nthe anchor');
 console.log('\nplaying a file, with the audio clock running');
 {
     const p = fakePlayer({ now: 100 });
-    p.vodAnchor.set(100, 30); // playback started at 30 s when the audio clock read 100
+    p.playback.anchor.set(100, 30); // playback started at 30 s when the audio clock read 100
     check(near(getPlayerPlaybackTime(p), 30), 'at the anchor: the position it was anchored at');
     p.clock.currentTime = 101.5;
     check(near(getPlayerPlaybackTime(p), 31.5), '1.5 s of audio later: 31.5 s');
@@ -70,14 +71,14 @@ console.log('\nplaying a file, with the audio clock running');
 console.log('\nwhen the audio clock is not running');
 {
     const p = fakePlayer({ state: 'suspended', atStart: 12, playing: false });
-    p.vodAnchor.set(100, 30);
+    p.playback.anchor.set(100, 30);
     check(near(getPlayerPlaybackTime(p), 12), 'paused with the context suspended: where playback stopped');
 
     const q = fakePlayer({ state: 'suspended', atStart: 12, playing: true, rate: 2 });
     const realNow = performance.now;
     let fakeNow = 5000;
     performance.now = () => fakeNow;
-    q.fallbackStartTime = 5000;
+    q.playback.fallbackStartTime = 5000;
     fakeNow = 6500;
     check(near(getPlayerPlaybackTime(q), 15), 'playing without audio: wall time since start, times the rate, from where it started');
     performance.now = realNow;
@@ -97,7 +98,7 @@ console.log('\nstreams and live');
     live.isLive = true;
     live.stream = { anchor: new PlaybackAnchor() };
     live.stream.anchor.set(50, 1000);
-    live.vodAnchor.set(50, 3); // must be ignored for live
+    live.playback.anchor.set(50, 3); // must be ignored for live
     live.clock.currentTime = 52;
     check(near(getPlayerPlaybackTime(live), 1002), 'live uses the stream\'s anchor, not the file anchor');
 }

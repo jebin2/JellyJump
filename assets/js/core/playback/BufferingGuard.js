@@ -352,7 +352,7 @@ function videoStarved(player) {
  */
 export function checkPlayerBuffering(player) {
     const audio = player.audio;
-    if (!audio.isOpen || player.isLive || player.isStreamMode || !player.vodAnchor?.isAnchored) return;
+    if (!audio.isOpen || player.isLive || player.isStreamMode || !player.playback.anchor?.isAnchored) return;
     if (!player.isPlaying) { clearPlayerStall(player); return; }
 
     const ahead = secondsOfAudioAhead(player);
