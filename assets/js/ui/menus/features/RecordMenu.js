@@ -87,7 +87,7 @@ export class RecordMenu {
         // The player builds its audio graph on first play; a recording
         // started before that would have no output to tap. This runs from
         // the menu click, so the context is allowed to start.
-        if (!player.audioContext) await initPlayerAudio(player);
+        if (!player.audio.isOpen) await initPlayerAudio(player);
         this.audioTap = tapPlayerAudio(player, { beforeVolume: true });
         if (!this.audioTap) Logger.warn('RecordMenu: No audio to record; recording picture only');
         return this.audioTap?.track ?? null;

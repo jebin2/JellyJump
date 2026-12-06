@@ -139,7 +139,7 @@ export function startPlayerRenderLoop(player) {
             if (frameSyncCount % 60 === 0 && player.vodAnchor.isAnchored && !player.isLive && !isPlayerStalled(player)) {
                 const nextTs = player.frames.pending?.timestamp;
                 const drift = nextTs !== undefined ? ((nextTs - playbackTime) * 1000).toFixed(0) : 'n/a';
-                Logger.log(`[FrameSync] frame=${frameSyncCount}, playback=${playbackTime.toFixed(3)}, nextFrameTs=${nextTs?.toFixed(3) ?? 'none'}, drift=${drift}ms, audioCtx=${player.audioContext?.currentTime?.toFixed(3)}`);
+                Logger.log(`[FrameSync] frame=${frameSyncCount}, playback=${playbackTime.toFixed(3)}, nextFrameTs=${nextTs?.toFixed(3) ?? 'none'}, drift=${drift}ms, audioCtx=${player.audio.isOpen ? player.audio.now.toFixed(3) : undefined}`);
             }
 
             player.trigger('timeupdate', { currentTime: player.currentTime });

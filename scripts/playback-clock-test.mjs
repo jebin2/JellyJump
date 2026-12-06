@@ -12,6 +12,7 @@
  */
 import { getPlayerPlaybackTime } from '../assets/js/core/playback/PlaybackState.js';
 import { PlaybackAnchor } from '../assets/js/core/playback/PlaybackAnchor.js';
+import { AudioSession } from '../assets/js/core/audio/AudioSession.js';
 
 let pass = 0, fail = 0;
 const check = (ok, label) => {
@@ -22,6 +23,7 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
 
 /** A player with just the fields the clock reads, and an audio clock we move by hand. */
 function fakePlayer({ state = 'running', now = 100, rate = 1, playing = true, atStart = 0 } = {}) {
+    const clock = { state, currentTime: now };
     return {
         isStreamMode: false,
         isLive: false,
@@ -29,7 +31,8 @@ function fakePlayer({ state = 'running', now = 100, rate = 1, playing = true, at
         playbackRate: rate,
         playbackTimeAtStart: atStart,
         vodAnchor: new PlaybackAnchor(),
-        audioContext: { state, currentTime: now },
+        clock,
+        audio: AudioSession.over(clock),
     };
 }
 
@@ -58,7 +61,7 @@ console.log('\nplaying a file, with the audio clock running');
     const p = fakePlayer({ now: 100 });
     p.vodAnchor.set(100, 30); // playback started at 30 s when the audio clock read 100
     check(near(getPlayerPlaybackTime(p), 30), 'at the anchor: the position it was anchored at');
-    p.audioContext.currentTime = 101.5;
+    p.clock.currentTime = 101.5;
     check(near(getPlayerPlaybackTime(p), 31.5), '1.5 s of audio later: 31.5 s');
     p.playbackRate = 2;
     check(near(getPlayerPlaybackTime(p), 33), 'the rate scales the time since the anchor');
@@ -95,7 +98,7 @@ console.log('\nstreams and live');
     live.stream = { anchor: new PlaybackAnchor() };
     live.stream.anchor.set(50, 1000);
     live.vodAnchor.set(50, 3); // must be ignored for live
-    live.audioContext.currentTime = 52;
+    live.clock.currentTime = 52;
     check(near(getPlayerPlaybackTime(live), 1002), 'live uses the stream\'s anchor, not the file anchor');
 }
 

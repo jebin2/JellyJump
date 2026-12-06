@@ -46,6 +46,7 @@ import { BroadcastStream } from './streaming/BroadcastStream.js';
 import { WatchParty } from './streaming/WatchParty.js';
 import { VideoFrameQueue } from './playback/VideoFrameQueue.js';
 import { AudioEqualizer } from './audio/AudioEqualizer.js';
+import { AudioSession } from './audio/AudioSession.js';
 import { AudioBufferQueue } from './audio/AudioBufferQueue.js';
 import { ReversePlayback } from './playback/ReversePlayback.js';
 import { PlayerTiming } from './PlayerTiming.js';
@@ -114,14 +115,12 @@ export class CorePlayer {
         // Screenshot Manager — lazily initialized
         this.screenshotManager = null;
 
-        // Web Audio API
-        this.audioContext = null;
-        this.gainNode = null;
-        this.mixNode = null;
-        // There from the start, so what is set before the first play is kept.
+        // Web Audio: the graph and the clock (core/audio/AudioSession.js).
+        // The equalizer is there from the start, so what is set before the
+        // first play is kept.
         this.audioEqualizer = this.config.controls.equalizer ? new AudioEqualizer() : null;
+        this.audio = new AudioSession(this.audioEqualizer);
         this.nextAudioTime = 0;
-        this.isAudioInitialized = false;
         this.currentAudioSource = null;
         this.activeSources = [];
         this.vodAnchor = new PlaybackAnchor();

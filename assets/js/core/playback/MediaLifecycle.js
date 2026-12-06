@@ -632,10 +632,10 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         const gestureActive = typeof navigator !== 'undefined' && navigator.userActivation
             ? navigator.userActivation.isActive
             : false;
-        if (autoplay && isMobile && !player.config.muted && !gestureActive && !player.isAudioInitialized) {
+        if (autoplay && isMobile && !player.config.muted && !gestureActive && !player.audio.isOpen) {
             Logger.log('[Player] Mobile autoplay without user activation - enforcing muted playback');
             player.config.muted = true;
-            // The AudioContext/gainNode survive across loads, so the flag
+            // The AudioContext and its volume node survive across loads, so the flag
             // alone doesn't silence anything - sync the gain or the icon
             // shows muted while audio keeps playing.
             syncPlayerVolume(player);
@@ -675,8 +675,8 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         // cleanup's pause() suspended the AudioContext; wake it now while
         // the tap's transient activation is still valid (same race as the
         // seek path), so play() below finds it already running.
-        if (autoplay && player.audioContext) {
-            player.audioContext.resume().catch(() => { });
+        if (autoplay && player.audio.isOpen) {
+            player.audio.resume().catch(() => { });
         }
 
         player.setLoading(true);

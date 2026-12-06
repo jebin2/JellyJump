@@ -55,7 +55,7 @@ const out=await page.evaluate(async (url)=>{
                videoState: s.getVideoTracks()[0]?.readyState,
                audioState: s.getAudioTracks()[0]?.readyState };
   // the player must still be audible: the gain node keeps its own output edge
-  r.stillConnectedToSpeakers = !!p.gainNode && !!p.audioContext;
+  r.stillConnectedToSpeakers = p.audio.hasOutput;
   r.canvasAfterPlay = p.canvas.width+'x'+p.canvas.height;
   r.trackSettingsAfterPlay = s.getVideoTracks()[0]?.getSettings?.() ?? null;
 

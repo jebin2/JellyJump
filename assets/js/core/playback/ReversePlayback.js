@@ -89,7 +89,8 @@ class ReverseAudio {
         this.from = from;
         this.start = start;
         this.rate = rate;
-        this.ctx = null;
+        /** The player's AudioSession; its clock times the reversed sound. */
+        this.audio = null;
         this.ctxStart = null;
         this.sources = new Set();
         this.nextHigh = from;
@@ -100,17 +101,17 @@ class ReverseAudio {
     /** Graph up, context running, first window decoded. @returns {Promise<boolean>} */
     async prepare() {
         const p = this.player;
-        if (!p.audioContext) await initPlayerAudio(p);
-        this.ctx = p.audioContext;
-        if (!this.ctx) return false;
-        await this.ctx.resume().catch(() => {});
+        if (!p.audio.isOpen) await initPlayerAudio(p);
+        if (!p.audio.isOpen) return false;
+        this.audio = p.audio;
+        await this.audio.resume().catch(() => {});
         this.first = await this._decodeNext();
         return !!this.first;
     }
 
     /** Start the sound now; the clock runs from here. */
     begin() {
-        this.ctxStart = this.ctx.currentTime + 0.05;
+        this.ctxStart = this.audio.now + 0.05;
         this._schedule(this.first);
         this.first = null;
     }
@@ -118,14 +119,14 @@ class ReverseAudio {
     /** Where playback is, by the audio clock. */
     position() {
         if (this.ctxStart === null) return this.from;
-        return this.from - Math.max(0, this.ctx.currentTime - this.ctxStart) * this.rate;
+        return this.from - Math.max(0, this.audio.now - this.ctxStart) * this.rate;
     }
 
     /** Keep the next window decoded ahead of the one playing. */
     pump() {
         if (this.decoding || this.failed || this.nextHigh <= this.start + EPSILON) return;
         const slot = this.ctxStart + (this.from - this.nextHigh) / this.rate;
-        if (slot - this.ctx.currentTime > AUDIO_AHEAD) return;
+        if (slot - this.audio.now > AUDIO_AHEAD) return;
         this._decodeNext()
             .then(window => { if (window) this._schedule(window); })
             .catch(error => {
@@ -163,15 +164,14 @@ class ReverseAudio {
     /** Play a reversed window in its slot, or the rest of it if late. @private */
     _schedule({ buffer, high }) {
         if (this.stopped) return;
-        const p = this.player;
-        const source = this.ctx.createBufferSource();
+        const source = this.audio.createBufferSource();
         source.buffer = buffer;
         source.playbackRate.value = this.rate;
-        source.connect(p.audioEqualizer?.isInitialized ? p.audioEqualizer.getInputNode() : p.mixNode);
+        source.connect(this.audio.input);
         // Heard when the picture shows it: started early by the output
         // latency, as forward playback starts its buffers.
-        const slot = this.ctxStart + (this.from - high) / this.rate - (this.ctx.outputLatency || 0);
-        const now = this.ctx.currentTime;
+        const slot = this.ctxStart + (this.from - high) / this.rate - this.audio.outputLatency;
+        const now = this.audio.now;
         if (slot >= now) {
             source.start(slot);
         } else {

@@ -15,8 +15,8 @@ import { tapPlayerAudio } from '../audio/AudioEngine.js';
  * no video element on the ordinary playback path -- mediabunny decodes into
  * Web Audio -- so the existing recording feature, which captures from
  * `player.video || player.streamVideo`, only finds audio in camera and stream
- * mode. Tapping the gain node works for every source, and it is additive: the
- * node keeps its connection to audioContext.destination, so tapping it does not
+ * mode. Tapping the audio graph works for every source, and it is additive: the
+ * graph keeps its connection to the speakers, so tapping it does not
  * make the player silent.
  *
  * Nothing here knows about peers or networks. It produces a stream; who it is

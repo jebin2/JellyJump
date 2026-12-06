@@ -180,7 +180,7 @@ export function updatePlayerVolumeUI(player) {
         }
     }
 
-    Logger.log(`[VolumeUI] isMuted=${player.isMuted}, volume=${player.volume}, config.muted=${player.config.muted}, gainValue=${player.gainNode?.gain?.value}, audioSettingsBtn=${!!player.ui.audioSettingsBtn}, muteBtn=${!!player.ui.muteBtn}`);
+    Logger.log(`[VolumeUI] isMuted=${player.isMuted}, volume=${player.volume}, config.muted=${player.config.muted}, gainValue=${player.audio.gainValue}, audioSettingsBtn=${!!player.ui.audioSettingsBtn}, muteBtn=${!!player.ui.muteBtn}`);
     updatePlayerAudioButtonState(player);
 }
 

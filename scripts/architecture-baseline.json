@@ -4,7 +4,8 @@
     "playlistPrivateCalls": 0,
     "localStorageFiles": 0,
     "directElectronChecks": 0,
-    "externalUrlFiles": 0
+    "externalUrlFiles": 0,
+    "audioGraphReads": 0
   },
   "wrongWayImports": []
 }

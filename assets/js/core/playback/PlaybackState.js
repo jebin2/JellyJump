@@ -18,9 +18,9 @@ export function getPlayerPlaybackTime(player) {
 
     // Held while waiting for data (BufferingGuard): the context is suspended
     // then, so its time, and with it the position, stand still.
-    if (anchor?.isAnchored && player.audioContext
-        && (player.audioContext.state === 'running' || isPlayerStalled(player))) {
-        return anchor.positionAt(player.audioContext.currentTime, player.playbackRate);
+    if (anchor?.isAnchored && player.audio.isOpen
+        && (player.audio.state === 'running' || isPlayerStalled(player))) {
+        return anchor.positionAt(player.audio.now, player.playbackRate);
     }
 
     if (player.isPlaying && player.fallbackStartTime !== undefined) {
@@ -140,9 +140,7 @@ export async function seekPlayerTo(player, time) {
     // needs waking for the play() that playerScrubEnd issues. Resuming a
     // running context is a no-op, and with playback paused there are no
     // scheduled buffers, so this can't make a paused player audible.
-    if (player.audioContext) {
-        player.audioContext.resume().catch(() => { });
-    }
+    player.audio.resume().catch(() => { });
 
     player.playbackTimeAtStart = Math.max(0, Math.min(player.duration, time));
     player.currentTime = player.playbackTimeAtStart;
@@ -239,8 +237,8 @@ export function playerScrubStart(player, e) {
     // Wake the context pause() just suspended while we are guaranteed to be
     // inside the input event (scrub start is always user input), so the
     // play() on scrub end finds it running instead of stalling on iOS.
-    if (player.scrubWasPlaying && player.audioContext) {
-        player.audioContext.resume().catch(() => { });
+    if (player.scrubWasPlaying && player.audio.isOpen) {
+        player.audio.resume().catch(() => { });
     }
 
     playerSeek(player, e);
