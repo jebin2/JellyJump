@@ -49,7 +49,7 @@
     "vite": "^8.0.0"
   },
   "dependencies": {
-    "@huggingface/hub": "^2.17.11",
+    "@huggingface/hub": "^2.18.1",
     "@huggingface/transformers": "^4.3.2"
   }
 }
