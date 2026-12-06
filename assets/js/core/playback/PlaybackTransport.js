@@ -28,8 +28,8 @@ export async function playPlayer(player) {
     try {
         initPlayerAudio(player);
 
-        if (player.audioContext && player.audioContext.state === 'suspended') {
-            const resumePromise = player.audioContext.resume();
+        if (player.audio.state === 'suspended') {
+            const resumePromise = player.audio.resume();
             const timeoutPromise = new Promise((_, reject) =>
                 setTimeout(() => reject(new Error('AudioContext resume timed out')), 3000)
             );
@@ -51,7 +51,7 @@ export async function playPlayer(player) {
 
     if (player.isLive) {
         let forceRestart = false;
-        Logger.log(`[Play:Live] isLive=${player.isLive}, videoTrack=${!!player.videoTrack}, audioContext=${!!player.audioContext}, audioCtxTime=${player.audioContext?.currentTime?.toFixed(3)}`);
+        Logger.log(`[Play:Live] isLive=${player.isLive}, videoTrack=${!!player.videoTrack}, audioContext=${player.audio.isOpen}, audioCtxTime=${player.audio.isOpen ? player.audio.now.toFixed(3) : undefined}`);
         
         const lastPosition = getPlayerPlaybackTime(player);
         const isLastPosUnix = lastPosition > 1000000000;
@@ -159,7 +159,7 @@ export async function playPlayer(player) {
             const firstResult = await audioIterator.next();
             const vodPrefetchedBuffer = firstResult?.value ?? null;
 
-            const vodAnchorWall = player.audioContext.currentTime + 0.02;
+            const vodAnchorWall = player.audio.now + 0.02;
             const vodAnchorContent = vodPrefetchedBuffer?.timestamp ?? startTime;
             player.vodAnchor.set(vodAnchorWall, vodAnchorContent);
             Logger.log(`[Play] VOD anchor prefetched — wall=${vodAnchorWall.toFixed(3)}, content=${vodAnchorContent.toFixed(3)}, buffer=${vodPrefetchedBuffer ? 'ok' : 'null'}`);

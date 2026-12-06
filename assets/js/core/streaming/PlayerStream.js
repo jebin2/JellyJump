@@ -173,8 +173,8 @@ export class PlayerStream {
         // isAnchored, not truthiness: a real anchor at wall 0 -- which is what
         // a fresh AudioContext gives -- used to read as no anchor, and this
         // stopped measuring drift without saying so.
-        if (this.anchor.isAnchored && player.audioContext) {
-            const elapsedSinceAnchor = player.audioContext.currentTime - this.anchor.wall;
+        if (this.anchor.isAnchored && player.audio.isOpen) {
+            const elapsedSinceAnchor = player.audio.now - this.anchor.wall;
             const liveWallPos = this.anchor.content + elapsedSinceAnchor;
             const drift = liveWallPos - currentTime;
 
@@ -289,7 +289,7 @@ export class PlayerStream {
             this._isLiveLoopActive = true;
             epoch = player.epoch.bump();
 
-            Logger.log(`[Live:Video] Loop starting — epoch=${epoch}, liveStartTs=${this.liveStartTimestamp?.toFixed(3)}, audioSink=${!!player.audioSink}, audioContext=${!!player.audioContext}, audioContextState=${player.audioContext?.state}`);
+            Logger.log(`[Live:Video] Loop starting — epoch=${epoch}, liveStartTs=${this.liveStartTimestamp?.toFixed(3)}, audioSink=${!!player.audioSink}, audioContext=${player.audio.isOpen}, audioContextState=${player.audio.state ?? undefined}`);
 
             if (player.frames.isOpen) {
                 Logger.log(`[Live:Video] Closing existing frame queue`);
@@ -304,7 +304,7 @@ export class PlayerStream {
             const resumePosition = this.liveStartTimestamp;
 
             // ─── Instant Anchoring (Official Pattern) ───
-            const anchorWall = player.audioContext ? player.audioContext.currentTime : 0;
+            const anchorWall = player.audio.now;
             const anchorContent = resumePosition ?? 0;
 
             this.anchor.set(anchorWall, anchorContent);
@@ -324,7 +324,7 @@ export class PlayerStream {
                 // stays because an item with no audio sink opens to null, and
                 // an empty queue holds null too.
                 if (audioStarted || !audioIterator || !player.audioBuffers.holds(audioIterator)
-                    || !player.audioContext) return;
+                    || !player.audio.isOpen) return;
                 audioStarted = true;
                 Logger.log(`[Live:Audio] Starting audio sync loop`);
                 runPlayerAudioIterator(player, audioIterator, this.anchor.wall, this.anchor.content);
@@ -398,7 +398,7 @@ export class PlayerStream {
 
                 if (!this.anchor.hasSnapped) {
                     this.anchor.snapTo(
-                        player.audioContext ? player.audioContext.currentTime : 0,
+                        player.audio.now,
                         frame.timestamp,
                     );
                     Logger.log(`[Live] Anchor snapped to first frame — content=${frame.timestamp.toFixed(3)}, wall=${this.anchor.wall.toFixed(3)}`);
@@ -418,12 +418,12 @@ export class PlayerStream {
                 }
 
                 const isBackground = document.hidden;
-                const schedule = player.audioContext
+                const schedule = player.audio.isOpen
                     ? scheduleLiveFrame({
                         anchor: this.anchor,
                         frameTimestamp: frame.timestamp,
-                        now: player.audioContext.currentTime,
-                        outputLatency: player.audioContext.outputLatency || 0,
+                        now: player.audio.now,
+                        outputLatency: player.audio.outputLatency,
                     })
                     : /** @type {ReturnType<typeof scheduleLiveFrame>} */ ({ kind: 'unanchored' });
 
@@ -464,11 +464,11 @@ export class PlayerStream {
                     if (isBackground) {
                         await new Promise(r => setTimeout(r, 100));
                     } else {
-                        if (player.audioContext.currentTime < schedule.waitUntil) {
+                        if (player.audio.now < schedule.waitUntil) {
                             await new Promise(r => {
                                 const check = () => {
                                     if (player.epoch.isStale(epoch) || !player.isPlaying) { r(); return; }
-                                    if (player.audioContext.currentTime >= schedule.waitUntil) { r(); return; }
+                                    if (player.audio.now >= schedule.waitUntil) { r(); return; }
                                     requestAnimationFrame(check);
                                 };
                                 requestAnimationFrame(check);
@@ -479,7 +479,7 @@ export class PlayerStream {
                         drawnCount++;
 
                         if (drawnCount % 120 === 0) {
-                            Logger.log(`[Live:Video] Sync status — late=${((player.audioContext.currentTime - schedule.targetWall) * 1000).toFixed(1)}ms, drawn=${drawnCount}, total=${frameCount}`);
+                            Logger.log(`[Live:Video] Sync status — late=${((player.audio.now - schedule.targetWall) * 1000).toFixed(1)}ms, drawn=${drawnCount}, total=${frameCount}`);
                         }
                     }
                 } else if (action === 'unanchored') {

@@ -243,7 +243,7 @@ export function audioLeadLimit(player) {
  * @param {any} player
  */
 export function noteAudioStarted(player) {
-    const now = player.audioContext?.currentTime ?? 0;
+    const now = player.audio.now;
     audioAhead.set(player, { until: now, startedAt: now, finished: false });
 }
 
@@ -271,7 +271,7 @@ export function noteAudioFinished(player) {
  * @param {any} player
  */
 export function noteFramePresented(player) {
-    lastFrameAt.set(player, player.audioContext?.currentTime ?? 0);
+    lastFrameAt.set(player, player.audio.now);
 }
 
 /**
@@ -323,13 +323,13 @@ function secondsOfAudioAhead(player) {
     if (!player.audioSink) return Infinity;
     const state = audioAhead.get(player);
     if (!state || state.finished) return Infinity;
-    return (state.until - player.audioContext.currentTime) * (player.playbackRate || 1);
+    return (state.until - player.audio.now) * (player.playbackRate || 1);
 }
 
 /** @param {any} player */
 function audioStillFilling(player) {
     const state = audioAhead.get(player);
-    return !state || player.audioContext.currentTime - state.startedAt < AUDIO_GRACE;
+    return !state || player.audio.now - state.startedAt < AUDIO_GRACE;
 }
 
 /**
@@ -343,7 +343,7 @@ function videoStarved(player) {
     if (!player.videoTrack || !frames?.isOpen || frames.pending || !frames.isFetching) return false;
     const shown = lastFrameAt.get(player);
     if (shown === undefined) return false;
-    return (player.audioContext.currentTime - shown) * (player.playbackRate || 1) > VIDEO_GAP;
+    return (player.audio.now - shown) * (player.playbackRate || 1) > VIDEO_GAP;
 }
 
 /**
@@ -351,13 +351,13 @@ function videoStarved(player) {
  * @param {any} player
  */
 export function checkPlayerBuffering(player) {
-    const ctx = player.audioContext;
-    if (!ctx || player.isLive || player.isStreamMode || !player.vodAnchor?.isAnchored) return;
+    const audio = player.audio;
+    if (!audio.isOpen || player.isLive || player.isStreamMode || !player.vodAnchor?.isAnchored) return;
     if (!player.isPlaying) { clearPlayerStall(player); return; }
 
     const ahead = secondsOfAudioAhead(player);
     if (!stalled.has(player)) {
-        if (ctx.state !== 'running') return;
+        if (audio.state !== 'running') return;
         const audioLow = ahead < STALL_AT && !audioStillFilling(player);
         if (!audioLow && !videoStarved(player)) return;
         stalled.add(player);
@@ -374,7 +374,7 @@ export function checkPlayerBuffering(player) {
             + `${sized ? `, and ${(sized.want / 1048576).toFixed(1)} MB downloaded ahead` : ''}`
             + `${linkSummary(player)})`);
         player.setLoading(true);
-        ctx.suspend().catch(() => { /* closed: the next load makes a new one */ });
+        audio.suspend().catch(() => { /* closed: the next load makes a new one */ });
         announceWait(player);
         return;
     }
@@ -399,7 +399,7 @@ export function checkPlayerBuffering(player) {
                 + `after ${wait ? ((now - wait.since) / 1000).toFixed(1) : '?'}s`);
             player.setLoading(false);
         };
-        ctx.resume().then(finish, finish);   // a failed resume: play() resumes it
+        audio.resume().then(finish, finish);   // a failed resume: play() resumes it
     }
 }
 
