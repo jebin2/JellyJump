@@ -320,7 +320,7 @@ export function clearPlayerStall(player) {
  * @param {any} player
  */
 function secondsOfAudioAhead(player) {
-    if (!player.audioSink) return Infinity;
+    if (!player.media.audioSink) return Infinity;
     const state = audioAhead.get(player);
     if (!state || state.finished) return Infinity;
     return (state.until - player.audio.now) * (player.playbackRate || 1);
@@ -340,7 +340,7 @@ function audioStillFilling(player) {
 function videoStarved(player) {
     if ((videoLag.get(player) ?? 0) > VIDEO_LAG) return true;
     const frames = player.frames;
-    if (!player.videoTrack || !frames?.isOpen || frames.pending || !frames.isFetching) return false;
+    if (!player.media.videoTrack || !frames?.isOpen || frames.pending || !frames.isFetching) return false;
     const shown = lastFrameAt.get(player);
     if (shown === undefined) return false;
     return (player.audio.now - shown) * (player.playbackRate || 1) > VIDEO_GAP;
@@ -381,7 +381,7 @@ export function checkPlayerBuffering(player) {
 
     const wait = waits.get(player);
     const goal = wait?.goal ?? RESUME_AT;
-    const frameReady = !player.videoTrack || !player.frames?.isOpen || !!player.frames.pending;
+    const frameReady = !player.media.videoTrack || !player.frames?.isOpen || !!player.frames.pending;
     // On a link slower than the video: enough downloaded to play on for a
     // while, or MAX_WAIT_S gone by.
     const enoughAhead = bufferWaitSecondsLeft(player) === null;

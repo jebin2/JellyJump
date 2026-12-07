@@ -55,8 +55,7 @@ function createPcmSink(estimatedFrames) {
  * @returns {Promise<Float32Array>}
  */
 async function extractPcm(player, onProgress) {
-    const tracks = player.input ? await player.input.getAudioTracks() : [];
-    const track = player.audioTrack || tracks[0];
+    const { input, track } = await player.media.audioForProcessing();
     if (!track) throw new Error('This media has no audio track to transcribe.');
 
     const duration = player.duration || 0;
@@ -77,7 +76,7 @@ async function extractPcm(player, onProgress) {
     // so recognition input is unchanged in that respect.
     let lastPct = -1;
     const conversion = await MediaBunny.Conversion.init({
-        input: player.input,
+        input,
         output: new MediaBunny.Output({
             format: new MediaBunny.MkvOutputFormat(),
             target: new MediaBunny.NullTarget(),

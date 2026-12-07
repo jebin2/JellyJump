@@ -36,7 +36,7 @@ function _withTimeout(promise, ms, what) {
 }
 
 export async function startPlayerVideoIterator(player) {
-    if (!player.videoSink) return;
+    if (!player.media.videoSink) return;
 
     // Bump the generation first, which is what actually stops whatever else is
     // in flight: every await in here and in updateNextFrame re-checks the epoch
@@ -58,7 +58,7 @@ export async function startPlayerVideoIterator(player) {
 
         const startTime = getPlayerPlaybackTime(player);
         Logger.log(`[VideoIterator] Initializing canvases at time: ${startTime.toFixed(3)}s (epoch=${epoch})`);
-        const iterator = player.frames.open(player.videoSink, startTime);
+        const iterator = player.frames.open(player.media.videoSink, startTime);
         if (!iterator) {
             Logger.warn('[VideoIterator] videoSink returned null iterator for time:', getPlayerPlaybackTime(player));
             return;

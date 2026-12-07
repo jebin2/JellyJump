@@ -138,7 +138,7 @@ export class PlayerStream {
 
     async jumpToLiveEdge() {
         const player = this.player;
-        if (!this.isLive || !player.videoTrack) return;
+        if (!this.isLive || !player.media.hasVideo) return;
 
         this.anchor.clear();
         player.playback.newRun();
@@ -147,8 +147,8 @@ export class PlayerStream {
         player.setLoading(true);
 
         try {
-            const currentLiveEdge = await player.videoTrack.getDurationFromMetadata({ skipLiveWait: true });
-            const refreshInterval = await player.videoTrack.getLiveRefreshInterval();
+            const currentLiveEdge = await player.media.liveEdge();
+            const refreshInterval = await player.media.liveRefreshInterval();
             // Use a more aggressive backoff (2 segments) for manual jumps to stay closer to edge
             const backoff = (refreshInterval || 6) * 2;
 
@@ -276,7 +276,7 @@ export class PlayerStream {
             return;
         }
 
-        if (!player.videoSink) {
+        if (!player.media.decodesVideo) {
             Logger.warn('[Live:Video] No videoSink - cannot start');
             return;
         }
@@ -289,7 +289,7 @@ export class PlayerStream {
             this._isLiveLoopActive = true;
             epoch = player.playback.newRun();
 
-            Logger.log(`[Live:Video] Loop starting — epoch=${epoch}, liveStartTs=${this.liveStartTimestamp?.toFixed(3)}, audioSink=${!!player.audioSink}, audioContext=${player.audio.isOpen}, audioContextState=${player.audio.state ?? undefined}`);
+            Logger.log(`[Live:Video] Loop starting — epoch=${epoch}, liveStartTs=${this.liveStartTimestamp?.toFixed(3)}, audioSink=${player.media.decodesAudio}, audioContext=${player.audio.isOpen}, audioContextState=${player.audio.state ?? undefined}`);
 
             if (player.frames.isOpen) {
                 Logger.log(`[Live:Video] Closing existing frame queue`);
@@ -312,8 +312,8 @@ export class PlayerStream {
             Logger.log(`[Live] Instant Anchor set — wall=${anchorWall.toFixed(3)}, content=${anchorContent.toFixed(3)}`);
 
             // Start iterators in parallel
-            const videoIterator = player.frames.open(player.videoSink, anchorContent);
-            const audioIterator = player.audioBuffers.open(player.audioSink, anchorContent);
+            const videoIterator = player.media.openVideo(player.frames, anchorContent);
+            const audioIterator = player.media.openAudio(player.audioBuffers, anchorContent);
 
             let audioStarted = false;
             const startAudio = () => {
@@ -430,8 +430,8 @@ export class PlayerStream {
                 let action = schedule.kind;
                 if (action === 'jumpToEdge') {
                     Logger.warn(`[Live:Video] Massive drift detected (${schedule.drift.toFixed(1)}s) — jumping to live edge`);
-                    if (player.videoTrack) {
-                        const currentLiveEdge = await player.videoTrack.getDurationFromMetadata({ skipLiveWait: true });
+                    if (player.media.hasVideo) {
+                        const currentLiveEdge = await player.media.liveEdge();
                         this.liveStartTimestamp = currentLiveEdge ?? 0;
                         setTimeout(() => this.startLiveVideoLoop(true), 0);
                         break;

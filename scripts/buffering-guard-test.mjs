@@ -40,8 +40,7 @@ function fakePlayer() {
     const player = {
         clock,
         audio: AudioSession.over(clock),
-        audioSink: {},
-        videoTrack: {},
+        media: { audioSink: {}, videoTrack: {} },
         frames: { isOpen: true, pending: { timestamp: 1 }, isFetching: false },
         playback: { anchor: { isAnchored: true } },
         isPlaying: true,
@@ -152,6 +151,7 @@ console.log('\na wait sized to a slow link\n');
         p.events = events;
         p.remote = { have: 0, rate: linkRate };   // have: kept without a gap up to this byte
         p.media = {
+            ...p.media,
             remote: {
                 file: {
                     linkRate: () => p.remote.rate,

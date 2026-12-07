@@ -182,9 +182,9 @@ async function run(page, origin) {
         // return() is the whole point of the check: an abandoned generator that
         // is never returned never closes the frames it holds, which is what the
         // collector complains about and what starves the decoder afterwards.
-        const realCanvases = p.videoSink.canvases.bind(p.videoSink);
+        const realCanvases = p.media.videoSink.canvases.bind(p.media.videoSink);
         let returned = false;
-        p.videoSink.canvases = () => ({
+        p.media.videoSink.canvases = () => ({
             next: () => new Promise(() => {}),
             return: async () => { returned = true; return { done: true }; },
         });
@@ -208,7 +208,7 @@ async function run(page, origin) {
         await sleep(50);   // return() is fired without being awaited
 
         // Put the real decoder back; the player must take seeks again.
-        p.videoSink.canvases = realCanvases;
+        p.media.videoSink.canvases = realCanvases;
         delete p.firstFrameTimeoutMs;
         p.requestSeek(0.5);
         for (let i = 0; i < 80 && p.seekQueue.active; i++) await sleep(100);
@@ -240,9 +240,9 @@ async function run(page, origin) {
         p.firstFrameTimeoutMs = 300;
         p.reopenDelayMs = 150;          // the fixture is only two seconds long
 
-        const realCanvases = p.videoSink.canvases.bind(p.videoSink);
+        const realCanvases = p.media.videoSink.canvases.bind(p.media.videoSink);
         let stalling = true;
-        p.videoSink.canvases = (...args) => (stalling
+        p.media.videoSink.canvases = (...args) => (stalling
             ? { next: () => new Promise(() => {}), return: async () => ({ done: true }) }
             : realCanvases(...args));
 
@@ -258,7 +258,7 @@ async function run(page, origin) {
             await sleep(100);
             if (p.frames.isOpen) { reopened = true; break; }
         }
-        p.videoSink.canvases = realCanvases;
+        p.media.videoSink.canvases = realCanvases;
         delete p.firstFrameTimeoutMs;
         delete p.reopenDelayMs;
         return { deadAfterGiveUp, reopened, playing: p.isPlaying,

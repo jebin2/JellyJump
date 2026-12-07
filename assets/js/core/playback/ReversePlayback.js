@@ -232,7 +232,7 @@ export class ReversePlayback {
         const p = this.player;
         if (p.engine === 'youtube') return 'YouTube videos cannot be played backwards.';
         if (p.isLive || p.isStreamMode) return 'A live stream cannot be played backwards.';
-        if (!p.videoTrack) return 'There is no video to play backwards.';
+        if (!p.media.videoTrack) return 'There is no video to play backwards.';
         return null;
     }
 
@@ -253,23 +253,23 @@ export class ReversePlayback {
         // player's can wait for ever. Stopping rebuilds it at the new position.
         p.frames?.abandon?.();
 
-        this._start = Math.max(0, await p.videoTrack.getFirstTimestamp().catch(() => 0));
+        this._start = Math.max(0, await p.media.videoTrack.getFirstTimestamp().catch(() => 0));
         const end = p.duration || 0;
         let from = Math.min(p.currentTime || 0, end);
         if (from <= this._start + AT_START) from = end;
         if (!(from > this._start + AT_START)) return { started: false, reason: 'This video is too short to play backwards.' };
 
         const toHeld = (sample) => this._copy(sample);
-        const makeReader = () => new BackwardFrameReader(p.videoTrack, { maxFrames: FRAMES_PER_READER, toHeld });
+        const makeReader = () => new BackwardFrameReader(p.media.videoTrack, { maxFrames: FRAMES_PER_READER, toHeld });
         // Frames kept from the last time, if they reach here: no first
         // stretch to wait for.
-        const kept = this._unpark(from, p.videoTrack, p.canvas?.width, p.canvas?.height, makeReader);
+        const kept = this._unpark(from, p.media.videoTrack, p.canvas?.width, p.canvas?.height, makeReader);
         this._readers = kept ? kept.readers : [makeReader(), makeReader()];
         // How fast this video decoded here last time stands until measured
         // again; another video starts from nothing.
-        if (this._fpsTrack !== p.videoTrack) {
+        if (this._fpsTrack !== p.media.videoTrack) {
             this._decodeFps = null;
-            this._fpsTrack = p.videoTrack;
+            this._fpsTrack = p.media.videoTrack;
         }
         this._chunkFrames = 0;
         this._shown = kept ? kept.shown : this._readers[0];
@@ -284,8 +284,8 @@ export class ReversePlayback {
 
         // The sound, if there is any the player can decode. Its first window
         // is decoded alongside the first stretch of picture.
-        this._audio = p.audioTrack && p.audioSink
-            ? new ReverseAudio(p, p.audioTrack, from, this._start, this._origin.rate)
+        this._audio = p.media.audioTrack && p.media.audioSink
+            ? new ReverseAudio(p, p.media.audioTrack, from, this._start, this._origin.rate)
             : null;
         const audioReady = this._audio
             ? this._audio.prepare().catch(error => { Logger.warn('[Reverse] No reversed sound:', error); return false; })
@@ -404,7 +404,7 @@ export class ReversePlayback {
         const p = this.player;
         this._parked = {
             readers,
-            track: p.videoTrack,
+            track: p.media.videoTrack,
             width: p.canvas?.width,
             height: p.canvas?.height,
             timer: setTimeout(() => this.release(), PARK_MS),

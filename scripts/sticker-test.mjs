@@ -50,7 +50,7 @@ function makePlayer(canvasW = 1280, canvasH = 720) {
         removeRenderCallback: cb => callbacks.splice(callbacks.indexOf(cb), 1),
         // The real rule, copied from Player.overlayTimeMs.
         overlayTimeMs() { return this.isStreamMode ? 1e9 : this.currentTime * 1000; },
-        syncCalls: 0, videoTrack: true,
+        syncCalls: 0, media: { videoTrack: true },
         // Player.redraw's order: the baking question first, then the repaint.
         redraw({ overlaysChanged = false } = {}) {
             if (overlaysChanged) { this.syncCalls++; this.syncOrder = (this.repaints || 0); }

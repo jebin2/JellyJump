@@ -20,7 +20,7 @@ export async function playPlayer(player) {
     player.announce.volume();
 
     if (player.isPlaying) return;
-    if (!player.videoTrack && !player.audioTrack) return;
+    if (!player.media.videoTrack && !player.media.audioTrack) return;
     clearPlayerStall(player);   // the context is resumed below
 
     Logger.log(`[Play] Starting playback - isAudioMode: ${player.isAudioMode}, playbackTimeAtStart: ${player.playback.startPosition}`);
@@ -51,7 +51,7 @@ export async function playPlayer(player) {
 
     if (player.isLive) {
         let forceRestart = false;
-        Logger.log(`[Play:Live] isLive=${player.isLive}, videoTrack=${!!player.videoTrack}, audioContext=${player.audio.isOpen}, audioCtxTime=${player.audio.isOpen ? player.audio.now.toFixed(3) : undefined}`);
+        Logger.log(`[Play:Live] isLive=${player.isLive}, videoTrack=${!!player.media.videoTrack}, audioContext=${player.audio.isOpen}, audioCtxTime=${player.audio.isOpen ? player.audio.now.toFixed(3) : undefined}`);
         
         const lastPosition = getPlayerPlaybackTime(player);
         const isLastPosUnix = lastPosition > 1000000000;
@@ -63,7 +63,7 @@ export async function playPlayer(player) {
         }
 
         if (player.isLive && player.stream?.liveStartTimestamp) {
-            const currentLiveEdge = await player.videoTrack.getDurationFromMetadata({ skipLiveWait: true });
+            const currentLiveEdge = await player.media.videoTrack.getDurationFromMetadata({ skipLiveWait: true });
             const drift = (currentLiveEdge ?? 0) - player.stream?.liveStartTimestamp;
             // If drift is too large (lagging or leading), reset to edge
             if (Math.abs(drift) > 60) {
@@ -74,10 +74,10 @@ export async function playPlayer(player) {
         }
 
         if (!player.stream?.liveStartTimestamp || forceRestart) {
-            if (player.videoTrack) {
+            if (player.media.videoTrack) {
                 try {
-                    const currentLiveEdge = await player.videoTrack.getDurationFromMetadata({ skipLiveWait: true });
-                    const refreshInterval = await player.videoTrack.getLiveRefreshInterval();
+                    const currentLiveEdge = await player.media.videoTrack.getDurationFromMetadata({ skipLiveWait: true });
+                    const refreshInterval = await player.media.videoTrack.getLiveRefreshInterval();
                     const backoff = (refreshInterval || 6) * 3;
                     player.stream.liveStartTimestamp = Math.max(0, (currentLiveEdge ?? 0) - backoff);
                     Logger.log(`[Play:Live] Calculated new live start: ${player.stream?.liveStartTimestamp.toFixed(3)}`);
@@ -149,12 +149,12 @@ export async function playPlayer(player) {
         await startPlayerVideoIterator(player);
     }
 
-    if (player.audioSink) {
+    if (player.media.audioSink) {
         if (!player.isLive) {
             const startTime = player.playback.startPosition;
             await closePlayerAudioBufferIterator(player);
             Logger.log(`[Play] Starting audio iterator at time: ${startTime.toFixed(2)}s`);
-            const audioIterator = player.audioBuffers.open(player.audioSink, startTime);
+            const audioIterator = player.audioBuffers.open(player.media.audioSink, startTime);
 
             const firstResult = await audioIterator.next();
             const vodPrefetchedBuffer = firstResult?.value ?? null;
