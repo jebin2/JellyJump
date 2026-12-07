@@ -32,10 +32,7 @@ import {
     stepPlayerFrame,
 } from './playback/PlaybackState.js';
 import { playPlayer, pausePlayer, setPlayerPlaybackRate } from './playback/PlaybackTransport.js';
-import {
-    cancelYouTubeAutoplayRetry,
-    teardownPlayerYouTube,
-} from './youtube/YouTubePlayback.js';
+import { teardownPlayerYouTube } from './youtube/YouTubePlayback.js';
 import { PlayerStream } from './streaming/PlayerStream.js';
 
 import { Logger } from '../shared/utils/Logger.js';
@@ -89,10 +86,14 @@ export class CorePlayer {
 
         // Which pipeline is playing. 'mediabunny' decodes and paints frames
         // itself; 'youtube' hands the video to YouTube's iframe and can only
-        // drive it. Features ask capabilities rather than testing this, so a
-        // third engine later does not mean editing every menu again.
+        // drive it. Only core/youtube tests this: the transport goes to
+        // `backend` when there is one (a YouTubeBackend while YouTube plays),
+        // and features ask `capabilities`, so a third engine later does not
+        // mean editing every menu again.
         this.engine = 'mediabunny';
-        this.capabilities = { canvasFrames: true, audioGraph: true };
+        /** Another engine's transport while it plays, else null (core/youtube/YouTubeBackend.js). @type {import('./youtube/YouTubeBackend.js').YouTubeBackend | null} */
+        this.backend = null;
+        this.capabilities = { canvasFrames: true, audioGraph: true, reverse: true, speedOverride: true };
         this.youtube = null;
 
         this.controlBarMode = options.controlBarMode || CONTROL_BAR_MODE_DEFAULT;
@@ -271,7 +272,7 @@ export class CorePlayer {
     /** Play if paused, pause if playing (either direction). */
     togglePlay() {
         if (this.reverse?.active) { this.pause(); return; }
-        if (this.direction === 'backward' && this.engine !== 'youtube') { this.play(); return; }
+        if (this.direction === 'backward' && this.capabilities.reverse) { this.play(); return; }
         togglePlayerPlay(this);
     }
 
@@ -310,12 +311,7 @@ export class CorePlayer {
         // Playing backwards carries on from wherever the seek lands.
         const wasReversing = !!this.reverse?.active;
         if (wasReversing) await this.reverse.stop({ reposition: false });
-        if (this.engine === 'youtube') {
-            this.youtube?.seek(time);
-            this.currentTime = Math.max(0, time);
-            this.announce.progress();
-            return;
-        }
+        if (this.backend) { this.backend.seek(time); return; }
         await seekPlayerTo(this, time);
         if (wasReversing) await this._playBackward();
     }
@@ -340,7 +336,7 @@ export class CorePlayer {
 
     /** Play, in the current direction. */
     async play() {
-        if (this.engine === 'youtube') { this.youtube?.play(); return; }
+        if (this.backend) { this.backend.play(); return; }
         if (this.direction === 'backward') return this._playBackward();
         // Forwards from wherever playing backwards got to; the frames it
         // kept for going backwards again are let go.
@@ -366,13 +362,7 @@ export class CorePlayer {
             this.reverse.stop();
             return;
         }
-        if (this.engine === 'youtube') {
-            // Pausing overrules a pending autoplay retry: without this, a video
-            // stopped within the retry window would start itself again.
-            cancelYouTubeAutoplayRetry(this);
-            this.youtube?.pause();
-            return;
-        }
+        if (this.backend) { this.backend.pause(); return; }
         return pausePlayer(this, showOverlay);
     }
 
@@ -383,11 +373,7 @@ export class CorePlayer {
      *   tool sets for a while (see override), not the user's choice
      */
     async setPlaybackRate(rate, { persist = true } = {}) {
-        if (this.engine === 'youtube') {
-            this.playbackRate = rate;
-            this.youtube?.setRate(rate);
-            return;
-        }
+        if (this.backend) { this.backend.setRate(rate); return; }
         // Playing backwards picks the new speed up from where it is.
         const wasReversing = !!this.reverse?.active;
         if (wasReversing) await this.reverse.stop({ reposition: false });

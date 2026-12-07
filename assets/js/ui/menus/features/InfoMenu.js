@@ -65,7 +65,8 @@ export class InfoMenu {
             // like a local file. What can honestly be said about it is said here.
             if (item.isYouTube) {
                 const player = playlist.player;
-                const isPlaying = player?.engine === 'youtube' && player?.duration > 0;
+                // This item is a YouTube link, so a player with no canvas frames is showing it.
+                const isPlaying = player?.capabilities?.canvasFrames === false && player?.duration > 0;
 
                 const metadata = {
                     source: item.url || 'Unknown',
