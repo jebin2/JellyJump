@@ -555,8 +555,8 @@ async function run(page, origin) {
         for (let i = 0; i < 120 && p.isPlaying; i++) await sleep(100);
         const ended = {
             t: +p.currentTime.toFixed(2),
-            anchored: !!p.vodAnchor?.isAnchored,
-            anchorContent: +(p.vodAnchor?.content ?? -1).toFixed(2),
+            anchored: !!p.playback?.anchor?.isAnchored,
+            anchorContent: +(p.playback?.anchor?.content ?? -1).toFixed(2),
         };
 
         draws = 0;

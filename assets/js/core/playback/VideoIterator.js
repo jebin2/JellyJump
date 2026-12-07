@@ -48,7 +48,7 @@ export async function startPlayerVideoIterator(player) {
     // loop then ground all the way forward to the seek target one frame at a
     // time. That is the "picture keeps fast-forwarding after the key is
     // released" symptom: a seek must always win.
-    const epoch = player.epoch.bump();
+    const epoch = player.playback.newRun();
     player.frames.beginFetch();
 
     let firstFrame = null;
@@ -97,7 +97,7 @@ export async function startPlayerVideoIterator(player) {
             return;
         }
 
-        if (player.epoch.isStale(epoch)) return;
+        if (player.playback.isStale(epoch)) return;
 
         player.frames.setPending(secondFrame);
 

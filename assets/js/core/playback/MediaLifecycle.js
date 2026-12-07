@@ -89,7 +89,7 @@ export async function resetPlayer(player) {
     player.currentTime = 0;
     player.duration = 0;
     player.audioContextStartTime = null;
-    player.fallbackStartTime = undefined;
+    player.playback.fallbackStartTime = undefined;
 
     player.thumbnails?.cleanup();
 
@@ -146,14 +146,14 @@ export async function cleanupPlayerForLoad(player) {
     await player.frames.close();
     await player.audioBuffers.settle();
     await closePlayerAudioBufferIterator(player);
-    player.epoch.bump();
-    player.playbackTimeAtStart = 0;
+    player.playback.newRun();
+    player.playback.startPosition = 0;
     player.audioContextStartTime = null;
     stopPlayerQueuedAudio(player);
-    player.vodAnchor.clear();
+    player.playback.anchor.clear();
     resetPlayerFrameSyncLog(player);
     player.stream?.anchor.reset();
-    player.fallbackStartTime = undefined;
+    player.playback.fallbackStartTime = undefined;
     player.isLive = false;
     if (player.stream) {
         player.stream.isLive = false;
@@ -523,11 +523,11 @@ export async function handlePlayerInitialFrame(player, autoplay = false) {
         }
     }
 
-    player.playbackTimeAtStart = startTimestamp;
+    player.playback.startPosition = startTimestamp;
     player.currentTime = startTimestamp;
     player.announce.progress();
 
-    Logger.log(`[InitialFrame] Restored state - isAudioMode: ${player.isAudioMode}, playbackTimeAtStart: ${player.playbackTimeAtStart}, currentTime: ${player.currentTime}`);
+    Logger.log(`[InitialFrame] Restored state - isAudioMode: ${player.isAudioMode}, playbackTimeAtStart: ${player.playback.startPosition}, currentTime: ${player.currentTime}`);
 
     if (autoplay) {
         try {

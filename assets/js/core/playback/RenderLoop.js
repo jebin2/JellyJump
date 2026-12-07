@@ -44,7 +44,7 @@ export async function updatePlayerNextFrame(player) {
     // Pumping again, so a later closure starts counting from scratch.
     player.frameReopen.attempts = 0;
     
-    const epoch = player.epoch.current;
+    const epoch = player.playback.run;
     const currentIterator = player.frames.iterator;
     player.frames.beginFetch();
 
@@ -55,10 +55,10 @@ export async function updatePlayerNextFrame(player) {
     try {
         while (true) {
             // Re-check conditions after each potential await
-            if (!player.frames.holds(currentIterator) || player.epoch.isStale(epoch)) break;
+            if (!player.frames.holds(currentIterator) || player.playback.isStale(epoch)) break;
             
             const result = await currentIterator.next();
-            if (player.epoch.isStale(epoch) || !player.frames.holds(currentIterator)) break;
+            if (player.playback.isStale(epoch) || !player.frames.holds(currentIterator)) break;
             
             if (result.done) {
                 Logger.log(`[FrameSync] Iterator finished (epoch=${epoch})`);
@@ -101,13 +101,13 @@ export async function updatePlayerNextFrame(player) {
         // last one so the canvas lands on the caught-up picture rather than
         // holding whatever was there before. Skipped when a current frame was
         // found — the render loop is about to draw that instead.
-        if (lateFrame && !player.frames.pending && !player.epoch.isStale(epoch)
+        if (lateFrame && !player.frames.pending && !player.playback.isStale(epoch)
             && player.ctx && player.canvas) {
             player.presentFrame(lateFrame.canvas, { clear: true });
             noteFramePresented(player);
         }
     } catch (e) {
-        if (!player.epoch.isStale(epoch)) {
+        if (!player.playback.isStale(epoch)) {
             if (e?.name === 'QuotaExceededError' || e?.message?.includes('Codec reclaimed')) {
                 Logger.warn('[FrameSync] Codec reclaimed, restarting video iterator:', e);
                 player.frames.discard();
@@ -136,7 +136,7 @@ export function startPlayerRenderLoop(player) {
             frameSyncLogCount.set(player, frameSyncCount);
             // Not while waiting for data: the same line every second, which
             // filled most of a saved log (the wait has its own lines).
-            if (frameSyncCount % 60 === 0 && player.vodAnchor.isAnchored && !player.isLive && !isPlayerStalled(player)) {
+            if (frameSyncCount % 60 === 0 && player.playback.anchor.isAnchored && !player.isLive && !isPlayerStalled(player)) {
                 const nextTs = player.frames.pending?.timestamp;
                 const drift = nextTs !== undefined ? ((nextTs - playbackTime) * 1000).toFixed(0) : 'n/a';
                 Logger.log(`[FrameSync] frame=${frameSyncCount}, playback=${playbackTime.toFixed(3)}, nextFrameTs=${nextTs?.toFixed(3) ?? 'none'}, drift=${drift}ms, audioCtx=${player.audio.isOpen ? player.audio.now.toFixed(3) : undefined}`);

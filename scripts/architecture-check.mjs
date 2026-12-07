@@ -19,8 +19,9 @@
  *    settings and the storage layer touching localStorage, files checking for Electron directly, and files writing
  *    out an outside service's address (they belong in shared/config/services.js), and reads
  *    of the Web Audio graph (`.audioContext`, `.gainNode`, `.mixNode`) outside core/audio/,
- *    whose AudioSession owns it (J1). A count may go down (lower it in the baseline when it
- *    does) but not up.
+ *    whose AudioSession owns it (J1), and of the playback state (`.epoch`, `.vodAnchor`,
+ *    `.playbackTimeAtStart`) outside core/playback/, whose PlaybackSession owns it (J2).
+ *    A count may go down (lower it in the baseline when it does) but not up.
  *
  * 3. core/Player.js stays under 600 lines (H4).
  *
@@ -104,8 +105,10 @@ const PLAYLIST_PRIVATE = /\bplaylist\._[A-Za-z]\w*/g;
 
 /** J1: the AudioContext and its nodes are AudioSession's (core/audio/). */
 const AUDIO_GRAPH = /\.(?:audioContext|gainNode|mixNode)\b/g;
+/** J2: the run counter, the file's anchor and the start position are PlaybackSession's (core/playback/). */
+const PLAYBACK_STATE = /\.(?:epoch|vodAnchor|playbackTimeAtStart)\b/g;
 
-const counts = { playerPrivateCalls: 0, playlistPrivateCalls: 0, localStorageFiles: 0, directElectronChecks: 0, externalUrlFiles: 0, audioGraphReads: 0 };
+const counts = { playerPrivateCalls: 0, playlistPrivateCalls: 0, localStorageFiles: 0, directElectronChecks: 0, externalUrlFiles: 0, audioGraphReads: 0, playbackStateReads: 0 };
 for (const file of files) {
     const r = rel(file);
     const source = (await readFile(file, 'utf8'))
@@ -118,6 +121,7 @@ for (const file of files) {
     if (r !== 'shared/platform/Platform.js' && /\belectronAPI\b/.test(source)) counts.directElectronChecks++;
     // An outside address written out anywhere but the services list (comments excepted).
     if (!r.startsWith('core/audio/')) counts.audioGraphReads += (source.match(AUDIO_GRAPH) ?? []).length;
+    if (!r.startsWith('core/playback/')) counts.playbackStateReads += (source.match(PLAYBACK_STATE) ?? []).length;
     if (r !== 'shared/config/services.js' && /['"`]https?:\/\/(?!localhost|127\.0\.0\.1)[a-z0-9.-]+\.[a-z]{2,}/i.test(source)) counts.externalUrlFiles++;
 }
 

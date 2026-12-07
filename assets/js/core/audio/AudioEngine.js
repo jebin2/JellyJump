@@ -103,10 +103,7 @@ export async function runPlayerAudioIterator(player, iterator, anchorWall, ancho
     // always behaved: the live anchor is PlayerStream's, already set, and
     // nothing reads the VOD one while live. Preserved rather than changed.
     if (anchorWall !== undefined || anchorContent !== undefined) {
-        player.vodAnchor.set(
-            anchorWall !== undefined ? anchorWall : player.vodAnchor.wall,
-            anchorContent !== undefined ? anchorContent : player.vodAnchor.content,
-        );
+        player.playback.reanchor(anchorWall, anchorContent);
     }
 
     const myIterator = iterator;

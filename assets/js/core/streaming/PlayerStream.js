@@ -141,7 +141,7 @@ export class PlayerStream {
         if (!this.isLive || !player.videoTrack) return;
 
         this.anchor.clear();
-        player.epoch.bump();
+        player.playback.newRun();
 
         Logger.log('[Live] User requested jump to live edge');
         player.setLoading(true);
@@ -287,7 +287,7 @@ export class PlayerStream {
 
         try {
             this._isLiveLoopActive = true;
-            epoch = player.epoch.bump();
+            epoch = player.playback.newRun();
 
             Logger.log(`[Live:Video] Loop starting — epoch=${epoch}, liveStartTs=${this.liveStartTimestamp?.toFixed(3)}, audioSink=${!!player.audioSink}, audioContext=${player.audio.isOpen}, audioContextState=${player.audio.state ?? undefined}`);
 
@@ -375,7 +375,7 @@ export class PlayerStream {
                     // Scheduled, not awaited: the restart must not run inside
                     // the loop it replaces.
                     setTimeout(() => {
-                        if (!player.epoch.isStale(epoch)) player.stream?.startLiveVideoLoop(true);
+                        if (!player.playback.isStale(epoch)) player.stream?.startLiveVideoLoop(true);
                     }, wait);
                     break;
                 }
@@ -407,7 +407,7 @@ export class PlayerStream {
                     startAudio();
                 }
 
-                if (player.epoch.isStale(epoch) || !this.isLive || !player.isPlaying) {
+                if (player.playback.isStale(epoch) || !this.isLive || !player.isPlaying) {
                     Logger.log(`[Live:Video] Loop breaking — active=${player.isPlaying}, live=${this.isLive}`);
                     break;
                 }
@@ -467,7 +467,7 @@ export class PlayerStream {
                         if (player.audio.now < schedule.waitUntil) {
                             await new Promise(r => {
                                 const check = () => {
-                                    if (player.epoch.isStale(epoch) || !player.isPlaying) { r(); return; }
+                                    if (player.playback.isStale(epoch) || !player.isPlaying) { r(); return; }
                                     if (player.audio.now >= schedule.waitUntil) { r(); return; }
                                     requestAnimationFrame(check);
                                 };
@@ -494,10 +494,10 @@ export class PlayerStream {
         } catch (e) {
             Logger.warn(`[Live:Video] Loop error: ${e.message}`);
         } finally {
-            if (!player.epoch.isStale(epoch)) {
+            if (!player.playback.isStale(epoch)) {
                 this._isLiveLoopActive = false;
             }
-            if (!player.epoch.isStale(epoch)) player.setLoading(false);
+            if (!player.playback.isStale(epoch)) player.setLoading(false);
             Logger.log(`[Live:Video] Loop exited — total=${frameCount ?? 0}, drawn=${drawnCount ?? 0}`);
         }
     }

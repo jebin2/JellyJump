@@ -377,9 +377,9 @@ export class ReversePlayback {
             // Handed back as a paused position, as a seek leaves it, without
             // the seek's decoding: the forward pipeline was let go at the
             // start, and the next play, step or seek opens it from here.
-            p.playbackTimeAtStart = this.position;
+            p.playback.startPosition = this.position;
             p.currentTime = this.position;
-            p.vodAnchor.clear();
+            p.playback.anchor.clear();
             p.trigger?.('timeupdate', { currentTime: this.position });
             p.announce.progress();
         }
@@ -433,7 +433,7 @@ export class ReversePlayback {
         this._show(t);
 
         p.currentTime = t;
-        p.playbackTimeAtStart = t;
+        p.playback.startPosition = t;
         p.trigger?.('timeupdate', { currentTime: t });
         p.announce.progress();
         if (p.subtitles?.enabled) p.subtitles.renderSubtitles(t);

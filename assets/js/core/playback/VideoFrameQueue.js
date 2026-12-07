@@ -24,7 +24,7 @@
  * the epoch may be untouched but the frames are from a source nobody wants.
  */
 export class VideoFrameQueue {
-    /** @param {import('./PlaybackEpoch.js').PlaybackEpoch} epoch */
+    /** @param {{ isStale(run: number): boolean }} epoch the player's PlaybackSession */
     constructor(epoch) {
         this._epoch = epoch;
         this._iterator = null;
