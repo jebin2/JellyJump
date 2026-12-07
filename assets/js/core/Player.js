@@ -39,7 +39,7 @@ import {
 import { PlayerStream } from './streaming/PlayerStream.js';
 
 import { Logger } from '../shared/utils/Logger.js';
-import { MediaTracks } from './playback/MediaTracks.js';
+import { MediaPipeline } from './playback/MediaPipeline.js';
 import { PlaybackSession } from './playback/PlaybackSession.js';
 import { BroadcastStream } from './streaming/BroadcastStream.js';
 import { WatchParty } from './streaming/WatchParty.js';
@@ -103,10 +103,11 @@ export class CorePlayer {
             ...this.config.controls
         };
 
-        // The demuxed source and what is read from it. Owned by the
-        // component; exposed below as read-only views so the nine files that
-        // read these keep working untouched.
-        this.media = new MediaTracks();
+        /**
+         * The loaded file (MediaPipeline): its input, tracks and sinks are
+         * core/playback's; everything else asks it (hasVideo, frameAt, ...).
+         */
+        this.media = new MediaPipeline();
 
         // Subtitles
         this.onSubtitleChange = null;
@@ -455,18 +456,10 @@ export class CorePlayer {
     /** Redraw what is on screen (FramePresenter). @param {{overlaysChanged?: boolean}} [options] */
     redraw(options) { redrawPlayer(this, options); }
 
-    // ─── The current source ──────────────────────────────────────────────────────
+    // ─── Playback state ──────────────────────────────────────────────────────────
     //
-    // Read-only on purpose. Everything that writes these goes through
-    // player.media -- the load pipeline, and one place in the subtitle code
-    // that swaps the audio track.
-    //
-    // Assigning to one of these cannot shadow the component: the getter keeps
-    // returning the real value either way. Inside the app it also fails
-    // loudly, since every file is an ES module and therefore strict -- checked
-    // in a browser, a strict-mode assignment throws TypeError while the same
-    // line typed into a console is silently discarded. Worth knowing before
-    // concluding from the console that the write worked.
+    // The current source -- its input, tracks and sinks -- is `player.media`
+    // (core/playback/MediaPipeline.js), not a set of fields here.
 
     /**
      * Whether playback is running.
@@ -533,17 +526,6 @@ export class CorePlayer {
     /** Showing the camera. @type {boolean} */
     get isWebcamMode() { return this.stream?.isWebcamMode; }
     set isWebcamMode(value) { this.stream.isWebcamMode = value; }
-
-    /** The loaded file, read-only (from `player.media`). */
-    get input() { return this.media.input; }
-    /** Its video track. */
-    get videoTrack() { return this.media.videoTrack; }
-    /** Where its video frames are decoded from. */
-    get videoSink() { return this.media.videoSink; }
-    /** Its audio track. */
-    get audioTrack() { return this.media.audioTrack; }
-    /** Where its audio is decoded from. */
-    get audioSink() { return this.media.audioSink; }
 
     /** Put one frame on the canvas, with the layers over it (FramePresenter). @param {CanvasImageSource} source @param {{clear?: boolean}} [options] */
     presentFrame(source, options) { presentPlayerFrame(this, source, options); }

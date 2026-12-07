@@ -1,6 +1,6 @@
 import { fetchWithPolicy } from '../../shared/net/fetchWithPolicy.js';
 import { Logger } from '../../shared/utils/Logger.js';
-import { MediaBunny, codecOf, ensureDecodersFor } from '../../shared/media/MediaBunny.js';
+import { codecOf, ensureDecodersFor } from '../../shared/media/MediaBunny.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { SubtitleManager } from '../../core/subtitles/SubtitleManager.js';
 import { labelAudioTracks } from './AudioTrackLabels.js';
@@ -93,7 +93,7 @@ export class PlayerSubtitles {
     async generateSubtitles(opts = {}) {
         const p = this.player;
         if (this._generating) return;
-        if (!p.input) {
+        if (!p.media.isLoaded) {
             Toast.show('Load a video first to generate subtitles.', 3000, true);
             return;
         }
@@ -199,14 +199,11 @@ export class PlayerSubtitles {
 
     async switchAudioTrack(trackId) {
         const p = this.player;
-        if (!p.input) return;
+        if (!p.media.isLoaded) return;
 
-        const audioTracks = await p.input.getAudioTracks();
-        const track = audioTracks.find(t => t.id === trackId);
+        const track = await p.media.useAudioTrack(trackId);
 
         if (track) {
-            p.media.audioTrack = track;
-            p.media.audioSink = new MediaBunny.AudioBufferSink(p.media.audioTrack);
 
             if (p.isPlaying) {
                 p.pause();
@@ -231,13 +228,13 @@ export class PlayerSubtitles {
         const draw = this._audioMenuDraw = (this._audioMenuDraw ?? 0) + 1;
         const current = () => draw === this._audioMenuDraw;
 
-        const allTracks = p.input ? await p.input.getAudioTracks() : [];
+        const allTracks = await p.media.audioTracks();
         if (!current()) return;
         // Only audio that can play with the picture on screen. In a file every
         // track pairs with every other, so this changes nothing; in an HLS
         // stream whose variants each carry their own audio, the other
         // variants' tracks belong to pictures that are not showing.
-        const paired = p.videoTrack ? allTracks.filter(t => t.canBePairedWith(p.videoTrack)) : allTracks;
+        const paired = allTracks.filter(t => p.media.pairsWithPicture(t));
         const tracks = paired.length ? paired : allTracks;
 
         if (tracks.length <= 1) {
@@ -278,7 +275,7 @@ export class PlayerSubtitles {
                 : `${label} — ${codecs[index] || 'unsupported'} (not supported)`;
             item.dataset.value = track.id;
             if (!decodable[index]) item.classList.add('disabled');
-            if (p.audioTrack && p.audioTrack.id === track.id) item.classList.add('active');
+            if (p.media.audioTrackId !== undefined && p.media.audioTrackId === track.id) item.classList.add('active');
             p.ui.audioMenu.appendChild(item);
         });
     }

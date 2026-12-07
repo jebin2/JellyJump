@@ -114,5 +114,5 @@ export function redrawPlayer(player, { overlaysChanged = false } = {}) {
     if (overlaysChanged) syncPlayerOverlayBaking(player);
     if (player.isPlaying) return;
     if (player.isStreamMode) { player.stream?.renderStreamFrame(); return; }
-    if (player.videoTrack) extractAndDrawPlayerFrame(player, player.currentTime);
+    if (player.media.videoTrack) extractAndDrawPlayerFrame(player, player.currentTime);
 }

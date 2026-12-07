@@ -48,7 +48,7 @@ export async function handlePlayerVisibilityChange(player) {
 export function togglePlayerPlay(player) {
     player.restoreAutoplayAudio('Play button pressed');
 
-    if (!player.videoTrack && !player.audioTrack && !player.isStreamMode && !player.currentVideoId) {
+    if (!player.media.videoTrack && !player.media.audioTrack && !player.isStreamMode && !player.currentVideoId) {
         if (player.onPlayRequest) {
             player.onPlayRequest();
         }

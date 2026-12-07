@@ -50,14 +50,17 @@ captions, loop, thumbnails, control bar). The core imports nothing from
 
 ```
 CorePlayer                  public API (below), events, overrides
-  core/playback/            loading and decoding (MediaLifecycle), the video
-                            iterator, render loop, clock (PlaybackState,
-                            PlaybackAnchor, PlaybackEpoch), transport, reverse,
-                            the frame queue, putting frames on the canvas
-                            (FramePresenter), holding the clock while a slow
-                            source catches up (BufferingGuard)
-  core/audio/               the Web Audio graph, scheduling, equalizer; the
-                            audio clock drives playback (ADR 0003)
+  core/playback/            the source and its tracks (MediaPipeline,
+                            player.media), opening it (SourceOpening), loading
+                            and cleanup (MediaLifecycle), the video iterator,
+                            render loop, position and the current run
+                            (PlaybackSession, player.playback; PlaybackState),
+                            transport, reverse, the frame queue, putting frames
+                            on the canvas (FramePresenter), holding the clock
+                            while a slow source catches up (BufferingGuard)
+  core/audio/               the Web Audio graph and clock (AudioSession,
+                            player.audio), scheduling, equalizer; the audio
+                            clock drives playback (ADR 0003)
   core/streaming/           camera, live and HLS, recording, broadcast,
                             Watch Party (PlayerStream)
   core/youtube/             the YouTube embed behind the same transport
@@ -146,7 +149,8 @@ user picks or drops files
        for a stored one (read back from IndexedDB or disk)
   → player.load(url, autoplay)         PlayerTiming starts "first frame"
   → MediaLifecycle.loadPlayerMedia     YouTube / stream / file? For a file:
-       MediaBunny Input → tracks → video and audio sinks, duration, HLS state
+       SourceOpening: MediaBunny Input → tracks → video and audio sinks
+       (player.media), duration, HLS state
   → startPlayerVideoIterator           first frame decoded
   → presentFrame                       on the canvas, layers drawn over it
   → announce: durationchange, loadingchange, play …
@@ -159,7 +163,7 @@ remote buffer (`shared/media/buffer/`, ADR 0013) rather than straight from
 the network:
 
 ```
-MediaLifecycle.setupPlayerMediaTracks
+SourceOpening.setupPlayerMediaTracks
   → openRemotePlayback(url)            PieceStore.open: a one-byte request for the
                                        size and ETag; kept pieces checked against them
   → MediaBunny CustomSource            each read → BufferedFile.read: from the pieces

@@ -777,8 +777,8 @@ async function run(page, origin) {
         await p.load(`${location.origin}${url}`);
         for (let i = 0; i < 100 && !(p.duration > 0); i++) await sleep(100);
         o.duration = p.duration;
-        o.videoTrack = !!p.videoTrack;
-        o.audioTrack = !!p.audioTrack;
+        o.videoTrack = p.media.hasVideo;
+        o.audioTrack = p.media.hasAudio;
         await p.play().catch(() => {});
         await sleep(1200);
         const c = p.canvas;
@@ -879,14 +879,14 @@ async function run(page, origin) {
         };
 
         // A sink whose frames never arrive, which is what a dead stream is.
-        const realCanvases = p.videoSink.canvases.bind(p.videoSink);
-        p.videoSink.canvases = () => ({ next: () => new Promise(() => {}), return: async () => ({ done: true }) });
+        const realCanvases = p.media.videoSink.canvases.bind(p.media.videoSink);
+        p.media.videoSink.canvases = () => ({ next: () => new Promise(() => {}), return: async () => ({ done: true }) });
 
         p.stream.startLiveVideoLoop(true);
         for (let i = 0; i < 200 && reported === null; i++) await sleep(100);
 
         console.warn = realWarn;
-        p.videoSink.canvases = realCanvases;
+        p.media.videoSink.canvases = realCanvases;
         delete p.liveFrameTimeoutMs;
         return { reported, stalls: stalls.length, responsive: true };
     });

@@ -32,10 +32,13 @@ this; the ones that break it today are listed in
 ### `core/` — the player engine
 
 - `Player.js`: `CorePlayer`, the player's public face.
-- `playback/`: loading and decoding (`MediaLifecycle`), the render loop, the
-  playback clock (`PlaybackState`, `PlaybackAnchor`, `PlaybackEpoch`),
-  transport, reverse playback, the frame queue.
-- `audio/`: the Web Audio graph, scheduling, the equalizer.
+- `playback/`: the source and its tracks (`MediaPipeline`, `player.media`),
+  opening it (`SourceOpening`), loading and cleanup (`MediaLifecycle`), the
+  render loop, position and the current run (`PlaybackSession`,
+  `player.playback`; `PlaybackState`, `PlaybackAnchor`), transport, reverse
+  playback, the frame queue.
+- `audio/`: the Web Audio graph and clock (`AudioSession`, `player.audio`),
+  scheduling, the equalizer.
 - `streaming/`: webcam, live streams, HLS, recording, broadcasting, Watch
   Party.
 - `youtube/`: the YouTube engine behind the same player API.

@@ -113,7 +113,7 @@ export class ScreenshotManager {
         }
 
         const isStreamMode = this.player.isStreamMode;
-        const hasMediaBunny = this.player.videoSink && this.player.videoTrack;
+        const hasMediaBunny = this.player.media.decodesVideo && this.player.media.hasVideo;
         const hasCanvas = this.player.canvas && this.player.ctx;
 
         if (!hasMediaBunny && !hasCanvas) {
@@ -134,7 +134,7 @@ export class ScreenshotManager {
                 dataUrl = this._composite(this.player.canvas, { stickersAlreadyDrawn: true });
                 timestamp = this.player.currentTime || 0;
             } else if (hasMediaBunny) {
-                const frame = await this.player.videoSink.getCanvas(this.player.currentTime);
+                const frame = await this.player.media.frameAt(this.player.currentTime);
                 if (!frame || !frame.canvas) {
                     Logger.error('Failed to capture frame');
                     return;
@@ -230,7 +230,7 @@ export class ScreenshotManager {
      * @param {number} direction 
      */
     async captureAdjacentFrame(direction) {
-        if (!this.player.videoSink || !this.player.videoTrack) return;
+        if (!this.player.media.decodesVideo || !this.player.media.hasVideo) return;
 
         try {
             const fps = this.player.frameRate || 30;
@@ -245,7 +245,7 @@ export class ScreenshotManager {
             const step = direction > 0 ? frameDuration + 0.001 : frameDuration;
             const seekTime = Math.max(0, Math.min(duration, currentTimestamp + (direction * step)));
 
-            const frame = await this.player.videoSink.getCanvas(seekTime);
+            const frame = await this.player.media.frameAt(seekTime);
             if (!frame || !frame.canvas) return;
 
             const dataUrl = this._composite(frame.canvas, { stickersAlreadyDrawn: false });

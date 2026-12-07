@@ -8,7 +8,7 @@ import { noteAudioStarted, noteAudioScheduled, noteAudioFinished, audioLeadLimit
 export async function initPlayerAudio(player) {
     if (player.audio.isOpen) return;
 
-    const sampleRate = player.audioTrack ? await player.audioTrack.getSampleRate() : undefined;
+    const sampleRate = await player.media.sampleRate();
     player.audio.open(sampleRate, player.config.muted ? 0 : player.config.volume);
 
     if (!player.audioVisualizer && player.canvas) {
@@ -97,7 +97,7 @@ export function restorePlayerAutoplayAudio(player, sourceLabel) {
 }
 
 export async function runPlayerAudioIterator(player, iterator, anchorWall, anchorContent, prefetchedBuffer) {
-    if (!player.audioSink || !iterator) return;
+    if (!player.media.decodesAudio || !iterator) return;
 
     // Recorded on the VOD anchor even for a live pump, which is how it has
     // always behaved: the live anchor is PlayerStream's, already set, and
@@ -208,8 +208,8 @@ export async function runPlayerAudioIterator(player, iterator, anchorWall, ancho
                     // Only trigger a hard resync if we are MASSIVELY behind (> 2s).
                     // Minor lag should be handled by the catch-up logic in PlayerStream.
                     Logger.warn(`[${_audioLogTag}:Audio] Audio ${(-aheadMs).toFixed(0)}ms behind — triggering live resync`);
-                    if (player.videoTrack) {
-                        const currentLiveEdge = await player.videoTrack.getDurationFromMetadata({ skipLiveWait: true });
+                    if (player.media.hasVideo) {
+                        const currentLiveEdge = await player.media.liveEdge();
                         player.stream.liveStartTimestamp = currentLiveEdge ?? player.stream?.liveStartTimestamp;
                         Logger.log(`[${_audioLogTag}:Audio] Jumping to live edge: ${player.stream?.liveStartTimestamp?.toFixed(3)}`);
                     }
