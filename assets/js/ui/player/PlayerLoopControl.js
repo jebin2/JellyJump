@@ -114,21 +114,25 @@ export class PlayerLoopControl {
         }
 
         if (p.duration > 0) {
-            if (p.loopStart !== null) {
+            // Only an A-B loop that plays is drawn. Turning the loop off keeps
+            // the A and B times, so choosing One again brings the loop back,
+            // but they must not stay on the bar as if it still looped.
+            const drawAb = p.loopMode === 'one';
+            if (drawAb && p.loopStart !== null) {
                 p.ui.loopMarkerA.style.display = 'block';
                 p.ui.loopMarkerA.style.left = `${(p.loopStart / p.duration) * 100}%`;
             } else {
                 p.ui.loopMarkerA.style.display = 'none';
             }
 
-            if (p.loopEnd !== null) {
+            if (drawAb && p.loopEnd !== null) {
                 p.ui.loopMarkerB.style.display = 'block';
                 p.ui.loopMarkerB.style.left = `${(p.loopEnd / p.duration) * 100}%`;
             } else {
                 p.ui.loopMarkerB.style.display = 'none';
             }
 
-            if (p.loopStart !== null && p.loopEnd !== null) {
+            if (drawAb && p.loopStart !== null && p.loopEnd !== null) {
                 p.ui.loopRegion.style.display = 'block';
                 const startPct = (p.loopStart / p.duration) * 100;
                 const endPct = (p.loopEnd / p.duration) * 100;
