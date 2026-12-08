@@ -937,7 +937,7 @@ by the same rule — state with its owner, DOM in the UI.
 | P4 | Diagnostics view (Info → Diagnostics, or `?debug=1`) with "Copy": version, build, browser, codecs, storage, recent errors, jobs, metrics — no file names or URLs | `edit-panel-test` or a new suite opens it and copies |
 | P5 | Desktop library server `GET /health` (status, version; no token) | library-server-test covers it |
 | P6 | `version.json` at build; the app checks it on focus and offers a reload when a new version is live (alongside `reload-on-stale-chunks`) | test with two builds |
-| P7 | Not now (decision 6). If revisited: opt-in anonymous error counts by code and browser, off by default | — |
+| P7 | **Dropped** (decision 6; confirmed 2026-12-09: not needed at all). Nothing is sent; bug reports come through "Copy diagnostics" | — |
 
 ### Phase Q — Performance (M)
 
@@ -1230,7 +1230,7 @@ benchmarks (Q5).
 | Branch protection blocks an urgent fix | S1 | admins can bypass; the runbook (S8) says when |
 | CSP generation drops a source a feature needs | O3 | `services.js` lists every source with the feature that needs it; smoke tests YouTube, HLS, remote libraries |
 | Budgets fail on unrelated PRs | Q1 | start as a report; turn into a gate only after a baseline week |
-| Diagnostics leak private data | P4, P7 | no file names or URLs by default; opt-in only for anything sent |
+| Diagnostics leak private data | P4 | no file names or URLs by default; opt-in only for anything sent |
 | PRs too large to review | all | one concern per PR; re-export stubs and aliases between steps |
 | Scope creep | all | bug fixes and features found on the way go in their own PRs |
 
@@ -1247,7 +1247,7 @@ Answers recorded 2026-11-22.
 | 3 | Where docs live — `docs/` is gitignored | **un-ignore `docs/`**; plans, ADRs and runbooks live there | A5, S8, T* |
 | 4 | Merge, Slideshow, Combine A/V | **keep as dialogs** | F3 |
 | 5 | Player internals (J) | **when next fixing a bug in that area**, with a reminder each time such a bug is worked on | J |
-| 6 | Telemetry | **none** — nothing is sent; bug reports come through "Copy diagnostics". Opt-in counts can be revisited later | P7 (dropped for now) |
+| 6 | Telemetry | **none** — nothing is sent; bug reports come through "Copy diagnostics". No opt-in counts either (confirmed 2026-12-09) | P7 (dropped) |
 | 7 | Offline | **say it does not now** (README, wave 0); **make it work offline later** (Q4, wave 4) | A5, Q4, BUG-12 |
 | 8 | Source maps on the live site | **publish** | Q3 |
 | 9 | Preview deploys for PRs | **a path on the Pages branch** (`/previews/<pr>/`), removed when the PR closes | S6 |
@@ -1283,7 +1283,7 @@ something a person or CI can run, not an opinion.
   diagnostics to see them.
 - It will not add server-side metrics or tracing: the app has no server
   of its own, and it promises that nothing is uploaded. Observability is on
-  the device, with an optional opt-in (decision 6).
+  the device only; no opt-in either (decision 6, P7 dropped).
 - Phase J (player internals) is done step by step after wave 3. Until each
   J step lands, that part of the player meets the boundary criteria through
   its public API but keeps its internal shape.
