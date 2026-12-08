@@ -2,13 +2,15 @@
 import { Logger } from '../../shared/utils/Logger.js';
 import { YouTubeEngine } from './YouTubeEngine.js';
 import { completePlayerMedia } from '../playback/PlaybackState.js';
+import { YouTubeBackend } from './YouTubeBackend.js';
 
 /**
  * The player driving a YouTube video instead of its own decode pipeline.
  *
- * Kept beside the engine rather than spread through Player: the transport
- * methods each need one branch, and everything else about this mode lives
- * here. `player.engine` is what those branches test.
+ * Kept beside the engine rather than spread through Player: while this mode
+ * is on, the player's `backend` is a YouTubeBackend and its transport goes
+ * there, and `capabilities` says what the embed cannot do. `player.engine`
+ * names the mode and is tested only in core/youtube.
  *
  * What this mode deliberately does not do is reimplement the end of a video.
  * YouTube's ENDED state routes into completePlayerMedia, the same function the
@@ -50,9 +52,12 @@ export function youtubeWantsSound(player) { return stateOf(player).wantsSound; }
  */
 function applyYouTubeMode(player, on) {
     player.engine = on ? 'youtube' : 'mediabunny';
+    player.backend = on ? (player.backend ?? new YouTubeBackend(player)) : null;
     // Frames cannot be read out of a cross-origin iframe and no AudioContext
-    // can attach to it, so the features built on either are unavailable.
-    player.capabilities = { canvasFrames: !on, audioGraph: !on };
+    // can attach to it, so the features built on either are unavailable. It
+    // cannot play backwards, and its speed is YouTube's: a tool may not
+    // override it.
+    player.capabilities = { canvasFrames: !on, audioGraph: !on, reverse: !on, speedOverride: !on };
 
     if (player.canvas) player.canvas.style.visibility = on ? 'hidden' : '';
     if (player.ui?.controls) player.ui.controls.style.display = on ? 'none' : '';

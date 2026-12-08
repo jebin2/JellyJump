@@ -230,7 +230,7 @@ export class ReversePlayback {
     /** Why the loaded media cannot be played backwards, or null if it can. */
     get unavailableReason() {
         const p = this.player;
-        if (p.engine === 'youtube') return 'YouTube videos cannot be played backwards.';
+        if (!p.capabilities.reverse) return p.backend?.reverseUnavailableReason ?? 'This video cannot be played backwards.';
         if (p.isLive || p.isStreamMode) return 'A live stream cannot be played backwards.';
         if (!p.media.videoTrack) return 'There is no video to play backwards.';
         return null;

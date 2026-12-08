@@ -1,7 +1,6 @@
 // @ts-check
 import { Logger } from '../../shared/utils/Logger.js';
 import { getPlayerPlaybackTime } from '../playback/PlaybackState.js';
-import { syncYouTubeAudio } from '../youtube/YouTubePlayback.js';
 import { noteAudioStarted, noteAudioScheduled, noteAudioFinished, audioLeadLimit } from '../playback/BufferingGuard.js';
 
 
@@ -46,7 +45,7 @@ export async function startPlayerAudioVisualizer(player) {
  * embed needs telling.
  */
 export function syncPlayerVolume(player) {
-    if (player.engine === 'youtube') return syncYouTubeAudio(player);
+    if (player.backend) return player.backend.syncVolume();
     return syncPlayerAudioGain(player);
 }
 
@@ -84,7 +83,7 @@ export function restorePlayerAutoplayAudio(player, sourceLabel) {
     // The audio graph is this pipeline's output. Another engine has its own and
     // never builds one — requiring it here meant a video muted to get autoplay
     // past the browser could never be unmuted again.
-    if (player.engine !== 'youtube' && !player.audio.hasOutput) return false;
+    if (player.capabilities.audioGraph && !player.audio.hasOutput) return false;
 
     Logger.log(`[Autoplay] ${sourceLabel}, restoring audio...`);
     player.config.muted = false;

@@ -7,7 +7,8 @@
     "externalUrlFiles": 0,
     "audioGraphReads": 0,
     "playbackStateReads": 0,
-    "mediaHandleReads": 0
+    "mediaHandleReads": 0,
+    "engineChecks": 0
   },
   "wrongWayImports": []
 }

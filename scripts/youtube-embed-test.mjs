@@ -218,12 +218,16 @@ check('tearing down destroys the embed, so a local file has no iframe over it', 
     await loadPlayerYouTube(player, { id: 'first', start: 0 }, true);
     await wait(10);
     const mount = player.canvas.parentElement;
+    assert.ok(player.backend, 'while YouTube plays, the transport goes to its backend');
+    assert.deepEqual(player.capabilities, { canvasFrames: false, audioGraph: false, reverse: false, speedOverride: false });
 
     teardownPlayerYouTube(player);
 
     assert.equal(created[0].destroyed, true);
     assert.equal(player.youtube, null);
     assert.equal(player.engine, 'mediabunny');
+    assert.equal(player.backend, null, 'and back to the player\'s own once it is gone');
+    assert.deepEqual(player.capabilities, { canvasFrames: true, audioGraph: true, reverse: true, speedOverride: true });
     assert.equal(mount.children.filter(c => c.className === 'jellyjump-youtube').length, 0);
     assert.equal(player.canvas.style.visibility, '', 'the canvas is visible again');
     assert.equal(player.ui.controls.style.display, '', 'the control bar is back');

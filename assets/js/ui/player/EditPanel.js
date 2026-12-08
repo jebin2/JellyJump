@@ -741,7 +741,7 @@ export class EditPanel {
         }
         this._playerHold = {
             // A YouTube video's speed is YouTube's; it has no saved copy to edit.
-            view: player.override(player.engine === 'youtube'
+            view: player.override(player.capabilities?.speedOverride === false
                 ? { controlBarMode: 'fixed' }
                 : { controlBarMode: 'fixed', playbackRate: 1 }),
             // Apart, so Export FX can give them back while it is open.
