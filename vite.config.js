@@ -3,6 +3,7 @@ import { resolve, basename, join, relative } from 'path';
 import { fileURLToPath } from 'url';
 import { readFileSync, writeFileSync, readdirSync } from 'fs';
 import { execSync } from 'child_process';
+import { rolldown } from 'rolldown';
 import { cspFor } from './assets/js/shared/config/csp.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -81,6 +82,73 @@ const OFFLINE_PAGES = { 'player.html': 'player', 'index.html': 'player', 'dashbo
 /** On-demand decoders a file may need before it plays (plan Q4). */
 const OFFLINE_DECODERS = /^mediabunny-(dts|truehd)$/;
 
+/**
+ * The vendored media libraries (lib/: MediaBunny, its decoder and encoder
+ * plugins, gif.js), shared by the page and the media worker (plan Q2,
+ * BUG-13). Vite builds the worker on its own, so each used to carry a copy.
+ * Now they are built first, by themselves, into files named by their content
+ * (assets/<name>-<hash>.js); the page build and the worker build both leave
+ * them out and import those files, so the browser downloads one copy.
+ * Built only for `vite build`; in dev the sources are served as they are.
+ */
+const SHARED_LIB = /^(mediabunny(-[a-z0-9-]+)?|gif)\.js$/;
+const LIB_DIR = resolve(__dirname, 'assets/js/lib');
+const sharedLibPaths = readdirSync(LIB_DIR).filter((file) => SHARED_LIB.test(file)).map((file) => join(LIB_DIR, file));
+/** @type {Promise<{byPath: Map<string, string>, chunks: import('rolldown').OutputChunk[], maps: import('rolldown').OutputAsset[]}>|undefined} */
+let sharedLibBuild;
+const buildSharedLibs = () => sharedLibBuild ??= (async () => {
+    const bundle = await rolldown({
+        input: Object.fromEntries(sharedLibPaths.map((path) => [basename(path, '.js'), path])),
+        preserveEntrySignatures: 'strict',
+        transform: { target: 'es2020' },
+        plugins: [{
+            name: 'jellyjump-lib-peer',
+            resolveId(source) {
+                if (/^\/npm\/mediabunny@[^/]+\/\+esm$/.test(source)) return join(LIB_DIR, 'mediabunny.js');
+                if (/^\/npm\/worker_threads\/\+esm$/.test(source)) return join(LIB_DIR, 'worker-threads-stub.js');
+                return null;
+            },
+        }],
+    });
+    const { output } = await bundle.generate({
+        dir: resolve(__dirname, 'dist/assets'),
+        format: 'es',
+        minify: true,
+        sourcemap: true,
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+    });
+    await bundle.close();
+    const chunks = /** @type {import('rolldown').OutputChunk[]} */ (output.filter((item) => item.type === 'chunk'));
+    const maps = /** @type {import('rolldown').OutputAsset[]} */ (output.filter((item) => item.type === 'asset'));
+    const byPath = new Map(chunks.filter((chunk) => chunk.isEntry && chunk.facadeModuleId)
+        .map((chunk) => [/** @type {string} */ (chunk.facadeModuleId), chunk.fileName]));
+    return { byPath, chunks, maps };
+})();
+
+/**
+ * Points imports of the shared libraries at their built files: every chunk,
+ * the page's and the worker's, is in assets/, next to them. The page build
+ * also writes the files.
+ */
+const sharedLibs = ({ emit }) => ({
+    name: 'jellyjump-shared-libs',
+    apply: /** @type {const} */ ('build'),
+    enforce: /** @type {const} */ ('pre'),
+    async buildStart() {
+        const { chunks, maps } = await buildSharedLibs();
+        if (!emit) return;
+        for (const chunk of chunks) this.emitFile({ type: 'asset', fileName: chunk.fileName, source: chunk.code });
+        for (const map of maps) this.emitFile({ type: 'asset', fileName: map.fileName, source: map.source });
+    },
+    async resolveId(source, importer, options) {
+        if (!/(^|\/)(lib\/)?(mediabunny|gif)[^/]*$/.test(source)) return null;
+        const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+        const fileName = resolved && (await buildSharedLibs()).byPath.get(resolved.id);
+        return fileName ? { id: `./${basename(fileName)}`, external: true } : null;
+    },
+});
+
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);
 
@@ -95,23 +163,27 @@ const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) 
 const serviceWorkerManifest = {
     name: 'jellyjump-sw',
     apply: 'build',
-    writeBundle(options, bundle) {
+    async writeBundle(options, bundle) {
         const outDir = options.dir;
-        const chunks = Object.values(bundle).filter((item) => item.type === 'chunk');
+        // The shared libraries are written as files, outside the page build's
+        // chunks; the page's chunks import them as ./<file>.
+        const libs = (await buildSharedLibs()).chunks;
+        const chunks = [...Object.values(bundle).filter((item) => item.type === 'chunk'), ...libs];
         const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+        const external = (file) => file.startsWith('./') ? `assets/${file.slice(2)}` : file;
         const precache = new Set(Object.keys(OFFLINE_PAGES));
         const addStatic = (chunk) => {
             if (!chunk || precache.has(chunk.fileName)) return;
             precache.add(chunk.fileName);
             for (const css of chunk.viteMetadata?.importedCss ?? []) precache.add(css);
             for (const asset of chunk.viteMetadata?.importedAssets ?? []) precache.add(asset);
-            for (const file of chunk.imports) addStatic(byFile.get(file));
+            for (const file of chunk.imports) addStatic(byFile.get(external(file)));
         };
         for (const name of Object.values(OFFLINE_PAGES)) {
             const entry = chunks.find((chunk) => chunk.isEntry && chunk.name === name);
             if (!entry) throw new Error(`jellyjump-sw: no entry chunk named ${name}`);
             addStatic(entry);
-            for (const file of entry.dynamicImports) addStatic(byFile.get(file));
+            for (const file of entry.dynamicImports) addStatic(byFile.get(external(file)));
         }
         for (const chunk of chunks) if (OFFLINE_DECODERS.test(chunk.name)) addStatic(chunk);
 
@@ -135,7 +207,7 @@ const serviceWorkerManifest = {
 
 export default defineConfig({
     root: '.',
-    plugins: [contentSecurityPolicy, versionFile, rootIsPlayer, serviceWorkerManifest],
+    plugins: [sharedLibs({ emit: true }), contentSecurityPolicy, versionFile, rootIsPlayer, serviceWorkerManifest],
 
     define: {
         'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildId),
@@ -163,6 +235,7 @@ export default defineConfig({
     // which requires ES module output (the default iife format cannot code-split).
     worker: {
         format: 'es',
+        plugins: () => [sharedLibs({ emit: false })],
     },
 
     build: {
