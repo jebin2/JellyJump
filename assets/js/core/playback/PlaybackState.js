@@ -290,6 +290,8 @@ export function requestPlayerSeek(player, time) {
                 player.seekQueue.pending = null;
                 await player.seek(next);
             }
+        } catch (err) {
+            Logger.error('[Seek] Seek failed:', err);
         } finally {
             player.seekQueue.active = false;
         }

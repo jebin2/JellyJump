@@ -17,6 +17,7 @@ import {
     clearPlayerEndCheck,
     handlePlayerVisibilityChange,
     seekPlayerTo,
+    requestPlayerSeek,
 } from '../assets/js/core/playback/PlaybackState.js';
 import { playPlayer, pausePlayer } from '../assets/js/core/playback/PlaybackTransport.js';
 import { runPlayerAudioIterator } from '../assets/js/core/audio/AudioEngine.js';
@@ -376,6 +377,85 @@ console.log('\nhidden play skips video decode while audio starts, and resumes vi
         clearPlayerEndCheck(player);
         player.isPlaying = false;
         globalThis.document = origDocument;
+    }
+}
+
+console.log('\naudio prefetch decoder failure retries slightly ahead and never crashes play()');
+{
+    const ctx = makeAudioContext(5);
+    const openedAt = [];
+    const player = makePlayer(ctx, { duration: 100 });
+    player.playback.startPosition = 50;
+    player.media.videoTrack = {};
+    player.media.audioTrack = {};
+    player.frames.isOpen = true;
+    player.media.audioSink = {
+        buffers(at) {
+            openedAt.push(at);
+            let called = false;
+            return {
+                [Symbol.asyncIterator]() { return this; },
+                async next() {
+                    if (openedAt.length === 1) {
+                        throw new Error('InternalAudioDecoderCocoa decoding failed');
+                    }
+                    if (!called) {
+                        called = true;
+                        return { value: { buffer: { duration: 0.02 }, timestamp: at }, done: false };
+                    }
+                    return { value: undefined, done: true };
+                },
+                async return() { return { value: undefined, done: true }; },
+            };
+        },
+    };
+    await playPlayer(player);
+    check(openedAt.length === 2 && Math.abs(openedAt[1] - 50.1) < 1e-6, 'retries audio prefetch +0.1s ahead after native decoder error');
+    check(player.isPlaying && player.animationFrameId !== null && player.playback.anchor.isAnchored, 'anchors and starts render loop after retry succeeds');
+    clearPlayerEndCheck(player);
+    player.isPlaying = false;
+
+    // When both attempts fail, playPlayer still starts the render loop without throwing.
+    const ctx2 = makeAudioContext(5);
+    const p2 = makePlayer(ctx2, { duration: 100 });
+    p2.playback.startPosition = 50;
+    p2.media.videoTrack = {};
+    p2.media.audioTrack = {};
+    p2.frames.isOpen = true;
+    p2.media.audioSink = {
+        buffers() {
+            return {
+                [Symbol.asyncIterator]() { return this; },
+                async next() { throw new Error('InternalAudioDecoderCocoa decoding failed'); },
+                async return() { return { value: undefined, done: true }; },
+            };
+        },
+    };
+    let threw = false;
+    try { await playPlayer(p2); } catch { threw = true; }
+    check(!threw && p2.isPlaying && p2.animationFrameId !== null, 'persistent audio decoder error does not crash play() or block video render loop');
+    clearPlayerEndCheck(p2);
+    p2.isPlaying = false;
+}
+
+console.log('\nmid-load play() and rejected seek() stay safe');
+{
+    const ctx = makeAudioContext(0);
+    const player = makePlayer(ctx, { duration: 30 });
+    await playPlayer(player);
+    check(!player.isPlaying, 'play() without tracks (mid-load after cleanup) does not start playback');
+
+    let unhandled = false;
+    const onUnhandled = () => { unhandled = true; };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+        player.seekQueue = { pending: null, active: false };
+        player.seek = async () => { throw new Error('InternalAudioDecoderCocoa decoding failed'); };
+        requestPlayerSeek(player, 10);
+        await new Promise((r) => setTimeout(r, 20));
+        check(!unhandled && player.seekQueue.active === false, 'requestPlayerSeek catches seek errors without unhandled rejection');
+    } finally {
+        process.off('unhandledRejection', onUnhandled);
     }
 }
 
