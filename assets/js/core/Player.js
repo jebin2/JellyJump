@@ -140,7 +140,7 @@ export class CorePlayer {
             if (!this.backend && !this.isStreamMode) {
                 this.restoreAutoplayAudio('AudioContext running');
             }
-            this.nowPlaying?.claimAnchor?.();
+            this.nowPlaying?.claimAnchor?.({ delayMs: 80 });
         };
         this.nextAudioTime = 0;
         this.currentAudioSource = null;

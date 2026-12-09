@@ -303,6 +303,20 @@ console.log('\niOS silent audio anchor');
         globalThis.document = origDocument;
     }
 
+    // Deferred claimAnchor coalesces rapid calls and cancels cleanly on stopAnchor().
+    const playsBeforeDelay = audio.playCalls;
+    player.isPlaying = true;
+    np.claimAnchor({ delayMs: 25 });
+    np.claimAnchor({ delayMs: 25 });
+    await new Promise((r) => setTimeout(r, 50));
+    check(audio.playCalls === playsBeforeDelay + 1, 'deferred claimAnchor coalesces overlapping claims into one');
+
+    const playsBeforeCancel = audio.playCalls;
+    np.claimAnchor({ delayMs: 25 });
+    np.stopAnchor();
+    await new Promise((r) => setTimeout(r, 50));
+    check(audio.playCalls === playsBeforeCancel, 'stopAnchor cancels a pending deferred claim');
+
     // Lock-screen seekto also restores autoplay mute.
     const restoredLabels = [];
     player.restoreAutoplayAudio = (label) => restoredLabels.push(label);

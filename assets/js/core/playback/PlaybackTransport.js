@@ -15,6 +15,46 @@ import { clearPlayerStall } from './BufferingGuard.js';
 
 /** When each player last paused (performance.now()), to spot a long pause. @type {WeakMap<object, number>} */
 const pausedAtWall = new WeakMap();
+/** Step forward (seconds) if the first audio packet at a seek point fails native decoding. */
+const AUDIO_DECODE_RETRY_OFFSET_S = 0.1;
+
+/**
+ * Open the VOD audio iterator and prefetch its first buffer for A/V anchoring.
+ * Retries once slightly ahead if the native decoder (e.g. iOS WebKit's
+ * InternalAudioDecoderCocoa) rejects the packet at a seek point, and falls
+ * back to silent playback rather than crashing play()/seek().
+ * @param {any} player
+ * @param {number} startTime
+ */
+async function startVodAudio(player, startTime) {
+    await closePlayerAudioBufferIterator(player);
+    Logger.log(`[Play] Starting audio iterator at time: ${startTime.toFixed(2)}s`);
+    const attempts = [startTime];
+    const duration = Number(player.duration) || 0;
+    const retryAt = startTime + AUDIO_DECODE_RETRY_OFFSET_S;
+    if (!duration || retryAt < duration) attempts.push(retryAt);
+
+    for (let i = 0; i < attempts.length; i++) {
+        const at = attempts[i];
+        const audioIterator = player.audioBuffers.open(player.media.audioSink, at);
+        try {
+            const firstResult = await audioIterator.next();
+            if (!player.isPlaying || !player.audioBuffers.holds(audioIterator)) return;
+            const vodPrefetchedBuffer = firstResult?.value ?? null;
+            const vodAnchorWall = player.audio.now + 0.02;
+            const vodAnchorContent = vodPrefetchedBuffer?.timestamp ?? at;
+            player.playback.anchor.set(vodAnchorWall, vodAnchorContent);
+            Logger.log(`[Play] VOD anchor prefetched — wall=${vodAnchorWall.toFixed(3)}, content=${vodAnchorContent.toFixed(3)}, buffer=${vodPrefetchedBuffer ? 'ok' : 'null'}`);
+            runPlayerAudioIterator(player, audioIterator, vodAnchorWall, vodAnchorContent, vodPrefetchedBuffer);
+            return;
+        } catch (err) {
+            if (!player.isPlaying || !player.audioBuffers.holds(audioIterator)) return;
+            await closePlayerAudioBufferIterator(player).catch(() => { });
+            const isLast = i === attempts.length - 1;
+            Logger.warn(`[Play] Audio prefetch failed at ${at.toFixed(2)}s${isLast ? ' — continuing without audio' : ' — retrying slightly ahead'}:`, err);
+        }
+    }
+}
 
 export async function playPlayer(player) {
     player.stream.onPlay();
@@ -172,20 +212,7 @@ export async function playPlayer(player) {
 
     if (player.media.audioSink) {
         if (!player.isLive) {
-            const startTime = player.playback.startPosition;
-            await closePlayerAudioBufferIterator(player);
-            Logger.log(`[Play] Starting audio iterator at time: ${startTime.toFixed(2)}s`);
-            const audioIterator = player.audioBuffers.open(player.media.audioSink, startTime);
-
-            const firstResult = await audioIterator.next();
-            const vodPrefetchedBuffer = firstResult?.value ?? null;
-
-            const vodAnchorWall = player.audio.now + 0.02;
-            const vodAnchorContent = vodPrefetchedBuffer?.timestamp ?? startTime;
-            player.playback.anchor.set(vodAnchorWall, vodAnchorContent);
-            Logger.log(`[Play] VOD anchor prefetched — wall=${vodAnchorWall.toFixed(3)}, content=${vodAnchorContent.toFixed(3)}, buffer=${vodPrefetchedBuffer ? 'ok' : 'null'}`);
-
-            runPlayerAudioIterator(player, audioIterator, vodAnchorWall, vodAnchorContent, vodPrefetchedBuffer);
+            await startVodAudio(player, player.playback.startPosition);
         }
 
         await startPlayerAudioVisualizer(player);
@@ -193,13 +220,13 @@ export async function playPlayer(player) {
 
     startPlayerRenderLoop(player);
     schedulePlayerEndCheck(player);
-    // Sync NowPlaying once audio is actually anchored and playing, and re-claim
-    // the iOS silent <audio> anchor after Web Audio schedules the first buffer
-    // so AudioContext does not shadow <audio> (which grays out the lock-screen
-    // seek bar on track switches and seeks).
+    // Sync NowPlaying once audio is actually anchored and playing, then re-claim
+    // the iOS silent <audio> anchor slightly after Web Audio's +20 ms first
+    // buffer begins outputting so AudioContext cannot win the race and gray out
+    // the lock-screen seek bar.
     player.currentTime = getPlayerPlaybackTime(player);
     player.nowPlaying?.sync();
-    player.nowPlaying?.claimAnchor?.();
+    player.nowPlaying?.claimAnchor?.({ delayMs: 80 });
 
     if (player.controlBarMode === 'overlay') {
         setTimeout(() => {

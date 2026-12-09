@@ -114,6 +114,10 @@ export async function cleanupPlayerForLoad(player, { keepAudioAlive = false } = 
     clearPlayerCanvas(player);
     player.announce.progress();
     disposeMediaBunnyResources(player);
+    // Clear stale tracks from the previous item immediately so a Play tap
+    // while a slow remote load is still opening cannot start playback mid-load.
+    player.media.videoTrack = null;
+    player.media.audioTrack = null;
 
     player.subtitles.reset();
 }
