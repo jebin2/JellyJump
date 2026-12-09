@@ -136,6 +136,9 @@ export class NowPlaying {
         }
     }
 
+    /** True on platforms using the iOS silent <audio> anchor for Media Session. */
+    get hasAnchor() { return !!this.anchor; }
+
     /**
      * Start the iOS silent <audio> anchor synchronously inside a user tap
      * before async media loading/decoding runs, so Safari grants gesture unlock.

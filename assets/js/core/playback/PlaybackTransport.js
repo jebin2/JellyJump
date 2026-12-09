@@ -257,8 +257,17 @@ export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false
     // suspending the context, so no buffered tail leaks out on Pause.
     stopPlayerQueuedAudio(player);
 
+    // On iOS, WebKit refuses AudioContext.resume() from JS while the screen is
+    // locked (document.hidden). Keep the silent AudioContext running on a
+    // locked-screen pause (queued nodes are already stopped and the <audio>
+    // anchor is paused so the lock screen shows Paused) so lock-screen Play
+    // resumes with instant sound instead of timing out into auto-mute.
+    const keepAudioContext = keepAudioAlive
+        || (typeof document !== 'undefined' && document.hidden && !!player.nowPlaying?.hasAnchor);
     if (!keepAudioAlive) {
         player.nowPlaying?.stopAnchor();
+    }
+    if (!keepAudioContext) {
         suspendPlayerAudioContext(player);
     }
 

@@ -345,10 +345,13 @@ console.log('\nhidden play skips video decode while audio starts, and resumes vi
     let primeCalls = 0;
     let claimCalls = 0;
     player.nowPlaying = {
+        hasAnchor: true,
         sync() { syncCalls++; },
         prime() { primeCalls++; },
         claimAnchor() { claimCalls++; },
+        stopAnchor() { stopAnchorCalls++; },
     };
+    let stopAnchorCalls = 0;
 
     const origDocument = globalThis.document;
     globalThis.document = /** @type {any} */ ({ hidden: true });
@@ -356,6 +359,12 @@ console.log('\nhidden play skips video decode while audio starts, and resumes vi
         await playPlayer(player);
         check(audioOpened && videoOpens === 0, 'while hidden, audio starts without waiting on video decoder');
         check(primeCalls >= 1 && syncCalls >= 1 && claimCalls === 0, 'playPlayer skips claimAnchor when AudioContext was already running');
+
+        // Pausing on a locked screen with the iOS anchor stops the anchor (Paused UI)
+        // but keeps AudioContext running so lock-screen Play resumes without timing out.
+        player.pause();
+        check(stopAnchorCalls === 1 && ctx.state === 'running' && ctx.suspendCalls === 0, 'locked-screen iOS pause stops anchor without suspending AudioContext');
+        player.isPlaying = true; // restore playing state for wake check below
 
         // Screen turns back on: visibilitychange resyncs video and resumes an interrupted AudioContext.
         ctx.state = 'interrupted';

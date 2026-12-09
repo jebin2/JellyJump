@@ -136,7 +136,11 @@ export class CorePlayer {
             this.play();
         };
         this.audio.onRunning = () => {
-            if (this.isPlaying) this.nowPlaying?.claimAnchor?.();
+            if (!this.isPlaying) return;
+            if (!this.backend && !this.isStreamMode) {
+                this.restoreAutoplayAudio('AudioContext running');
+            }
+            this.nowPlaying?.claimAnchor?.();
         };
         this.nextAudioTime = 0;
         this.currentAudioSource = null;
