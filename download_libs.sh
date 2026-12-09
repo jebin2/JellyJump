@@ -22,19 +22,19 @@ set -euo pipefail
 OUT="assets/js/lib"
 mkdir -p "$OUT"
 
-MEDIABUNNY_VERSION="1.66.0"
+MEDIABUNNY_VERSION="1.66.5"
 GIFJS_VERSION="0.2.0"
 
 # name|url|sha256
 LIBS=(
-    "mediabunny.js|https://cdn.jsdelivr.net/npm/mediabunny@${MEDIABUNNY_VERSION}/+esm|db57848fc27a36fc8779a7848876e58fc479c70fc95104ae3fb90265bf09cf36"
-    "mediabunny-mp3-encoder.js|https://cdn.jsdelivr.net/npm/@mediabunny/mp3-encoder@${MEDIABUNNY_VERSION}/+esm|7ae79a06caef4cb4a1494f93aa1b569bc880b840a8dcff29f042e3cada8e46e4"
-    "mediabunny-ac3.js|https://cdn.jsdelivr.net/npm/@mediabunny/ac3@${MEDIABUNNY_VERSION}/+esm|ec21ce483cfa87e23ba686bc95589eb1ffe3da4c4efd85c93d8690731364c475"
-    "mediabunny-flac-encoder.js|https://cdn.jsdelivr.net/npm/@mediabunny/flac-encoder@${MEDIABUNNY_VERSION}/+esm|a35c7eb26012f9d7d4b608ad802e30b3f92535fc5e8b0f9e2de189fcf6d67a0f"
-    "mediabunny-aac-encoder.js|https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@${MEDIABUNNY_VERSION}/+esm|dfd80c025909fad1b9364238eda996c34aa7776a3d244cf7e6706072dbae41f8"
-    "mediabunny-prores.js|https://cdn.jsdelivr.net/npm/@mediabunny/prores@${MEDIABUNNY_VERSION}/+esm|664ee80480648494b724d07fc1dd5db798a7f895137c6d9c4f0075dce5607436"
-    "mediabunny-dts.js|https://cdn.jsdelivr.net/npm/@mediabunny/dts@${MEDIABUNNY_VERSION}/+esm|dab7d5e1db3fde4dfc72f4c377294eeac26f25047e99c8eb671e15484060c0c5"
-    "mediabunny-truehd.js|https://cdn.jsdelivr.net/npm/@mediabunny/truehd@${MEDIABUNNY_VERSION}/+esm|fc1c5eb3213940a752556fc8220e0ef0502e700d5b9d26a2ce21cd6f4aac78ab"
+    "mediabunny.js|https://cdn.jsdelivr.net/npm/mediabunny@${MEDIABUNNY_VERSION}/+esm|54e0cb13f578349bbc6d1884a5d15f58d823e448a1dfa76630a56f2efb1c1dd9"
+    "mediabunny-mp3-encoder.js|https://cdn.jsdelivr.net/npm/@mediabunny/mp3-encoder@${MEDIABUNNY_VERSION}/+esm|f91c76b7353d7cc5c09fedae36799214d4eac42de908669bc3153f52ce3a76bc"
+    "mediabunny-ac3.js|https://cdn.jsdelivr.net/npm/@mediabunny/ac3@${MEDIABUNNY_VERSION}/+esm|c4d60838446fde16ccc2d96c45df565068aa1ed326adbb4a2f1dada9cf11ea18"
+    "mediabunny-flac-encoder.js|https://cdn.jsdelivr.net/npm/@mediabunny/flac-encoder@${MEDIABUNNY_VERSION}/+esm|0b26da00e433d280917507f217441629ff3b686e3974e89636f1679a88e7390e"
+    "mediabunny-aac-encoder.js|https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@${MEDIABUNNY_VERSION}/+esm|cb190a47fb07adbddafaba76959392bf9d6648c899a158d82f42eccf4c0a80c9"
+    "mediabunny-prores.js|https://cdn.jsdelivr.net/npm/@mediabunny/prores@${MEDIABUNNY_VERSION}/+esm|fbfd3f632f7692e263364c394898dba6b37c1e02c9fee931a734f1a088c1cd54"
+    "mediabunny-dts.js|https://cdn.jsdelivr.net/npm/@mediabunny/dts@${MEDIABUNNY_VERSION}/+esm|fdd58647d16453569c85d6eb712c1dc75f46c381442ab53454ba1c1ac025e6d0"
+    "mediabunny-truehd.js|https://cdn.jsdelivr.net/npm/@mediabunny/truehd@${MEDIABUNNY_VERSION}/+esm|2f2033ae82b618f1dba6a07afb291d0b28a9b2c8bdcee907da4702be1cbed886"
     "gif.js|https://cdn.jsdelivr.net/npm/gif.js@${GIFJS_VERSION}/+esm|f9396fea5aed6ddfc7dfba99fb3cb0cc1940a5d3dc0626d8d5bc2d13c7605dc7"
     "gif.worker.js|https://cdn.jsdelivr.net/npm/gif.js@${GIFJS_VERSION}/dist/gif.worker.js|ca9e3048557ec05d619e18b83403cd3669c88939e5fa2d6034ce7625d445970d"
 )
