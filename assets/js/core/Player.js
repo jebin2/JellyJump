@@ -360,14 +360,14 @@ export class CorePlayer {
         return result;
     }
 
-    /** Pause. `showOverlay` false: a pause that is one step of something else (a stream then leaves its loading state alone). @param {boolean} [showOverlay] */
-    pause(showOverlay = true) {
+    /** Pause. `showOverlay` false: a pause that is one step of something else (a stream then leaves its loading state alone). @param {boolean} [showOverlay] @param {{ keepAudioAlive?: boolean }} [options] */
+    pause(showOverlay = true, options = {}) {
         if (this.reverse?.active) {
             this.reverse.stop();
             return;
         }
         if (this.backend) { this.backend.pause(); return; }
-        return pausePlayer(this, showOverlay);
+        return pausePlayer(this, showOverlay, options);
     }
 
     // ─── Playback Rate ───────────────────────────────────────────────────────────

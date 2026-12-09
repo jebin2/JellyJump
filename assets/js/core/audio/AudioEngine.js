@@ -1,7 +1,10 @@
 // @ts-check
 import { Logger } from '../../shared/utils/Logger.js';
-import { getPlayerPlaybackTime } from '../playback/PlaybackState.js';
+import { getPlayerPlaybackTime, completePlayerMedia, schedulePlayerEndCheck } from '../playback/PlaybackState.js';
 import { noteAudioStarted, noteAudioScheduled, noteAudioFinished, audioLeadLimit } from '../playback/BufferingGuard.js';
+
+/** Margin (seconds) for treating drained audio at EOF as reaching container duration. */
+const AUDIO_END_EPSILON_S = 0.15;
 
 
 export async function initPlayerAudio(player) {
@@ -119,7 +122,22 @@ export async function runPlayerAudioIterator(player, iterator, anchorWall, ancho
 
     let sampleCount = 0;
     let firstSampleScheduled = false;
+    let iteratorDone = false;
     const _audioLogTag = player.isLive ? 'Live' : 'VOD';
+
+    const checkAudioDrained = () => {
+        if (!iteratorDone || player.queuedAudioNodes.size > 0) return;
+        if (!player.isPlaying || player.isLive || player.isStreamMode) return;
+        if (!player.audioBuffers.holds(myIterator)) return;
+        const duration = Number(player.duration);
+        if (!Number.isFinite(duration) || duration <= 0) return;
+        if (getPlayerPlaybackTime(player) >= duration - AUDIO_END_EPSILON_S) {
+            completePlayerMedia(player);
+        } else {
+            // Audio track is shorter than the video track: let the timer finish the tail.
+            schedulePlayerEndCheck(player);
+        }
+    };
 
     Logger.log(`[${_audioLogTag}:Audio] Iterator started — anchorWall=${anchorWall?.toFixed(3)}, anchorContent=${anchorContent?.toFixed(3)}, nextAudioTime=${nextAudioTime.toFixed(3)}, audioCtx=${player.audio.isOpen ? player.audio.now.toFixed(3) : undefined}, audioCtxState=${player.audio.state ?? undefined}`);
 
@@ -161,7 +179,10 @@ export async function runPlayerAudioIterator(player, iterator, anchorWall, ancho
         noteAudioScheduled(player, nextAudioTime);
 
         player.queuedAudioNodes.add(audioSource);
-        audioSource.onended = () => player.queuedAudioNodes.delete(audioSource);
+        audioSource.onended = () => {
+            player.queuedAudioNodes.delete(audioSource);
+            checkAudioDrained();
+        };
     };
 
     noteAudioStarted(player);
@@ -231,7 +252,11 @@ export async function runPlayerAudioIterator(player, iterator, anchorWall, ancho
         }
         Logger.log(`[${_audioLogTag}:Audio] Iterator completed after ${sampleCount} buffers`);
         // The end of the file, not a stop: nothing more is coming to wait for.
-        if (exhausted && player.audioBuffers.holds(myIterator)) noteAudioFinished(player);
+        if (exhausted && player.audioBuffers.holds(myIterator)) {
+            noteAudioFinished(player);
+            iteratorDone = true;
+            checkAudioDrained();
+        }
     } catch (error) {
         if (error.name !== 'InputDisposedError' && !error.message?.includes('Input has been disposed')) {
             Logger.error(`[${_audioLogTag}:Audio] Iterator error after ${sampleCount} buffers:`, error);

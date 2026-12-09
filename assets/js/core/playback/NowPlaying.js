@@ -40,6 +40,8 @@ export class NowPlaying {
         this.now = env.now ?? (() => performance.now() / 1000);
         /** What was last reported: position, rate, and when. @type {{position: number, rate: number, at: number, playing: boolean} | null} */
         this.reported = null;
+        /** Object URL minted from a data: thumbnail, revoked when replaced or cleared. @type {string | null} */
+        this._artworkBlobUrl = null;
         if (!this.session) return;
 
         this._handle('play', () => player.play());
@@ -64,19 +66,30 @@ export class NowPlaying {
     }
 
     /**
-     * The item playing. `artwork` is an image URL (a data: URL works); with
+     * The item playing. `artwork` is an image URL (a data: URL is converted to
+     * a revocable blob: URL for better iOS SpringBoard compatibility); with
      * none, `fallbackArtwork` is shown, so the card is never a grey square.
      * @param {{ title?: string, artist?: string, album?: string, artwork?: string | null, fallbackArtwork?: string | null }} info
      */
     setMetadata({ title = '', artist = '', album = '', artwork = null, fallbackArtwork = null }) {
         if (!this.session || !this.Metadata) return;
-        const src = artwork || fallbackArtwork;
+        const rawSrc = artwork || fallbackArtwork;
+        const type = rawSrc ? imageType(rawSrc) : '';
+        const isFallback = !artwork && !!fallbackArtwork;
+        const nextBlobUrl = rawSrc && rawSrc.startsWith('data:') ? dataUrlToBlobUrl(rawSrc, type) : null;
+        const src = nextBlobUrl || rawSrc;
+        const entry = src ? (isFallback ? { src, sizes: '512x512', type } : { src, type }) : null;
         try {
             this.session.metadata = new this.Metadata({
                 title, artist, album,
-                artwork: src ? [{ src, sizes: '512x512', type: imageType(src) }] : [],
+                artwork: entry ? [entry] : [],
             });
-        } catch { /* a refused image or field: keep what was there */ }
+            this._revokeArtwork();
+            this._artworkBlobUrl = nextBlobUrl;
+        } catch {
+            if (nextBlobUrl) revokeObjectUrl(nextBlobUrl);
+            /* a refused image or field: keep what was there */
+        }
     }
 
     /**
@@ -95,6 +108,7 @@ export class NowPlaying {
     clear() {
         if (!this.session) return;
         this.reported = null;
+        this._revokeArtwork();
         try { this.session.metadata = null; } catch { /* ignore */ }
         try { this.session.playbackState = 'none'; } catch { /* ignore */ }
         this._position(null);
@@ -139,8 +153,19 @@ export class NowPlaying {
             const duration = Number(this.player.duration);
             return !this.player.isLive && Number.isFinite(duration) && duration > 0;
         }
+        const current = Number(this.player.currentTime) || 0;
+        // While paused, timeupdate only fires on explicit seeks/frame steps, so
+        // report even small moves instead of waiting for DRIFT.
+        if (!r.playing) return Math.abs(current - r.position) > 0.01;
         const expected = r.position + (this.now() - r.at) * r.rate;
-        return Math.abs((Number(this.player.currentTime) || 0) - expected) > DRIFT;
+        return Math.abs(current - expected) > DRIFT;
+    }
+
+    /** Revoke any blob URL created for the previous item's thumbnail. */
+    _revokeArtwork() {
+        if (!this._artworkBlobUrl) return;
+        revokeObjectUrl(this._artworkBlobUrl);
+        this._artworkBlobUrl = null;
     }
 
     /** @param {number} delta seconds */
@@ -175,4 +200,31 @@ function imageType(src) {
     if (/\.png(\?|#|$)/i.test(src)) return 'image/png';
     if (/\.webp(\?|#|$)/i.test(src)) return 'image/webp';
     return 'image/jpeg';
+}
+
+/**
+ * Convert a base64 data: URL into a blob: URL so iOS SpringBoard can fetch it
+ * reliably; returns null if conversion is unavailable or the payload is invalid.
+ * @param {string} dataUrl @param {string} type
+ */
+function dataUrlToBlobUrl(dataUrl, type) {
+    if (typeof URL?.createObjectURL !== 'function' || typeof Blob === 'undefined' || typeof atob !== 'function') {
+        return null;
+    }
+    const marker = ';base64,';
+    const split = dataUrl.indexOf(marker);
+    if (split === -1) return null;
+    try {
+        const raw = atob(dataUrl.slice(split + marker.length));
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        return URL.createObjectURL(new Blob([bytes], { type }));
+    } catch {
+        return null;
+    }
+}
+
+/** @param {string} url */
+function revokeObjectUrl(url) {
+    try { URL.revokeObjectURL(url); } catch { /* ignore */ }
 }

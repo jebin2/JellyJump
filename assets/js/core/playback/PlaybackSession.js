@@ -79,7 +79,7 @@ export class PlaybackSession {
      * @param {{ playing: boolean, held: boolean }} state
      */
     position(anchor, rate, { playing, held }) {
-        if (anchor?.isAnchored && this.audio.isOpen
+        if (playing && anchor?.isAnchored && this.audio.isOpen
             && (this.audio.state === 'running' || held)) {
             return anchor.positionAt(this.audio.now, rate);
         }

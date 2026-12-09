@@ -61,13 +61,25 @@ function setup() {
 console.log('\nthe card shows the item');
 {
     const { session, np } = setup();
-    np.setMetadata({ title: 'Holiday.mp4', artist: 'JellyJump', artwork: 'data:image/jpeg;base64,AAA', fallbackArtwork: 'https://x/icon-512.png' });
-    check(session.metadata?.title === 'Holiday.mp4', 'its title, not the domain');
-    check(session.metadata?.artwork?.[0]?.src === 'data:image/jpeg;base64,AAA', 'its thumbnail');
-    check(session.metadata?.artwork?.[0]?.type === 'image/jpeg', 'typed from the data: URL');
-    np.setMetadata({ title: 'song.mp3', fallbackArtwork: 'https://x/icon-512.png' });
-    check(session.metadata?.artwork?.[0]?.src === 'https://x/icon-512.png', 'the app icon when it has no thumbnail');
-    check(session.metadata?.artwork?.[0]?.type === 'image/png', 'typed from the extension');
+    const revoked = [];
+    const origRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = (u) => { revoked.push(u); origRevoke.call(URL, u); };
+    try {
+        np.setMetadata({ title: 'Holiday.mp4', artist: 'JellyJump', artwork: 'data:image/jpeg;base64,AAAA', fallbackArtwork: 'https://x/icon-512.png' });
+        const thumbArt = session.metadata?.artwork?.[0];
+        check(session.metadata?.title === 'Holiday.mp4', 'its title, not the domain');
+        check(typeof thumbArt?.src === 'string' && thumbArt.src.startsWith('blob:'), 'a data: thumbnail becomes a blob: URL');
+        check(thumbArt?.type === 'image/jpeg', 'typed from the data: URL');
+        check(!('sizes' in (thumbArt ?? {})), 'video thumbnail does not hardcode 512x512 sizes');
+        const firstBlob = thumbArt?.src;
+        np.setMetadata({ title: 'song.mp3', fallbackArtwork: 'https://x/icon-512.png' });
+        check(revoked.includes(firstBlob), 'previous thumbnail blob URL is revoked on replace');
+        check(session.metadata?.artwork?.[0]?.src === 'https://x/icon-512.png', 'the app icon when it has no thumbnail');
+        check(session.metadata?.artwork?.[0]?.sizes === '512x512', 'fallback icon keeps 512x512 sizes');
+        check(session.metadata?.artwork?.[0]?.type === 'image/png', 'typed from the extension');
+    } finally {
+        URL.revokeObjectURL = origRevoke;
+    }
 }
 
 console.log('\nthe bar shows where it is');
@@ -90,6 +102,8 @@ console.log('\nthe bar shows where it is');
     const paused = session.positions.length;
     tick(5); player.trigger('timeupdate');
     check(session.positions.length === paused, 'a paused position is not expected to move');
+    player.currentTime = 60.5; player.trigger('timeupdate');
+    check(session.positions.length === paused + 1 && session.positions.at(-1).position === 60.5, 'a small seek while paused still updates the bar');
 
     player.currentTime = 500; player.trigger('durationchange');
     check(session.positions.at(-1).position === 120, 'a position past the end is clamped, not refused');

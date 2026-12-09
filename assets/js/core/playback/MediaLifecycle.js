@@ -68,7 +68,7 @@ export async function resetPlayer(player) {
     Logger.log('[Player] Reset complete - select a video to play');
 }
 
-export async function cleanupPlayerForLoad(player) {
+export async function cleanupPlayerForLoad(player, { keepAudioAlive = false } = {}) {
     clearPlayerStall(player);
     resetBufferWaitChoice(player);
     // Nothing to hand back to: the media is being replaced. A new file
@@ -86,7 +86,7 @@ export async function cleanupPlayerForLoad(player) {
     // the next video is not another YouTube link.
     suspendPlayerYouTube(player);
     player.stream.isMediaReady = false;
-    player.pause(false);
+    player.pause(false, { keepAudioAlive });
     player.thumbnails?.cleanup();
     cleanupPlayerAudioMode(player);
     player.stream?.cleanupHLS();
@@ -297,7 +297,7 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         const isHls = !youtube && StreamDetector.detect(url) === StreamDetector.TYPE_HLS;
         if (isHls) player.isLive = true;
 
-        await cleanupPlayerForLoad(player);
+        await cleanupPlayerForLoad(player, { keepAudioAlive: autoplay && !youtube });
         stillOurs();
 
         // The embed is kept alive across YouTube videos and only dropped
@@ -365,6 +365,7 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         }
         Logger.error('Error loading media:', error);
         player.setLoading(false);
+        if (!player.isPlaying) suspendPlayerAudioContext(player);
         // Put up before it was known whether the stream would open.
         if (player.isLive) {
             player.isLive = false;

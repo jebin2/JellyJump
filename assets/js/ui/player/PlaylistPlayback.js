@@ -281,7 +281,7 @@ export const PlaylistPlayback = {
 
             this.activeIndex = index;
             window.dispatchEvent(new CustomEvent(ITEM_SELECTED_EVENT, { detail: { index, item: video } }));
-            this._showNowPlaying(video);
+            if (itemKind !== 'image') this._showNowPlaying(video);
 
             // INSTANT FEEDBACK: Update UI immediately
             this._updateUI();
@@ -344,6 +344,7 @@ export const PlaylistPlayback = {
 
             if (itemKind === 'image') {
                 this._clearLoadGuard();
+                this.player.nowPlaying?.clear();
                 this.player.pause?.();
                 this.player.setLoading?.(false);
                 video.isBroken = false; // as older versions marked it
@@ -360,6 +361,9 @@ export const PlaylistPlayback = {
             // then is not a crash.
             if (!await unlockIfEncrypted(video, { onPrompt: () => this._clearLoadGuard() })) {
                 this._clearLoadGuard();
+                this.player.nowPlaying?.clear();
+                this.player.pause?.();
+                this.player.setLoading?.(false);
                 return;
             }
 

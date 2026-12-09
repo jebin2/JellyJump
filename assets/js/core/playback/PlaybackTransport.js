@@ -3,8 +3,13 @@ import { Settings } from '../../shared/settings/Settings.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { startPlayerAudioVisualizer, initPlayerAudio, suspendPlayerAudioContext, stopPlayerQueuedAudio, closePlayerAudioBufferIterator, closePlayerAudioBufferIteratorSoon, runPlayerAudioIterator, syncPlayerVolume } from '../audio/AudioEngine.js';
 import { startPlayerRenderLoop } from './RenderLoop.js';
-import { savePlayerPlaybackState } from './PlaybackState.js';
-import { getPlayerPlaybackTime } from './PlaybackState.js';
+import {
+    savePlayerPlaybackState,
+    getPlayerPlaybackTime,
+    schedulePlayerEndCheck,
+    clearPlayerEndCheck,
+    markPlayerHiddenWhilePlaying,
+} from './PlaybackState.js';
 import { startPlayerVideoIterator } from './VideoIterator.js';
 import { clearPlayerStall } from './BufferingGuard.js';
 
@@ -129,6 +134,7 @@ export async function playPlayer(player) {
     // froze the picture the same way, for the same reason.
     player.playback.fallbackStartTime = performance.now();
 
+    const isHiddenWithAudio = typeof document !== 'undefined' && document.hidden && !!player.media.audioSink;
     const currentPosition = getPlayerPlaybackTime(player);
     if (player.duration > 1.0 && currentPosition >= player.duration - 0.5) {
         Logger.log(`[Play] Resetting to start (position=${currentPosition.toFixed(2)}, duration=${player.duration.toFixed(2)})`);
@@ -144,9 +150,11 @@ export async function playPlayer(player) {
         // it when repositioning; this branch is a reposition that did not.
         player.playback.fallbackStartTime = performance.now();
         player.playback.anchor.clear();
-        await startPlayerVideoIterator(player);
+        if (isHiddenWithAudio) markPlayerHiddenWhilePlaying(player);
+        else await startPlayerVideoIterator(player);
     } else if (!player.frames.isOpen) {
-        await startPlayerVideoIterator(player);
+        if (isHiddenWithAudio) markPlayerHiddenWhilePlaying(player);
+        else await startPlayerVideoIterator(player);
     }
 
     if (player.media.audioSink) {
@@ -171,6 +179,7 @@ export async function playPlayer(player) {
     }
 
     startPlayerRenderLoop(player);
+    schedulePlayerEndCheck(player);
 
     if (player.controlBarMode === 'overlay') {
         setTimeout(() => {
@@ -185,9 +194,10 @@ export async function playPlayer(player) {
     }
 }
 
-export function pausePlayer(player, showOverlay = true) {
+export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false } = {}) {
     Logger.log('Player.pause() called');
 
+    clearPlayerEndCheck(player);
     player.stream.onPause();
 
     const streamHandled = player.stream.pauseStream(showOverlay);
@@ -215,7 +225,13 @@ export function pausePlayer(player, showOverlay = true) {
         player.animationFrameId = null;
     }
 
-    suspendPlayerAudioContext(player);
+    if (keepAudioAlive) {
+        // The context stays running across a track switch or seek, so drop
+        // the old anchor to ensure the paused clock never drifts forward.
+        player.playback.anchor.clear();
+    } else {
+        suspendPlayerAudioContext(player);
+    }
 
     stopPlayerQueuedAudio(player);
 
