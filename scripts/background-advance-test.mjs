@@ -130,11 +130,14 @@ globalThis.cancelAnimationFrame = () => {};
 console.log('\npaused clock holds startPosition even when AudioContext stays running');
 {
     const ctx = makeAudioContext(10);
+    let timeAtPlayState = null;
     const player = makePlayer(ctx, { isPlaying: true, currentTime: 5, duration: 20 });
+    player.announce.playState = () => { timeAtPlayState = player.currentTime; };
     player.playback.anchor.set(10, 5);
     ctx.currentTime = 12;
     check(Math.abs(getPlayerPlaybackTime(player) - 7) < 1e-6, 'advances while playing');
     player.pause(false, { keepAudioAlive: true });
+    check(Math.abs(timeAtPlayState - 7) < 1e-6 && Math.abs(player.currentTime - 7) < 1e-6, 'pause refreshes stale currentTime from audio clock before announcing playState');
     check(ctx.state === 'running' && ctx.suspendCalls === 0, 'keepAudioAlive leaves AudioContext running');
     ctx.currentTime = 50;
     check(Math.abs(getPlayerPlaybackTime(player) - 7) < 1e-6, 'paused position stays frozen even as audio clock advances');

@@ -58,6 +58,9 @@ export async function playPlayer(player) {
         }
     }
 
+    if (!player.isLive && Number.isFinite(player.playback.startPosition)) {
+        player.currentTime = player.playback.startPosition;
+    }
     player.isPlaying = true;
     player.announce.playState();
 
@@ -213,7 +216,7 @@ export async function playPlayer(player) {
     }
 }
 
-export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false } = {}) {
+export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false, keepCurrentTime = false } = {}) {
     Logger.log('Player.pause() called');
 
     clearPlayerEndCheck(player);
@@ -229,6 +232,12 @@ export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false
         player.playback.startPosition = player.currentTime;
     } else {
         player.playback.startPosition = calculatedTime;
+    }
+    // While the screen is locked rAF stops, so currentTime can lag behind the
+    // audio clock; refresh it before announce.playState() so NowPlaying reports
+    // the real paused position instead of snapping back to lock time.
+    if (!keepCurrentTime && !player.isLive && Number.isFinite(player.playback.startPosition)) {
+        player.currentTime = player.playback.startPosition;
     }
     clearPlayerStall(player);   // read the held position first; the context is suspended below
     player.isPlaying = false;

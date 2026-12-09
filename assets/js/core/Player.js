@@ -374,7 +374,7 @@ export class CorePlayer {
         return result;
     }
 
-    /** Pause. `showOverlay` false: a pause that is one step of something else (a stream then leaves its loading state alone). @param {boolean} [showOverlay] @param {{ keepAudioAlive?: boolean }} [options] */
+    /** Pause. `showOverlay` false: a pause that is one step of something else (a stream then leaves its loading state alone). @param {boolean} [showOverlay] @param {{ keepAudioAlive?: boolean, keepCurrentTime?: boolean }} [options] */
     pause(showOverlay = true, options = {}) {
         if (this.reverse?.active) {
             this.reverse.stop();

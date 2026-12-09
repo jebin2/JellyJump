@@ -17,6 +17,7 @@
  */
 
 import { Logger } from '../../shared/utils/Logger.js';
+import { getPlayerPlaybackTime } from './PlaybackState.js';
 import { SilentAudioAnchor, isIOSDevice } from './SilentAudioAnchor.js';
 
 /** Seconds a skip button moves when the system does not say. */
@@ -314,7 +315,9 @@ export class NowPlaying {
         this._wakeAudio('Lock screen skip');
         const p = this.player;
         const duration = Number(p.duration) || 0;
-        let to = (Number(p.currentTime) || 0) + delta;
+        const now = p.seekQueue?.pending
+            ?? (p.isPlaying && p.playback ? getPlayerPlaybackTime(p) : (Number(p.currentTime) || 0));
+        let to = now + delta;
         to = Math.max(0, duration > 0 ? Math.min(to, duration) : to);
         p.requestSeek(to);
     }

@@ -202,7 +202,7 @@ export async function seekPlayerTo(player, time) {
     player.currentTime = target;
     // Keeping the AudioContext running while repositioning avoids a suspend/resume
     // round trip that iOS can block when looping or seeking from the lock screen.
-    if (wasPlaying) player.pause(false, { keepAudioAlive: true });
+    if (wasPlaying) player.pause(false, { keepAudioAlive: true, keepCurrentTime: true });
 
     // Re-resume the context NOW, while still inside the tap's user-gesture
     // window. pause() suspends it, and by the time play() tries to resume
