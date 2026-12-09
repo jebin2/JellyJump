@@ -154,9 +154,11 @@ console.log('\ncompletePlayerMedia keeps AudioContext alive when advancing, susp
 
     const ctx2 = makeAudioContext(20);
     const p2 = makePlayer(ctx2, { isPlaying: true, duration: 10, currentTime: 10 });
+    p2.playback.anchor.set(10, 0);
     p2.onEnded = () => false; // last item in playlist
     completePlayerMedia(p2);
     check(ctx2.state === 'suspended' && ctx2.suspendCalls === 1, 'suspends AudioContext when nothing comes next');
+    check(p2.playback.anchor.isAnchored, 'preserves anchor after ending (smoke-test invariant)');
 }
 
 console.log('\nloop-one background seek keeps AudioContext running');
@@ -254,11 +256,15 @@ console.log('\nhidden play skips video decode while audio starts, and resumes vi
         return it;
     };
 
+    let syncCalls = 0;
+    player.nowPlaying = { sync() { syncCalls++; } };
+
     const origDocument = globalThis.document;
     globalThis.document = /** @type {any} */ ({ hidden: true });
     try {
         await playPlayer(player);
         check(audioOpened && videoOpens === 0, 'while hidden, audio starts without waiting on video decoder');
+        check(syncCalls >= 1, 'playPlayer syncs NowPlaying after audio starts');
 
         // Screen turns back on: visibilitychange resyncs the video decoder.
         globalThis.document.hidden = false;

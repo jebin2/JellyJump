@@ -24,7 +24,7 @@ const DEFAULT_SKIP = 10;
  * and the time it was told, so a playing position needs no steady stream of
  * updates; a seek, a stall or a loop moves it by more than this.
  */
-const DRIFT = 1.5;
+const DRIFT = 0.5;
 
 export class NowPlaying {
     /**
@@ -47,8 +47,7 @@ export class NowPlaying {
         this._handle('play', () => player.play());
         this._handle('pause', () => player.pause());
         this._handle('stop', () => player.pause());
-        this._handle('seekbackward', (d) => this._seekBy(-(d?.seekOffset || DEFAULT_SKIP)));
-        this._handle('seekforward', (d) => this._seekBy(d?.seekOffset || DEFAULT_SKIP));
+        this._setSkipHandlers(true);
         this._handle('seekto', (d) => {
             if (typeof d?.seekTime !== 'number') return;
             // A dragged scrubber sends a burst of fastSeeks: coalesce them.
@@ -93,15 +92,29 @@ export class NowPlaying {
     }
 
     /**
-     * Whether Previous and Next go anywhere. With a handler for them, iOS
-     * shows track buttons instead of ±10 s skips, so they are registered only
-     * when there is somewhere to go.
+     * Whether Previous and Next go anywhere. iOS only has two side button slots
+     * on the lock screen and lets seekbackward/seekforward override track skips
+     * if both are registered, so ±10 s skip handlers are cleared whenever the
+     * playlist has a previous or next item and restored for single-item playback.
      * @param {boolean} canPrevious @param {boolean} canNext
      */
     setNavigation(canPrevious, canNext) {
         if (!this.session) return;
-        this._handle('previoustrack', canPrevious ? () => this.player.onPrevious?.() : null);
-        this._handle('nexttrack', canNext ? () => this.player.onNext?.() : null);
+        const hasTracks = Boolean(canPrevious || canNext);
+        if (hasTracks) {
+            this._setSkipHandlers(false);
+            this._handle('previoustrack', canPrevious ? () => this.player.onPrevious?.() : null);
+            this._handle('nexttrack', canNext ? () => this.player.onNext?.() : null);
+        } else {
+            this._handle('previoustrack', null);
+            this._handle('nexttrack', null);
+            this._setSkipHandlers(true);
+        }
+    }
+
+    /** Force-report current playback state and position (after seeks, audio anchor, stalls). */
+    sync() {
+        this._sync();
     }
 
     /** Nothing is playing: the card goes. */
@@ -166,6 +179,12 @@ export class NowPlaying {
         if (!this._artworkBlobUrl) return;
         revokeObjectUrl(this._artworkBlobUrl);
         this._artworkBlobUrl = null;
+    }
+
+    /** @param {boolean} enabled */
+    _setSkipHandlers(enabled) {
+        this._handle('seekbackward', enabled ? (d) => this._seekBy(-(d?.seekOffset || DEFAULT_SKIP)) : null);
+        this._handle('seekforward', enabled ? (d) => this._seekBy(d?.seekOffset || DEFAULT_SKIP) : null);
     }
 
     /** @param {number} delta seconds */

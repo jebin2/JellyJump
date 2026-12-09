@@ -134,6 +134,10 @@ export async function playPlayer(player) {
     // froze the picture the same way, for the same reason.
     player.playback.fallbackStartTime = performance.now();
 
+    // Clear any anchor left over from before this pause so getPlayerPlaybackTime
+    // below reads startPosition cleanly (even when AudioContext stayed running
+    // across a seek or track switch) before play() anchors the new audio run.
+    player.playback.anchor.clear();
     const isHiddenWithAudio = typeof document !== 'undefined' && document.hidden && !!player.media.audioSink;
     const currentPosition = getPlayerPlaybackTime(player);
     if (player.duration > 1.0 && currentPosition >= player.duration - 0.5) {
@@ -180,6 +184,10 @@ export async function playPlayer(player) {
 
     startPlayerRenderLoop(player);
     schedulePlayerEndCheck(player);
+    // Sync NowPlaying once audio is actually anchored and playing, rather than
+    // only on the early 'play' event before async decode/prefetch finished.
+    player.currentTime = getPlayerPlaybackTime(player);
+    player.nowPlaying?.sync();
 
     if (player.controlBarMode === 'overlay') {
         setTimeout(() => {
@@ -225,11 +233,7 @@ export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false
         player.animationFrameId = null;
     }
 
-    if (keepAudioAlive) {
-        // The context stays running across a track switch or seek, so drop
-        // the old anchor to ensure the paused clock never drifts forward.
-        player.playback.anchor.clear();
-    } else {
+    if (!keepAudioAlive) {
         suspendPlayerAudioContext(player);
     }
 

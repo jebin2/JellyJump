@@ -85,7 +85,9 @@ export async function handlePlayerVisibilityChange(player) {
 
     if (document.hidden) {
         hiddenWhilePlaying.add(player);
-        Logger.log(`[Visibility] Tab hidden at playback time: ${getPlayerPlaybackTime(player).toFixed(2)}s`);
+        player.currentTime = getPlayerPlaybackTime(player);
+        player.nowPlaying?.sync();
+        Logger.log(`[Visibility] Tab hidden at playback time: ${player.currentTime.toFixed(2)}s`);
     } else if (hiddenWhilePlaying.has(player)) {
         if (!player.isLive && player.media?.videoSink) {
             player.setLoading(true);
@@ -102,6 +104,7 @@ export async function handlePlayerVisibilityChange(player) {
         }
 
         hiddenWhilePlaying.delete(player);
+        player.nowPlaying?.sync();
     }
 }
 
@@ -236,6 +239,9 @@ export async function seekPlayerTo(player, time) {
 
     if (wasPlaying) {
         await player.play();
+    } else {
+        if (player.isPlaying) player.currentTime = getPlayerPlaybackTime(player);
+        player.nowPlaying?.sync();
     }
 }
 
@@ -261,8 +267,10 @@ export function requestPlayerSeek(player, time) {
     // repeat would measure its step from a stale currentTime, so holding the
     // key would crawl instead of scanning.
     player.seekQueue.pending = target;
+    if (!player.isPlaying) player.playback.startPosition = target;
     player.currentTime = target;
     player.announce.progress();
+    player.nowPlaying?.sync();
 
     if (player.seekQueue.active) return;
     player.seekQueue.active = true;
@@ -296,7 +304,7 @@ export function playerScrubStart(player, e) {
     // Playing backwards counts as playing: it resumes, backwards, on release.
     player.playback.scrubWasPlaying = player.isPlaying || !!player.reverse?.active;
 
-    if (player.playback.scrubWasPlaying) player.pause(false);
+    if (player.playback.scrubWasPlaying) player.pause(false, { keepAudioAlive: true });
 
     // Wake the context pause() just suspended while we are guaranteed to be
     // inside the input event (scrub start is always user input), so the

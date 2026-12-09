@@ -84,7 +84,7 @@ console.log('\nthe card shows the item');
 
 console.log('\nthe bar shows where it is');
 {
-    const { session, player, tick } = setup();
+    const { session, player, np, tick } = setup();
     player.duration = 120; player.currentTime = 5; player.isPlaying = true; player.playbackRate = 1.5;
     player.trigger('play');
     check(session.playbackState === 'playing', 'playing, on play');
@@ -104,6 +104,10 @@ console.log('\nthe bar shows where it is');
     check(session.positions.length === paused, 'a paused position is not expected to move');
     player.currentTime = 60.5; player.trigger('timeupdate');
     check(session.positions.length === paused + 1 && session.positions.at(-1).position === 60.5, 'a small seek while paused still updates the bar');
+
+    const beforeSync = session.positions.length;
+    np.sync();
+    check(session.positions.length === beforeSync + 1 && session.positions.at(-1).position === 60.5, 'explicit sync() re-reports the current position');
 
     player.currentTime = 500; player.trigger('durationchange');
     check(session.positions.at(-1).position === 120, 'a position past the end is clamped, not refused');
@@ -137,11 +141,15 @@ console.log('\nthe buttons drive the player');
 console.log('\nprevious and next only when there is one');
 {
     const { session, player, np } = setup();
-    check(!session.handlers.nexttrack, 'none before the playlist says (iOS shows ±skips)');
+    check(!session.handlers.nexttrack && typeof session.handlers.seekforward === 'function', 'single item: ±skips active, no track handlers');
     np.setNavigation(false, true);
     check(session.handlers.previoustrack === null && typeof session.handlers.nexttrack === 'function', 'next only, on the first item');
+    check(session.handlers.seekbackward === null && session.handlers.seekforward === null, '±skips cleared when track navigation exists (avoids iOS conflict)');
     session.handlers.nexttrack();
     check(player.calls.at(-1)[0] === 'next', 'next goes to the playlist');
+    np.setNavigation(false, false);
+    check(session.handlers.previoustrack === null && session.handlers.nexttrack === null, 'track handlers cleared for single item');
+    check(typeof session.handlers.seekbackward === 'function' && typeof session.handlers.seekforward === 'function', '±skips restored when no prev/next item');
 }
 
 console.log('\nreset and no API');
