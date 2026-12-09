@@ -92,14 +92,21 @@ export class SilentAudioAnchor {
         /** @type {string | null} */
         this._url = null;
         this._isActive = false;
-        this._suppressPause = false;
+        /** Count of async 'pause' events queued by our own stop()/claim() calls. */
+        this._expectedPauses = 0;
         this._onPlayingBound = () => {
             Logger.log('[NowPlaying] anchor=playing');
             this._onActive?.();
         };
         this._onSeekedBound = () => { if (this._isActive) this._onWrap?.(); };
         this._onPauseBound = () => {
-            if (this._suppressPause || !this._isActive) return;
+            if (this._expectedPauses > 0) {
+                this._expectedPauses--;
+                return;
+            }
+            // If claim() already restarted playback before the queued 'pause'
+            // event ran, or we are no longer active, this is not an OS pause.
+            if (!this._isActive || !this._audio?.paused) return;
             this._isActive = false;
             this._onExternalPause?.();
         };
@@ -137,9 +144,8 @@ export class SilentAudioAnchor {
         if (!audio) return;
         this._isActive = true;
         if (!audio.paused) {
-            this._suppressPause = true;
-            try { audio.pause(); } catch { /* ignore */ }
-            this._suppressPause = false;
+            this._expectedPauses++;
+            try { audio.pause(); } catch { this._expectedPauses--; }
         }
         this.start();
     }
@@ -148,9 +154,8 @@ export class SilentAudioAnchor {
     stop() {
         this._isActive = false;
         if (!this._audio || this._audio.paused) return;
-        this._suppressPause = true;
-        try { this._audio.pause(); } catch { /* ignore */ }
-        this._suppressPause = false;
+        this._expectedPauses++;
+        try { this._audio.pause(); } catch { this._expectedPauses--; }
     }
 
     /** Permanently release the audio element and its blob URL. */

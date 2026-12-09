@@ -227,12 +227,20 @@ console.log('\niOS silent audio anchor');
     np.stopAnchor();
     check(audio.pauseCalls === 1 && player.calls.length === callsBeforeStop, 'stopAnchor pauses silent audio without recursing into player.pause()');
 
-    // claimAnchor re-promotes an already-playing anchor without triggering external pause.
+    // claimAnchor re-promotes an already-playing anchor without triggering external pause,
+    // even when HTMLMediaElement dispatches its 'pause' event asynchronously (as Safari does).
     const callsBeforeClaim = player.calls.length;
     const playsBeforeClaim = audio.playCalls;
+    audio.pause = function () { this.pauseCalls++; this.paused = true; queueMicrotask(() => this.emit('pause')); };
     np.prime();
     np.claimAnchor();
-    check(audio.playCalls > playsBeforeClaim && player.calls.length === callsBeforeClaim, 'claimAnchor re-enters playing without firing external pause');
+    await Promise.resolve();
+    check(audio.playCalls > playsBeforeClaim && player.calls.length === callsBeforeClaim, 'claimAnchor ignores its own async pause event (no self-pause)');
+
+    // An async pause event from stopAnchor() is also ignored.
+    np.stopAnchor();
+    await Promise.resolve();
+    check(player.calls.length === callsBeforeClaim, 'stopAnchor ignores its own async pause event');
 
     // Loading transition (duration=0 while isLoading=true) does not wipe position state.
     const positionsBeforeLoad = session.positions.length;
