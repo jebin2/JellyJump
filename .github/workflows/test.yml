@@ -92,6 +92,9 @@ jobs:
         with:
           name: coverage-${{ matrix.part }}
           path: .coverage/
+          # .coverage starts with a dot, and hidden files are left out unless asked for.
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
   test:
