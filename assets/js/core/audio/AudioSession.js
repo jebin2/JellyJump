@@ -14,8 +14,27 @@
  * the first play and closed when a load gives up on sound (`close`), then made
  * again by the next `open`.
  */
+import { Logger } from '../../shared/utils/Logger.js';
 
 /** @typedef {{ connect(context: AudioContext, source: AudioNode): void }} AudioGraphListener */
+
+/**
+ * Tell iOS this page plays media (Safari 16.4+, also an installed web app).
+ * Web Audio is otherwise an "ambient" sound there, which the ring/silent
+ * switch mutes: the player decodes and plays everything through Web Audio,
+ * so with the switch on silent a phone played every file without a sound,
+ * while YouTube, which uses the system's player, was heard. Elsewhere there
+ * is no `navigator.audioSession` and nothing changes.
+ */
+function declarePlaybackAudio() {
+    const session = /** @type {any} */ (navigator).audioSession;
+    if (!session) return;
+    try {
+        if (session.type !== 'playback') session.type = 'playback';
+    } catch (error) {
+        Logger.warn('[Audio] could not set the audio session to playback:', error);
+    }
+}
 
 export class AudioSession {
     /** @type {AudioContext | null} */
@@ -71,9 +90,13 @@ export class AudioSession {
      * @param {number} gain the starting volume (0 when muted)
      */
     open(sampleRate, gain) {
+        declarePlaybackAudio();
         const AudioContextClass = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;   // older Safari
         const context = sampleRate ? new AudioContextClass({ sampleRate }) : new AudioContextClass();
         this.#context = context;
+        const sessionType = /** @type {any} */ (navigator).audioSession?.type ?? 'none (not iOS Safari)';
+        Logger.log(`[Audio] context opened: ${context.sampleRate} Hz, state ${context.state}, audio session ${sessionType}`);
+        context.addEventListener('statechange', () => Logger.log(`[Audio] context state: ${context.state}`));
 
         this.#gain = context.createGain();
         this.#mix = context.createGain();
