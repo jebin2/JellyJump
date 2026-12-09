@@ -48,10 +48,10 @@ export class AudioSession {
      * @type {GainNode | null}
      */
     #mix = null;
-    /** True while suspend() was requested by JellyJump itself (not the OS). */
-    #suspending = false;
-    /** True while resume() was requested by JellyJump itself (not the OS). */
-    #resuming = false;
+    /** Depth of in-flight suspend() calls initiated by JellyJump itself. */
+    #suspendDepth = 0;
+    /** Depth of in-flight resume() calls initiated by JellyJump itself. */
+    #resumeDepth = 0;
 
     /** @param {import('./AudioEqualizer.js').AudioEqualizer | null} [equalizer] */
     constructor(equalizer = null) {
@@ -121,10 +121,10 @@ export class AudioSession {
         context.addEventListener('statechange', () => {
             Logger.log(`[Audio] context state: ${context.state}`);
             if (this.#context !== context) return;
-            if (!this.#suspending && (context.state === 'suspended' || context.state === 'interrupted')) {
+            if (this.#suspendDepth === 0 && (context.state === 'suspended' || context.state === 'interrupted')) {
                 this.onExternalSuspend?.(context.state);
             } else if (context.state === 'running') {
-                if (!this.#resuming) this.onExternalResume?.();
+                if (this.#resumeDepth === 0) this.onExternalResume?.();
                 this.onRunning?.();
             }
         });
@@ -152,22 +152,22 @@ export class AudioSession {
     /** Wake the clock. Resolves at once with no context. */
     async resume() {
         if (!this.#context) return;
-        this.#resuming = true;
+        this.#resumeDepth++;
         try {
             await this.#context.resume();
         } finally {
-            this.#resuming = false;
+            this.#resumeDepth--;
         }
     }
 
     /** Hold the clock, if it is running. */
     async suspend() {
         if (this.#context?.state !== 'running') return;
-        this.#suspending = true;
+        this.#suspendDepth++;
         try {
             await this.#context.suspend();
         } finally {
-            this.#suspending = false;
+            this.#suspendDepth--;
         }
     }
 

@@ -8,10 +8,11 @@
  * navigator.audioSession.type = 'playback') returns supportsSeeking() = false
  * in WebKit and drops lock-screen Previous/Next and seek updates.
  *
- * Playing a looping 30 s clip of digital silence (8-bit PCM 0x80 at 8 kHz,
- * ~240 KB, zero click) gives WebKit a real HTMLMediaElement only on iOS/iPadOS
- * while MediaBunny is playing, and never activates on desktop browsers or for
- * YouTube/webcam streams that already have their own media element.
+ * Playing a looping 30 s clip of digital silence (16-bit signed PCM 0x0000 at
+ * 8 kHz, ~480 KB, zero click) gives WebKit a real HTMLMediaElement only on
+ * iOS/iPadOS while MediaBunny is playing, and never activates on desktop
+ * browsers or for YouTube/webcam streams that already have their own media
+ * element.
  */
 
 import { Logger } from '../../shared/utils/Logger.js';
@@ -92,11 +93,15 @@ export class SilentAudioAnchor {
         /** @type {string | null} */
         this._url = null;
         this._isActive = false;
+        /** Monotonic counter invalidating stale play() promises after stop()/claim(). */
+        this._playToken = 0;
+        /** Play token for which _onActive has already been fired (dedupes 'playing' + play().then). */
+        this._activeNotifiedToken = 0;
         /** Count of async 'pause' events queued by our own stop()/claim() calls. */
         this._expectedPauses = 0;
         this._onPlayingBound = () => {
             Logger.log('[NowPlaying] anchor=playing');
-            this._onActive?.();
+            if (this._isActive) this._notifyActive(this._playToken);
         };
         this._onSeekedBound = () => { if (this._isActive) this._onWrap?.(); };
         this._onPauseBound = () => {
@@ -121,14 +126,20 @@ export class SilentAudioAnchor {
         if (!audio) return;
         this._isActive = true;
         if (!audio.paused) return;
+        const token = ++this._playToken;
         try {
             const p = audio.play();
             if (p && typeof p.then === 'function') {
-                p.then(() => { if (this._isActive) this._onActive?.(); })
-                    .catch((err) => {
-                        this._isActive = false;
+                p.then(() => {
+                    if (this._isActive && token === this._playToken) this._notifyActive(token);
+                }).catch((err) => {
+                    // Ignore rejections from an earlier play() superseded by stop()/claim().
+                    if (token !== this._playToken) return;
+                    this._isActive = false;
+                    if (err?.name !== 'AbortError') {
                         Logger.warn('[NowPlaying] Silent anchor play blocked:', err?.name || err);
-                    });
+                    }
+                });
             }
         } catch { /* ignore */ }
     }
@@ -138,12 +149,18 @@ export class SilentAudioAnchor {
      * MediaSessionManagerCocoa. If it was already playing before AudioContext
      * opened/resumed, a brief suppressed pause+play re-enters 'playing' as the
      * newest active session so Media Session handlers stay bound to <audio>.
+     * While the page is hidden (locked screen), never pause an already-playing
+     * element or iOS may drop the background audio session.
      */
     claim() {
         const audio = this._ensureAudio();
         if (!audio) return;
         this._isActive = true;
         if (!audio.paused) {
+            if (typeof document !== 'undefined' && document.hidden) {
+                this._onActive?.();
+                return;
+            }
             this._expectedPauses++;
             try { audio.pause(); } catch { this._expectedPauses--; }
         }
@@ -153,6 +170,7 @@ export class SilentAudioAnchor {
     /** Pause the silent element without tearing it down so later plays reuse the gesture unlock. */
     stop() {
         this._isActive = false;
+        this._playToken++;
         if (!this._audio || this._audio.paused) return;
         this._expectedPauses++;
         try { this._audio.pause(); } catch { this._expectedPauses--; }
@@ -173,6 +191,13 @@ export class SilentAudioAnchor {
             this._revokeUrl(this._url);
             this._url = null;
         }
+    }
+
+    /** @param {number} token @private */
+    _notifyActive(token) {
+        if (this._activeNotifiedToken === token) return;
+        this._activeNotifiedToken = token;
+        this._onActive?.();
     }
 
     /** @private */

@@ -280,8 +280,8 @@ export class CorePlayer {
         // A reset is the end of playback, not a step between two videos, so
         // the kept-alive embed goes with it.
         teardownPlayerYouTube(this);
+        await resetPlayer(this);
         this.nowPlaying?.clear();
-        return resetPlayer(this);
     }
     /** Blank the picture and the bar before the next item loads. */
     resetUI() { resetPlayerUI(this); }

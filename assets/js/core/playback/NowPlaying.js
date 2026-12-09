@@ -9,11 +9,11 @@
  * artwork, `--:--` for the times and greyed-out skip buttons. This tells the
  * system what is playing, where it is, and what its buttons do.
  *
- * It listens to the player's events (play, pause, timeupdate, ...), so the
- * transport does not have to know about it. The playlist gives it the title
- * and artwork (`setMetadata`) and whether there is a previous or next item
- * (`setNavigation`). Without the API (a desktop browser that lacks it, Node)
- * every method does nothing.
+ * It listens to the player's events (play, pause, timeupdate, ...) and offers
+ * small lifecycle hooks (`prime`, `claimAnchor`, `stopAnchor`, `sync`, `clear`)
+ * for iOS's silent <audio> anchor. The playlist gives it the title and artwork
+ * (`setMetadata`) and whether there is a previous or next item (`setNavigation`).
+ * Without the API (a desktop browser that lacks it, Node) every method does nothing.
  */
 
 import { Logger } from '../../shared/utils/Logger.js';
@@ -120,12 +120,12 @@ export class NowPlaying {
             this._setSkipHandlers(false);
             this._handle('previoustrack', this._nav.canPrevious ? () => {
                 Logger.log('[NowPlaying] action=previoustrack');
-                this._wakeAudio();
+                this._wakeAudio('Lock screen previous');
                 this.player.onPrevious?.();
             } : null);
             this._handle('nexttrack', this._nav.canNext ? () => {
                 Logger.log('[NowPlaying] action=nexttrack');
-                this._wakeAudio();
+                this._wakeAudio('Lock screen next');
                 this.player.onNext?.();
             } : null);
         } else {
@@ -187,13 +187,14 @@ export class NowPlaying {
         this.session = null;
     }
 
-    /** @private */
-    _wakeAudio() {
+    /** @param {string} [sourceLabel] @private */
+    _wakeAudio(sourceLabel = 'Lock screen action') {
         this.prime();
         const audio = this.player.audio;
         if (audio?.isOpen && audio.state !== 'running') {
             audio.resume?.().catch?.(() => { });
         }
+        this.player.restoreAutoplayAudio?.(sourceLabel);
     }
 
     /** @private */
@@ -201,8 +202,7 @@ export class NowPlaying {
         const player = this.player;
         this._handle('play', () => {
             Logger.log(`[NowPlaying] action=play audioState=${player.audio?.state ?? 'none'}`);
-            this._wakeAudio();
-            player.restoreAutoplayAudio?.('Lock screen play');
+            this._wakeAudio('Lock screen play');
             player.play();
         });
         this._handle('pause', () => {
@@ -216,6 +216,7 @@ export class NowPlaying {
         this._handle('seekto', (d) => {
             Logger.log(`[NowPlaying] action=seekto seekTime=${d?.seekTime} fastSeek=${!!d?.fastSeek}`);
             if (typeof d?.seekTime !== 'number') return;
+            this._wakeAudio('Lock screen seek');
             const duration = Number(player.duration) || 0;
             const target = Math.max(0, duration > 0 ? Math.min(d.seekTime, duration) : d.seekTime);
             // Update reported position synchronously so iOS does not snap the
@@ -235,8 +236,8 @@ export class NowPlaying {
 
     /**
      * Re-apply metadata, handlers and position once the iOS silent <audio>
-     * element starts or wraps, so WebKit's Now Playing info reflects JellyJump
-     * instead of the silent loop.
+     * element starts, so WebKit's Now Playing info reflects JellyJump instead
+     * of the silent loop.
      * @private
      */
     _reapplySession() {
@@ -310,6 +311,7 @@ export class NowPlaying {
 
     /** @param {number} delta seconds */
     _seekBy(delta) {
+        this._wakeAudio('Lock screen skip');
         const p = this.player;
         const duration = Number(p.duration) || 0;
         let to = (Number(p.currentTime) || 0) + delta;

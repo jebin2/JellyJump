@@ -89,6 +89,9 @@ export async function handlePlayerVisibilityChange(player) {
         player.nowPlaying?.sync();
         Logger.log(`[Visibility] Tab hidden at playback time: ${player.currentTime.toFixed(2)}s`);
     } else if (hiddenWhilePlaying.has(player)) {
+        if (player.audio?.isOpen && player.audio.state !== 'running') {
+            player.audio.resume().catch(() => { });
+        }
         if (!player.isLive && player.media?.videoSink) {
             player.setLoading(true);
             notePlaybackStarted(player);
@@ -163,7 +166,8 @@ export function completePlayerMedia(player) {
 
     // 'one' means repeat this item, so the end is not an end at all.
     if (player.loopMode === 'one') {
-        player.seek(0);
+        const hasAbLoop = player.loopStart !== null && player.loopEnd !== null;
+        player.seek(hasAbLoop ? player.loopStart : 0);
         return;
     }
 

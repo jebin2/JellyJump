@@ -232,6 +232,25 @@ console.log('\nAudioSession distinguishes OS external suspend from our own suspe
         fakeCtx.state = 'running';
         stateListener?.();
         check(externalResumes === 1 && runningSignals === 2, 'OS resume fires both onExternalResume and onRunning');
+
+        // Overlapping app-initiated resume() calls must not misclassify the second as external.
+        let resolveFirst, resolveSecond;
+        let callNum = 0;
+        const origResume = fakeCtx.resume;
+        fakeCtx.resume = function () {
+            callNum++;
+            if (callNum === 1) return new Promise((r) => { resolveFirst = r; });
+            return new Promise((r) => { resolveSecond = () => { this.state = 'running'; stateListener?.(); r(); }; });
+        };
+        fakeCtx.state = 'suspended';
+        const r1 = session.resume();
+        const r2 = session.resume();
+        resolveFirst();
+        await r1;
+        resolveSecond();
+        await r2;
+        check(externalResumes === 1, 'overlapping resume() calls do not fire onExternalResume');
+        fakeCtx.resume = origResume;
     } finally {
         globalThis.window = origWindow;
     }
@@ -321,19 +340,26 @@ console.log('\nhidden play skips video decode while audio starts, and resumes vi
 
     let syncCalls = 0;
     let primeCalls = 0;
-    player.nowPlaying = { sync() { syncCalls++; }, prime() { primeCalls++; } };
+    let claimCalls = 0;
+    player.nowPlaying = {
+        sync() { syncCalls++; },
+        prime() { primeCalls++; },
+        claimAnchor() { claimCalls++; },
+    };
 
     const origDocument = globalThis.document;
     globalThis.document = /** @type {any} */ ({ hidden: true });
     try {
         await playPlayer(player);
         check(audioOpened && videoOpens === 0, 'while hidden, audio starts without waiting on video decoder');
-        check(primeCalls === 1 && syncCalls >= 1, 'playPlayer primes anchor and syncs NowPlaying after audio starts');
+        check(primeCalls >= 1 && syncCalls >= 1 && claimCalls === 0, 'playPlayer skips claimAnchor when AudioContext was already running');
 
-        // Screen turns back on: visibilitychange resyncs the video decoder.
+        // Screen turns back on: visibilitychange resyncs video and resumes an interrupted AudioContext.
+        ctx.state = 'interrupted';
         globalThis.document.hidden = false;
         await handlePlayerVisibilityChange(player);
         check(videoOpens === 1, 'returning to foreground opens the video decoder');
+        check(ctx.resumeCalls === 1 && ctx.state === 'running', 'returning to foreground resumes an interrupted AudioContext');
     } finally {
         clearPlayerEndCheck(player);
         player.isPlaying = false;

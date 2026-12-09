@@ -29,6 +29,7 @@ export async function playPlayer(player) {
     if (player.isPlaying) return;
     if (!player.media.videoTrack && !player.media.audioTrack) return;
     clearPlayerStall(player);   // the context is resumed below
+    const audioWasRunning = player.audio.isOpen && player.audio.state === 'running';
     // Prime the iOS silent <audio> anchor and resume AudioContext synchronously
     // (before any await) so Safari honors the user-gesture / Media Session activation.
     player.nowPlaying?.prime();
@@ -190,11 +191,14 @@ export async function playPlayer(player) {
 
     startPlayerRenderLoop(player);
     schedulePlayerEndCheck(player);
-    // Sync NowPlaying once audio is actually anchored and playing, and promote
-    // the iOS silent <audio> anchor above AudioContext for Media Session routing.
+    // Sync NowPlaying once audio is actually anchored and playing. Only
+    // re-claim the iOS silent <audio> anchor if AudioContext actually opened or
+    // resumed during this play(); when it was already running (seeks, track
+    // switches, background auto-advance), avoid pausing/restarting <audio>.
     player.currentTime = getPlayerPlaybackTime(player);
     player.nowPlaying?.sync();
-    player.nowPlaying?.claimAnchor?.();
+    if (!audioWasRunning) player.nowPlaying?.claimAnchor?.();
+    else player.nowPlaying?.prime?.();
 
     if (player.controlBarMode === 'overlay') {
         setTimeout(() => {

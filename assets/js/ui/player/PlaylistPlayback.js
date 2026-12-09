@@ -349,8 +349,8 @@ export const PlaylistPlayback = {
 
             if (itemKind === 'image') {
                 this._clearLoadGuard();
-                this.player.nowPlaying?.clear();
                 this.player.pause?.();
+                this.player.nowPlaying?.clear();
                 this.player.setLoading?.(false);
                 video.isBroken = false; // as older versions marked it
                 // Not when only restoring the last session.
@@ -366,8 +366,8 @@ export const PlaylistPlayback = {
             // then is not a crash.
             if (!await unlockIfEncrypted(video, { onPrompt: () => this._clearLoadGuard() })) {
                 this._clearLoadGuard();
-                this.player.nowPlaying?.clear();
                 this.player.pause?.();
+                this.player.nowPlaying?.clear();
                 this.player.setLoading?.(false);
                 return;
             }

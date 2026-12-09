@@ -242,6 +242,71 @@ console.log('\niOS silent audio anchor');
     await Promise.resolve();
     check(player.calls.length === callsBeforeClaim, 'stopAnchor ignores its own async pause event');
 
+    // A stale play() AbortError from an interrupted start() must NOT clear isActive
+    // when a newer start()/claim() has already taken over.
+    let rejectFirstPlay;
+    let firstPlay = true;
+    const origPlay = audio.play;
+    audio.play = function () {
+        this.playCalls++;
+        this.paused = false;
+        if (firstPlay) {
+            firstPlay = false;
+            return new Promise((_, reject) => { rejectFirstPlay = reject; });
+        }
+        return Promise.resolve();
+    };
+    np.prime();
+    np.claimAnchor();
+    rejectFirstPlay(Object.assign(new Error('interrupted'), { name: 'AbortError' }));
+    await Promise.resolve();
+    await Promise.resolve();
+    check(anchor.isActive === true, 'stale play() AbortError does not clear isActive after newer claim');
+    audio.play = origPlay;
+
+    // 'playing' DOM event + play().then() fire onActive only once per activation.
+    let activeCount = 0;
+    const dedupeAnchor = new SilentAudioAnchor({
+        onActive: () => { activeCount++; },
+        createAudio: () => ({
+            paused: true,
+            _listeners: {},
+            setAttribute() {},
+            addEventListener(e, fn) { (this._listeners[e] ??= []).push(fn); },
+            removeEventListener() {},
+            play() {
+                this.paused = false;
+                for (const fn of this._listeners.playing ?? []) fn();
+                return Promise.resolve();
+            },
+            pause() { this.paused = true; },
+        }),
+        createUrl: () => 'blob:dedupe',
+        revokeUrl: () => {},
+    });
+    dedupeAnchor.start();
+    await Promise.resolve();
+    check(activeCount === 1, 'playing event + play().then() fire onActive only once per start');
+    dedupeAnchor.destroy();
+
+    // While hidden (locked screen), claimAnchor does NOT pause an already-playing anchor.
+    const origDocument = globalThis.document;
+    globalThis.document = /** @type {any} */ ({ hidden: true });
+    try {
+        const pausesWhileHidden = audio.pauseCalls;
+        np.prime();
+        np.claimAnchor();
+        check(audio.pauseCalls === pausesWhileHidden && audio.paused === false, 'claimAnchor does not pause an already-playing anchor while screen is locked');
+    } finally {
+        globalThis.document = origDocument;
+    }
+
+    // Lock-screen seekto also restores autoplay mute.
+    const restoredLabels = [];
+    player.restoreAutoplayAudio = (label) => restoredLabels.push(label);
+    session.handlers.seekto({ seekTime: 42 });
+    check(restoredLabels.length === 1 && restoredLabels[0] === 'Lock screen seek', 'seekto restores autoplay mute');
+
     // Loading transition (duration=0 while isLoading=true) does not wipe position state.
     const positionsBeforeLoad = session.positions.length;
     player.isLoading = true;
