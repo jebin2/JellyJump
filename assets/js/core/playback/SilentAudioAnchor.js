@@ -93,7 +93,10 @@ export class SilentAudioAnchor {
         this._url = null;
         this._isActive = false;
         this._suppressPause = false;
-        this._onPlayingBound = () => this._onActive?.();
+        this._onPlayingBound = () => {
+            Logger.log('[NowPlaying] anchor=playing');
+            this._onActive?.();
+        };
         this._onSeekedBound = () => { if (this._isActive) this._onWrap?.(); };
         this._onPauseBound = () => {
             if (this._suppressPause || !this._isActive) return;
@@ -121,6 +124,24 @@ export class SilentAudioAnchor {
                     });
             }
         } catch { /* ignore */ }
+    }
+
+    /**
+     * Promote the silent <audio> element above AudioContext in WebKit's
+     * MediaSessionManagerCocoa. If it was already playing before AudioContext
+     * opened/resumed, a brief suppressed pause+play re-enters 'playing' as the
+     * newest active session so Media Session handlers stay bound to <audio>.
+     */
+    claim() {
+        const audio = this._ensureAudio();
+        if (!audio) return;
+        this._isActive = true;
+        if (!audio.paused) {
+            this._suppressPause = true;
+            try { audio.pause(); } catch { /* ignore */ }
+            this._suppressPause = false;
+        }
+        this.start();
     }
 
     /** Pause the silent element without tearing it down so later plays reuse the gesture unlock. */

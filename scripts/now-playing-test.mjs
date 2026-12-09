@@ -227,6 +227,21 @@ console.log('\niOS silent audio anchor');
     np.stopAnchor();
     check(audio.pauseCalls === 1 && player.calls.length === callsBeforeStop, 'stopAnchor pauses silent audio without recursing into player.pause()');
 
+    // claimAnchor re-promotes an already-playing anchor without triggering external pause.
+    const callsBeforeClaim = player.calls.length;
+    const playsBeforeClaim = audio.playCalls;
+    np.prime();
+    np.claimAnchor();
+    check(audio.playCalls > playsBeforeClaim && player.calls.length === callsBeforeClaim, 'claimAnchor re-enters playing without firing external pause');
+
+    // Loading transition (duration=0 while isLoading=true) does not wipe position state.
+    const positionsBeforeLoad = session.positions.length;
+    player.isLoading = true;
+    player.duration = 0;
+    np.sync();
+    check(session.positions.length === positionsBeforeLoad, 'does not clear position state mid-load when resetUI zeroes duration');
+    player.isLoading = false;
+
     // YouTube / stream mode stops the anchor so we don't fight their own media element.
     np.prime();
     player.backend = {};

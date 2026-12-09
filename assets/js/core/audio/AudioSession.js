@@ -50,6 +50,8 @@ export class AudioSession {
     #mix = null;
     /** True while suspend() was requested by JellyJump itself (not the OS). */
     #suspending = false;
+    /** True while resume() was requested by JellyJump itself (not the OS). */
+    #resuming = false;
 
     /** @param {import('./AudioEqualizer.js').AudioEqualizer | null} [equalizer] */
     constructor(equalizer = null) {
@@ -60,6 +62,18 @@ export class AudioSession {
          * @type {((state: string) => void) | null}
          */
         this.onExternalSuspend = null;
+        /**
+         * Called when the browser/OS resumes the AudioContext externally
+         * (e.g. iOS lock-screen Play routed directly to AudioContext).
+         * @type {(() => void) | null}
+         */
+        this.onExternalResume = null;
+        /**
+         * Called whenever the AudioContext enters 'running' (used on iOS so
+         * the silent <audio> anchor re-claims Now Playing focus right after).
+         * @type {(() => void) | null}
+         */
+        this.onRunning = null;
     }
 
     /**
@@ -106,9 +120,12 @@ export class AudioSession {
         Logger.log(`[Audio] context opened: ${context.sampleRate} Hz, state ${context.state}, audio session ${sessionType}`);
         context.addEventListener('statechange', () => {
             Logger.log(`[Audio] context state: ${context.state}`);
-            if (this.#context !== context || this.#suspending) return;
-            if (context.state === 'suspended' || context.state === 'interrupted') {
+            if (this.#context !== context) return;
+            if (!this.#suspending && (context.state === 'suspended' || context.state === 'interrupted')) {
                 this.onExternalSuspend?.(context.state);
+            } else if (context.state === 'running') {
+                if (!this.#resuming) this.onExternalResume?.();
+                this.onRunning?.();
             }
         });
 
@@ -133,8 +150,14 @@ export class AudioSession {
     }
 
     /** Wake the clock. Resolves at once with no context. */
-    resume() {
-        return this.#context ? this.#context.resume() : Promise.resolve();
+    async resume() {
+        if (!this.#context) return;
+        this.#resuming = true;
+        try {
+            await this.#context.resume();
+        } finally {
+            this.#resuming = false;
+        }
     }
 
     /** Hold the clock, if it is running. */

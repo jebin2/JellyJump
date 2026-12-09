@@ -190,10 +190,11 @@ export async function playPlayer(player) {
 
     startPlayerRenderLoop(player);
     schedulePlayerEndCheck(player);
-    // Sync NowPlaying once audio is actually anchored and playing, rather than
-    // only on the early 'play' event before async decode/prefetch finished.
+    // Sync NowPlaying once audio is actually anchored and playing, and promote
+    // the iOS silent <audio> anchor above AudioContext for Media Session routing.
     player.currentTime = getPlayerPlaybackTime(player);
     player.nowPlaying?.sync();
+    player.nowPlaying?.claimAnchor?.();
 
     if (player.controlBarMode === 'overlay') {
         setTimeout(() => {

@@ -129,6 +129,15 @@ export class CorePlayer {
             Logger.log(`[Audio] External ${state} — pausing player`);
             this.pause();
         };
+        this.audio.onExternalResume = () => {
+            if (this.isPlaying || this.isLoading || this.backend || this.isStreamMode) return;
+            if (!this.media.hasVideo && !this.media.hasAudio) return;
+            Logger.log('[Audio] External resume — playing player');
+            this.play();
+        };
+        this.audio.onRunning = () => {
+            if (this.isPlaying) this.nowPlaying?.claimAnchor?.();
+        };
         this.nextAudioTime = 0;
         this.currentAudioSource = null;
         this.activeSources = [];

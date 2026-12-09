@@ -202,27 +202,36 @@ console.log('\nAudioSession distinguishes OS external suspend from our own suspe
         createGain() { return { gain: { value: 1 }, connect() {} }; },
         addEventListener(e, fn) { if (e === 'statechange') stateListener = fn; },
         async suspend() { this.state = 'suspended'; stateListener?.(); },
+        async resume() { this.state = 'running'; stateListener?.(); },
     };
     const origWindow = globalThis.window;
     globalThis.window = /** @type {any} */ ({ AudioContext: function FakeAudioContext() { return fakeCtx; } });
     try {
         const session = new AudioSession();
         const externalStates = [];
+        let externalResumes = 0;
+        let runningSignals = 0;
         session.onExternalSuspend = (s) => externalStates.push(s);
+        session.onExternalResume = () => externalResumes++;
+        session.onRunning = () => runningSignals++;
         session.open(44100, 1);
 
-        // App-initiated suspend must NOT trigger onExternalSuspend.
+        // App-initiated suspend/resume must NOT trigger external callbacks.
         await session.suspend();
         check(externalStates.length === 0, 'self-initiated suspend does not fire onExternalSuspend');
+        await session.resume();
+        check(externalResumes === 0 && runningSignals === 1, 'self-initiated resume fires onRunning but not onExternalResume');
 
-        // OS-initiated suspend / interruption (e.g. iOS lock-screen Pause) MUST trigger it.
-        fakeCtx.state = 'running';
+        // OS-initiated suspend / interruption / resume MUST trigger external callbacks.
         fakeCtx.state = 'suspended';
         stateListener?.();
         check(externalStates.length === 1 && externalStates[0] === 'suspended', 'OS suspend fires onExternalSuspend');
         fakeCtx.state = 'interrupted';
         stateListener?.();
         check(externalStates.length === 2 && externalStates[1] === 'interrupted', 'OS interruption fires onExternalSuspend');
+        fakeCtx.state = 'running';
+        stateListener?.();
+        check(externalResumes === 1 && runningSignals === 2, 'OS resume fires both onExternalResume and onRunning');
     } finally {
         globalThis.window = origWindow;
     }

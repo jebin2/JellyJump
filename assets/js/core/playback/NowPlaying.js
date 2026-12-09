@@ -144,6 +144,15 @@ export class NowPlaying {
         this.anchor.start();
     }
 
+    /**
+     * Re-claim iOS Now Playing focus for the silent <audio> anchor after
+     * AudioContext opens or resumes, so AudioContext does not shadow it.
+     */
+    claimAnchor() {
+        if (!this.anchor || this.player.backend || this.player.isStreamMode) return;
+        this.anchor.claim();
+    }
+
     /** Pause the iOS silent <audio> anchor when playback truly stops or pauses. */
     stopAnchor() {
         this.anchor?.stop();
@@ -250,7 +259,10 @@ export class NowPlaying {
 
         const duration = Number(p.duration);
         if (p.isLive || !Number.isFinite(duration) || duration <= 0) {
-            // A live stream has no end to put on a bar.
+            // During a track switch resetUI() briefly sets duration=0 while
+            // loading the next item; don't clear position state mid-load or
+            // iOS treats the transition as a live / unseekable stream.
+            if (!p.isLive && p.isLoading) return;
             if (playing && !p.isLive) Logger.warn(`[NowPlaying] position cleared while playing: duration=${p.duration}`);
             this.reported = null;
             this._position(null);
