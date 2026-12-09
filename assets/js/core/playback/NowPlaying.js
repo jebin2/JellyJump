@@ -50,6 +50,8 @@ export class NowPlaying {
         this._metadataObj = null;
         /** Last playlist navigation flags, re-applied when the iOS anchor activates. */
         this._nav = { canPrevious: false, canNext: false };
+        /** Pending deferred anchor re-claim timer (coalesces startup/audio races). @type {ReturnType<typeof setTimeout> | null} */
+        this._claimTimer = null;
         /** Silent <audio> anchor used on iOS so WebKit wires full Media Session controls. @type {any} */
         this.anchor = env.anchor !== undefined
             ? env.anchor
@@ -150,15 +152,29 @@ export class NowPlaying {
 
     /**
      * Re-claim iOS Now Playing focus for the silent <audio> anchor after
-     * AudioContext opens or resumes, so AudioContext does not shadow it.
+     * AudioContext opens, resumes, or schedules its first buffer, so
+     * AudioContext does not shadow it. Passing `delayMs` coalesces rapid
+     * triggers and waits until after Web Audio's +20 ms first buffer starts
+     * outputting samples so <audio> reliably stays on top.
+     * @param {{ delayMs?: number }} [options]
      */
-    claimAnchor() {
+    claimAnchor({ delayMs = 0 } = {}) {
         if (!this.anchor || this.player.backend || this.player.isStreamMode) return;
+        this._clearClaimTimer();
+        if (delayMs > 0) {
+            this._claimTimer = setTimeout(() => {
+                this._claimTimer = null;
+                if (!this.player.isPlaying || this.player.backend || this.player.isStreamMode) return;
+                this.anchor?.claim();
+            }, delayMs);
+            return;
+        }
         this.anchor.claim();
     }
 
     /** Pause the iOS silent <audio> anchor when playback truly stops or pauses. */
     stopAnchor() {
+        this._clearClaimTimer();
         this.anchor?.stop();
     }
 
@@ -169,6 +185,7 @@ export class NowPlaying {
 
     /** Nothing is playing: the card goes. */
     clear() {
+        this._clearClaimTimer();
         this.anchor?.stop();
         if (!this.session) return;
         this.reported = null;
@@ -181,6 +198,7 @@ export class NowPlaying {
 
     /** The handlers off and the card gone, for good. */
     destroy() {
+        this._clearClaimTimer();
         this.anchor?.destroy();
         this.anchor = null;
         if (!this.session) return;
@@ -189,6 +207,13 @@ export class NowPlaying {
             this._handle(action, null);
         }
         this.session = null;
+    }
+
+    /** @private */
+    _clearClaimTimer() {
+        if (!this._claimTimer) return;
+        clearTimeout(this._claimTimer);
+        this._claimTimer = null;
     }
 
     /** @param {string} [sourceLabel] @private */

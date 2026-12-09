@@ -220,13 +220,13 @@ export async function playPlayer(player) {
 
     startPlayerRenderLoop(player);
     schedulePlayerEndCheck(player);
-    // Sync NowPlaying once audio is actually anchored and playing, and re-claim
-    // the iOS silent <audio> anchor after Web Audio schedules the first buffer
-    // so AudioContext does not shadow <audio> (which grays out the lock-screen
-    // seek bar on track switches and seeks).
+    // Sync NowPlaying once audio is actually anchored and playing, then re-claim
+    // the iOS silent <audio> anchor slightly after Web Audio's +20 ms first
+    // buffer begins outputting so AudioContext cannot win the race and gray out
+    // the lock-screen seek bar.
     player.currentTime = getPlayerPlaybackTime(player);
     player.nowPlaying?.sync();
-    player.nowPlaying?.claimAnchor?.();
+    player.nowPlaying?.claimAnchor?.({ delayMs: 80 });
 
     if (player.controlBarMode === 'overlay') {
         setTimeout(() => {
