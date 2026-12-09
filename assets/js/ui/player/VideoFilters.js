@@ -640,7 +640,7 @@ export function ensureGradeFilter(id, values) {
     if (typeof document === 'undefined') return;
     const defs = document.querySelector?.('#jj-fx-svg defs');
     if (!defs || document.getElementById(id)) return;
-    const NS = 'http://www.w3.org/2000/svg';
+    const NS = defs.namespaceURI; // the SVG namespace, without writing out its address
     const filter = document.createElementNS(NS, 'filter');
     filter.setAttribute('id', id);
     filter.setAttribute('color-interpolation-filters', 'sRGB');

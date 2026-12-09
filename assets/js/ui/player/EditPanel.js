@@ -170,6 +170,8 @@ export class EditPanel {
         this.waiting = new Map();
         this._historiesLoaded = false;
         this.storage = new StorageService();
+        /** Set by PlaylistUI: puts the effects panel away first. @type {(() => void)|null} */
+        this.beforeOpen = null;
         playlist.nameProcessedItem = (source, filename) => this._nameCopy(source, filename);
 
         this.el = document.createElement('section');
@@ -262,6 +264,7 @@ export class EditPanel {
             return;
         }
         if (!this._leaveTool()) return;
+        if (!this.isOpen) this.beforeOpen?.();
         this.item = item;
         if (!step) {
             if (this.session) this._shelve(this.session);

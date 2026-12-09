@@ -131,7 +131,7 @@ async function prepareSession(browser, origin, coverageName) {
             barHeight: Math.round(p.ui.controls.getBoundingClientRect().height),
             savedRate: localStorage.getItem('jj:speed'),
             buttons: Object.fromEntries(['mb-play-btn', 'mb-prev-btn', 'mb-loop-btn', 'mb-filters-btn',
-                'mb-speed-btn', 'mb-cc-btn', 'mb-audio-settings-btn', 'mb-fullscreen-btn'].map(id => [id, shown(id)])),
+                'mb-speed-btn', 'mb-cc-btn', 'mb-audio-settings-btn', 'mb-fullscreen-btn', 'mb-effects'].map(id => [id, shown(id)])),
         };
     });
     const seek = (t) => page.evaluate(async (t) => {
@@ -344,7 +344,9 @@ async function runCoreEditFlow(browser, origin) {
         rec(JSON.stringify(s.loop) === JSON.stringify(before.loop), `the loop is as it was (${JSON.stringify(s.loop)})`);
         rec(s.filters && s.rate === 1.5, `filters and speed are back (${s.filters}, ${s.rate})`);
         rec(s.mode === 'overlay', `the controls are laid over the picture again (${s.mode})`);
-        rec(s.buttons['mb-loop-btn'] && s.buttons['mb-filters-btn'] && s.buttons['mb-speed-btn'], 'every button is back');
+        // With a playlist the effects open from its header (EffectsPanel);
+        // the control-bar Filters button is only for Export FX.
+        rec(s.buttons['mb-loop-btn'] && s.buttons['mb-effects'] && s.buttons['mb-speed-btn'], 'every button is back');
         return { log: s0.log, errors: s0.errors };
     } finally {
         await s0.close();

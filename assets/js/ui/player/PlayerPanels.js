@@ -10,14 +10,17 @@ function openPanels(player) {
         { button: ui.audioBtn, panel: ui.audioMenu, open: !!ui.audioMenu?.classList.contains('visible'),
             close: () => ui.audioMenu.classList.remove('visible') },
         { button: ui.speedBtn, panel: ui.speedPanel, open: shown(ui.speedPanel), close: hide(ui.speedPanel) },
-        { button: ui.filtersBtn, panel: ui.filterPanel, open: shown(ui.filterPanel),
-            close: () => setPlayerFilterPanelOpen(player, false) },
         { button: ui.audioSettingsBtn, panel: ui.audioPanel, open: shown(ui.audioPanel), close: hide(ui.audioPanel) },
         { button: ui.loopBtn, panel: ui.loopPanel, open: shown(ui.loopPanel), close: hide(ui.loopPanel) },
     ].filter(({ button, panel, open }) => button && panel && open);
 }
 
-/** A click anywhere else closes a panel. */
+/**
+ * A click anywhere else closes a panel -- except the effects panel, which is
+ * for working on the picture: tapping a sticker on the video is a click
+ * outside it, and closing then would be the opposite of what was asked.
+ * It closes with its own button, its close button, or Escape.
+ */
 export function handlePlayerDocumentClick(player, e) {
     for (const { button, panel, close } of openPanels(player)) {
         if (!button.contains(e.target) && !panel.contains(e.target)) close();
@@ -33,6 +36,14 @@ export function handlePlayerPanelKey(player, e) {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
     // A dialog over the page owns the key.
     if (document.querySelector('.mb-modal-overlay')) return;
+    const fx = player.ui.filterPanel;
+    if (fx && fx.style.display !== 'none') {
+        const held = fx.contains(document.activeElement);
+        setPlayerFilterPanelOpen(player, false);
+        if (held && !fx.classList.contains('docked')) player.ui.filtersBtn?.focus();
+        e.preventDefault();
+        return;
+    }
     for (const { button, panel, close } of openPanels(player)) {
         const held = panel.contains(document.activeElement);
         close();
@@ -68,6 +79,14 @@ export function updatePlayerSpeedMenu(player) {
  */
 export function setPlayerFilterPanelOpen(player, open) {
     if (!player.ui.filterPanel) return;
+    // With a sidebar, the effects open there (EffectsPanel) -- except under
+    // Export FX, when the sidebar is the editor and they pop up over the
+    // picture as before.
+    const host = player.effectsHost;
+    if (host && !player.container?.classList.contains('jj-export-fx')) {
+        if (open) host.open(); else host.close();
+        return;
+    }
     player.ui.filterPanel.style.display = open ? 'block' : 'none';
     player.stickers?.setEditing(open);
     if (open) syncPlayerFilterSliders(player);
@@ -75,6 +94,8 @@ export function setPlayerFilterPanelOpen(player, open) {
 
 export function togglePlayerFilterPanel(player) {
     if (!player.ui.filterPanel) return;
+    const host = player.effectsHost;
+    if (host && !player.container?.classList.contains('jj-export-fx')) { host.toggle(); return; }
     setPlayerFilterPanelOpen(player, player.ui.filterPanel.style.display === 'none');
 }
 
@@ -130,6 +151,7 @@ export function updatePlayerFiltersButtonState(player) {
     // something is still switched on.
     const active = player.videoFilters.isActive() || !!player.decorations?.isActive?.()
         || (player.stickers?.stickers?.length || 0) > 0;
+    player.effectsHost?.button?.classList.toggle('has-effects', active);
     if (active) {
         player.ui.filtersBtn.style.color = 'var(--accent-primary)';
         player.ui.filtersBtn.setAttribute('aria-label', 'Video Filters (Active)');

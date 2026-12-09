@@ -86,6 +86,14 @@ export function setupFilterPanel(player) {
         caption: $('#mb-caption'),
         captionStyle: $('#mb-caption-style'),
         borderCustom: $('#mb-border-custom'),
+        selectedCard: $('#mb-sticker-selected'),
+        selectedPreview: $('#mb-selected-preview'),
+        selectedTitle: $('#mb-selected-title'),
+        selectedHint: $('#mb-selected-hint'),
+        stickerSize: $('#mb-sticker-size'),
+        stickerSizeValue: $('#mb-sticker-size-value'),
+        stickerOpacity: $('#mb-sticker-opacity'),
+        stickerOpacityValue: $('#mb-sticker-opacity-value'),
     };
 
     const view = { tab: 'sets', activeSet: null, pack: 'love', userCaption: '' };
@@ -97,15 +105,23 @@ export function setupFilterPanel(player) {
         html`<button type="button" class="fx-tile${extraClass}" ${trusted(attr)}="${key}" title="${label}">`
         + html`<canvas class="fx-thumb"></canvas><span class="fx-tile-label">${label}</span></button>`;
 
+    /** The first tile of a grid: turn this kind of effect off. */
+    const noneTile = (attr, label = 'None') =>
+        html`<button type="button" class="fx-tile fx-tile-none" ${trusted(attr)}="none" title="${label}">`
+        + html`<span class="fx-thumb fx-none-thumb" aria-hidden="true">∅</span><span class="fx-tile-label">${label}</span></button>`;
+
     if (ui.setGrid) {
-        ui.setGrid.innerHTML = FILTER_SETS.map(s =>
+        ui.setGrid.innerHTML = html`<button type="button" class="fx-set-card fx-set-none" data-set="none" title="No set: a plain picture">
+                <span class="fx-thumb fx-none-thumb" aria-hidden="true">∅</span>
+                <span class="fx-set-name">None</span></button>` + FILTER_SETS.map(s =>
             html`<button type="button" class="fx-set-card" data-set="${s.id}" title="${s.blurb}">
                 <canvas class="fx-thumb"></canvas>
                 <span class="fx-set-name"><b>${s.emoji}</b> ${s.name}</span>
                 <span class="fx-set-blurb">${s.blurb}</span></button>`).join('');
     }
     if (ui.gradeGrid) {
-        ui.gradeGrid.innerHTML = Object.entries(GRADES).map(([k, g]) => tile('data-grade', k, g.label)).join('');
+        ui.gradeGrid.innerHTML = noneTile('data-grade', 'Original')
+            + Object.entries(GRADES).map(([k, g]) => tile('data-grade', k, g.label)).join('');
         // Each tile shows its grade at full strength, whatever the slider says.
         for (const k of Object.keys(GRADES)) ensureGradeFilter(`jj-grade-${k}-100`, gradeMatrix(k, 100));
     }
@@ -113,11 +129,12 @@ export function setupFilterPanel(player) {
         const order = ['dreamy', 'noir', 'vaporwave', 'comic', 'psychedelic', 'crt', 'pixelate', 'thermal', 'matrix', 'robot', 'emboss', 'negative'];
         const icons = { dreamy: '✨', noir: '🎬', vaporwave: '🌆', comic: '💥', psychedelic: '🌀', crt: '📺',
             pixelate: '🟦', thermal: '🌡️', matrix: '💚', robot: '🤖', emboss: '🪙', negative: '🔀' };
-        ui.fxGrid.innerHTML = order.filter(k => vf.effects[k]).map(k =>
+        ui.fxGrid.innerHTML = noneTile('data-effect') + order.filter(k => vf.effects[k]).map(k =>
             tile('data-effect', k, `${icons[k] || ''} ${vf.effects[k].label}`, ' filter-fx-btn')).join('');
     }
     if (ui.finishGrid) {
-        ui.finishGrid.innerHTML = Object.entries(FINISHES).map(([k, f]) =>
+        ui.finishGrid.innerHTML = '<button type="button" class="filter-preset-btn" data-finish="none">∅ None</button>'
+            + Object.entries(FINISHES).map(([k, f]) =>
             html`<button type="button" class="filter-preset-btn" data-finish="${k}">${f.label}</button>`).join('');
     }
     if (ui.artGrid) {
@@ -136,11 +153,13 @@ export function setupFilterPanel(player) {
     };
     renderPack();
     if (ui.motionGrid) {
-        ui.motionGrid.innerHTML = Object.entries(STICKER_MOTIONS).map(([k, m]) =>
+        ui.motionGrid.innerHTML = '<button type="button" class="filter-preset-btn" data-motion="none">∅ Still</button>'
+            + Object.entries(STICKER_MOTIONS).map(([k, m]) =>
             html`<button type="button" class="filter-preset-btn" data-motion="${k}">${m.label}</button>`).join('');
     }
     if (ui.rainGrid) {
-        ui.rainGrid.innerHTML = Object.entries(RAIN_PRESETS).map(([k, r]) => tile('data-rain', k, r.label)).join('');
+        ui.rainGrid.innerHTML = noneTile('data-rain')
+            + Object.entries(RAIN_PRESETS).map(([k, r]) => tile('data-rain', k, r.label)).join('');
     }
     if (ui.rainStyleGrid) {
         ui.rainStyleGrid.innerHTML = '<button type="button" class="filter-preset-btn" data-rain-style="auto">🪄 Auto</button>'
@@ -148,7 +167,8 @@ export function setupFilterPanel(player) {
                 html`<button type="button" class="filter-preset-btn" data-rain-style="${k}">${s.label}</button>`).join('');
     }
     if (ui.borderGrid) {
-        ui.borderGrid.innerHTML = Object.entries(BORDER_PRESETS).map(([k, b]) => tile('data-border', k, b.label)).join('');
+        ui.borderGrid.innerHTML = noneTile('data-border')
+            + Object.entries(BORDER_PRESETS).map(([k, b]) => tile('data-border', k, b.label)).join('');
     }
     if (ui.captionStyle) {
         ui.captionStyle.innerHTML = Object.entries(CAPTION_STYLES).map(([k, c]) =>
@@ -239,12 +259,12 @@ export function setupFilterPanel(player) {
 
     /** Static: the colour tiles, which only change when the frame does. */
     const drawLookTiles = () => {
-        for (const btn of panel.querySelectorAll('[data-grade]')) {
+        for (const btn of panel.querySelectorAll('.fx-tile[data-grade]')) {
             const c = btn.querySelector('canvas'); if (!c?.clientWidth) continue;
             const ctx = fit(c);
             drawBackdrop(ctx, c.width, c.height, `url(#jj-grade-${btn.dataset.grade}-100)`);
         }
-        for (const btn of panel.querySelectorAll('[data-effect]')) {
+        for (const btn of panel.querySelectorAll('.fx-tile[data-effect]')) {
             const c = btn.querySelector('canvas'); if (!c?.clientWidth) continue;
             const ctx = fit(c);
             const eff = vf.effects[btn.dataset.effect];
@@ -335,19 +355,56 @@ export function setupFilterPanel(player) {
 
     const pickers = {};
 
+    /** The card at the top of the Stickers tab: the one tapped on the video. */
+    let shownSticker = undefined;
+    const renderSelected = (sticker) => {
+        if (!ui.selectedCard) return;
+        ui.selectedCard.classList.toggle('has-selection', !!sticker);
+        for (const el of ui.selectedCard.querySelectorAll('.fx-selected-controls button, .fx-selected-controls input')) {
+            el.disabled = !sticker;
+        }
+        if (sticker) {
+            ui.stickerSize.value = String(Math.round(sticker.w * 100));
+            ui.stickerSizeValue.textContent = `${Math.round(sticker.w * 100)}%`;
+            ui.stickerOpacity.value = String(Math.round(sticker.opacity * 100));
+            ui.stickerOpacityValue.textContent = `${Math.round(sticker.opacity * 100)}%`;
+        }
+        // The picture and words only change with the sticker, not per drag.
+        if (shownSticker === sticker) return;
+        shownSticker = sticker;
+        const count = player.stickers?.stickers.length || 0;
+        if (!sticker) {
+            ui.selectedPreview.innerHTML = '∅';
+            ui.selectedTitle.textContent = count ? 'No sticker selected' : 'No stickers yet';
+            ui.selectedHint.textContent = count
+                ? 'Tap a sticker on the video to give it its own motion, size and opacity.'
+                : 'Add one below, then drag it on the video. The corner handle resizes it.';
+            return;
+        }
+        ui.selectedPreview.innerHTML = sticker.kind === 'emoji' ? String(html`${sticker.value}`)
+            : sticker.kind === 'art' ? String(html`<img alt="" src="${artPreviewUrl(sticker.value, 72)}">`)
+                : '🖼️';
+        ui.selectedTitle.textContent = 'Selected sticker';
+        ui.selectedHint.textContent = 'Drag it on the video to move it. Its settings below are its own.';
+    };
+    if (player.stickers) player.stickers.onChange = () => refresh();
+
     const refresh = () => {
         const st = vf.getState();
-        toggleAll('[data-set]', 'set', k => k === view.activeSet);
-        toggleAll('[data-grade]', 'grade', k => k === st.grade);
-        toggleAll('[data-effect]', 'effect', k => k === st.effect);
-        toggleAll('[data-finish]', 'finish', k => deco.finishes.has(k));
-        toggleAll('[data-rain]', 'rain', k => k === deco.rain);
+        // "none" is on exactly when nothing of its kind is.
+        const is = (current) => k => (k === 'none' ? !current : k === current);
+        toggleAll('[data-set]', 'set', is(view.activeSet));
+        toggleAll('[data-grade]', 'grade', is(st.grade));
+        toggleAll('[data-effect]', 'effect', is(st.effect));
+        toggleAll('[data-finish]', 'finish', k => (k === 'none' ? deco.finishes.size === 0 : deco.finishes.has(k)));
+        toggleAll('[data-rain]', 'rain', is(deco.rain));
         toggleAll('[data-rain-style]', 'rainStyle', k => k === (deco.rainStyle || 'auto'));
-        toggleAll('[data-border]', 'border', k => k === deco.border);
+        toggleAll('[data-border]', 'border', is(deco.border));
         toggleAll('[data-caption-style]', 'captionStyle', k => k === deco.captionStyle);
         toggleAll('[data-pack]', 'pack', k => k === view.pack);
-        const selected = player.stickers?.stickers.find(s => s.id === player.stickers.selectedId);
-        toggleAll('[data-motion]', 'motion', k => k === selected?.motion);
+        const selected = player.stickers?.selected?.() ?? null;
+        toggleAll('[data-motion]', 'motion', is(selected?.motion));
+        renderSelected(selected);
 
         if (ui.gradeIntensity) {
             ui.gradeIntensity.value = String(st.gradeIntensity);
@@ -453,17 +510,24 @@ export function setupFilterPanel(player) {
         if (d.set) {
             const set = FILTER_SETS.find(s => s.id === d.set);
             const keepCaption = view.userCaption.trim() ? view.userCaption : '';
-            if (view.activeSet === d.set) { clearFilterSet(player, { keepCaption }); view.activeSet = null; }
+            if (view.activeSet === d.set || d.set === 'none') { clearFilterSet(player, { keepCaption }); view.activeSet = null; }
             else if (set) { applyFilterSet(player, set, { keepCaption }); view.activeSet = d.set; }
             syncPlayerFilterSliders(player);
         } else if (d.grade) {
-            touched(); vf.setGrade(d.grade);
+            touched(); vf.setGrade(d.grade === 'none' ? null : d.grade);
         } else if (d.effect) {
-            touched(); vf.applyEffect(d.effect);
+            touched();
+            if (d.effect !== 'none') vf.applyEffect(d.effect);
+            else if (vf.effect) vf.applyEffect(vf.effect);   // applying the current one clears it
         } else if (d.preset) {
-            touched(); vf.applyPreset(d.preset); syncPlayerFilterSliders(player);
+            touched();
+            vf.applyPreset(d.preset);
+            if (d.preset === 'reset') { vf.setBlur(0); vf.setInvert(0); }
+            syncPlayerFilterSliders(player);
         } else if (d.finish) {
-            touched(); deco.setFinish(d.finish);
+            touched();
+            if (d.finish === 'none') for (const f of [...deco.finishes]) deco.setFinish(f, false);
+            else deco.setFinish(d.finish);
         } else if (d.art) {
             player.stickers?.addArt(d.art);
         } else if (d.pack) {
@@ -473,11 +537,20 @@ export function setupFilterPanel(player) {
         } else if (d.motion) {
             player.stickers?.setMotion(d.motion);
         } else if (d.rain) {
-            touched(); deco.setRain(deco.rain === d.rain ? null : d.rain);
+            touched(); deco.setRain(deco.rain === d.rain || d.rain === 'none' ? null : d.rain);
         } else if (d.rainStyle) {
             touched(); deco.setRainStyle(d.rainStyle === 'auto' ? null : d.rainStyle);
         } else if (d.border) {
-            touched(); deco.setBorder(deco.border === d.border ? null : d.border);
+            touched(); deco.setBorder(deco.border === d.border || d.border === 'none' ? null : d.border);
+        } else if ('captionClear' in d) {
+            view.userCaption = '';
+            if (ui.caption) ui.caption.value = '';
+            deco.setCaption('');
+        } else if (d.stickerAction) {
+            const st = player.stickers;
+            if (d.stickerAction === 'duplicate') st?.duplicateSelected();
+            else if (d.stickerAction === 'delete') st?.removeSelected();
+            else st?.select(null);
         } else if (d.captionStyle) {
             deco.setCaption(deco.caption, d.captionStyle);
         } else if ('useRain' in d) {
@@ -510,6 +583,8 @@ export function setupFilterPanel(player) {
     slider(ui.speed, v => deco.setRainSpeed(v / 100));
     slider(ui.size, v => deco.setRainSize(v / 100));
     slider(ui.wind, v => deco.setWind(Math.abs(v) < 4 ? 0 : v / 100));
+    slider(ui.stickerSize, v => player.stickers?.updateSelected({ w: v / 100 }));
+    slider(ui.stickerOpacity, v => player.stickers?.updateSelected({ opacity: v / 100 }));
     for (const el of panel.querySelectorAll('input[type="range"]')) {
         el.addEventListener('pointerup', () => el.blur());
     }

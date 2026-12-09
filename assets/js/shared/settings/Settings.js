@@ -51,6 +51,8 @@ const KEYS = {
     progress: {},
     /** The remote buffer's window, in seconds of video: {ahead, behind} (RemotePlayback.js). */
     buffer: {},
+    /** Emoji picked last in the effects panel, newest first (EmojiPicker). */
+    emojiRecent: {},
 };
 
 /** One key per video before `progress` (BUG-5), moved into it once. */

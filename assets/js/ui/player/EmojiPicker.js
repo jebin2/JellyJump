@@ -12,8 +12,8 @@
  */
 
 import { html } from '../../shared/utils/html.js';
+import { Settings } from '../../shared/settings/Settings.js';
 
-const RECENT_KEY = 'jj-emoji-recent';
 const MAX_RECENT = 32;
 const MAX_RESULTS = 240;
 
@@ -34,15 +34,13 @@ function loadData() {
 }
 
 function readRecent() {
-    try {
-        const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
-        return Array.isArray(list) ? list.filter(e => typeof e === 'string') : [];
-    } catch { return []; }
+    const list = Settings.get('emojiRecent', []);
+    return Array.isArray(list) ? list.filter(e => typeof e === 'string') : [];
 }
 
 function pushRecent(emoji) {
     const list = [emoji, ...readRecent().filter(e => e !== emoji)].slice(0, MAX_RECENT);
-    try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+    Settings.set('emojiRecent', list);
 }
 
 export class EmojiPicker {

@@ -2513,7 +2513,15 @@ body.fullscreen-active {
     z-index: 4;
 }
 
+/* Placing stickers: above the paused-video play overlay (z-index 5), which
+   covers the whole picture and would otherwise take every tap meant for a
+   sticker. Only the boxes take the pointer, so a tap on bare video still
+   plays and pauses it. */
 .jellyjump-sticker-layer.editing {
+    z-index: 6;
+}
+
+.jellyjump-sticker-layer.editing .jellyjump-sticker-box {
     pointer-events: auto;
 }
 
@@ -2665,67 +2673,82 @@ body.fullscreen-active {
 }
 
 /* =====================================================================
-   Magic Studio - the effects panel (FilterPanel.js)
-   Sets, looks, stickers, rain and frames, each with live previews.
+   Effects panel (FilterPanel.js): sets, looks, stickers, rain, frames.
+   Docked in the sidebar (EffectsPanel.js), or a pop-up over the picture
+   under Export FX and on phones. Same tokens as the rest of the player.
    ===================================================================== */
 .jellyjump-filter-panel {
-    --fx-pink: #ff5fa2;
-    --fx-violet: #a46bff;
-    --fx-glow: rgba(255, 95, 162, 0.45);
-    width: 392px;
+    width: 380px;
     max-width: calc(100vw - 20px);
-    padding: 12px 12px 10px;
-    border-radius: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background:
-        radial-gradient(120% 60% at 0% 0%, rgba(255, 95, 162, 0.16), transparent 60%),
-        radial-gradient(120% 60% at 100% 100%, rgba(164, 107, 255, 0.16), transparent 60%),
-        rgba(14, 12, 20, 0.96);
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 95, 162, 0.12);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+}
+
+/* With a playlist, the effects live in the sidebar, opened from its
+   header; the control-bar button is only for Export FX (a pop-up then). */
+.jellyjump-container.jj-effects-in-sidebar:not(.jj-export-fx) #mb-filters-btn {
+    display: none !important;
 }
 
 @media (max-width: 768px) {
-    .jellyjump-panel.jellyjump-filter-panel {
+    /* The pop-up as a bottom sheet: its header and tabs stay put and the
+       rest scrolls, leaving the top of the screen -- the video -- in view.
+       (The panel is shown with an inline display:block, so this is done
+       with heights rather than flex.) */
+    .jellyjump-panel.jellyjump-filter-panel:not(.docked) {
         width: min(96vw, 440px);
-        max-height: 82vh;
-        max-height: 82dvh;
-        overflow: hidden;
-        display: flex;
-        flex-direction: column;
+        max-height: none;
+        overflow: visible;
+        padding: 10px;
     }
-    .jellyjump-filter-panel .jellyjump-panel-content {
-        max-height: 64vh;
-        max-height: 64dvh;
+    .jellyjump-filter-panel:not(.docked) .jellyjump-panel-content {
+        max-height: calc(58vh - 110px);
+        max-height: calc(58dvh - 110px);
+        overflow-y: auto;
+    }
+    .jellyjump-filter-panel .jellyjump-panel-header {
+        margin-bottom: 8px;
     }
 }
 
-.jellyjump-filter-panel .jellyjump-panel-header {
-    margin-bottom: 10px;
-    border-bottom: none;
-    padding-bottom: 0;
+/* Docked in the sidebar: the sidebar is the frame, title and scroll. */
+.jellyjump-panel.jellyjump-filter-panel.docked {
+    position: static;
+    transform: none;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    z-index: auto;
 }
 
-.fx-title {
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 0.2px;
-    background: linear-gradient(90deg, #ffd1e3, var(--fx-pink), var(--fx-violet));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+.jellyjump-filter-panel.docked .jellyjump-panel-header {
+    display: none;
+}
+
+.jellyjump-filter-panel.docked .jellyjump-panel-content {
+    max-height: none;
+    overflow: visible;
+}
+
+.jellyjump-filter-panel.docked .fx-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 calc(-1 * var(--space-md)) 10px;
+    padding: 10px var(--space-md);
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-light);
 }
 
 .fx-tabs {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 4px;
-    padding: 4px;
     margin-bottom: 10px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.05);
 }
 
 .fx-tab {
@@ -2735,31 +2758,32 @@ body.fullscreen-active {
     align-items: center;
     gap: 2px;
     padding: 6px 2px 5px;
-    border: none;
-    border-radius: 9px;
-    background: transparent;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
     color: var(--text-secondary);
     font: inherit;
-    font-size: 10.5px;
+    font-size: 11px;
     cursor: pointer;
-    transition: background 0.2s, color 0.2s, transform 0.15s;
+    transition: background var(--transition-normal), border-color var(--transition-normal), color var(--transition-normal);
 }
 
 .fx-tab b {
-    font-size: 17px;
+    font-size: 16px;
     font-weight: normal;
     line-height: 1.1;
 }
 
 .fx-tab:hover {
     color: var(--text-primary);
-    background: rgba(255, 255, 255, 0.06);
+    border-color: var(--accent-primary);
 }
 
 .fx-tab.active {
-    color: #fff;
-    background: linear-gradient(135deg, var(--fx-pink), var(--fx-violet));
-    box-shadow: 0 4px 14px var(--fx-glow);
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #000;
+    font-weight: var(--font-bold);
 }
 
 /* Something in this tab is switched on. */
@@ -2767,18 +2791,21 @@ body.fullscreen-active {
     content: "";
     position: absolute;
     top: 4px;
-    right: 7px;
+    right: 5px;
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: #ffe082;
-    box-shadow: 0 0 6px #ffe082;
+    background: var(--accent-primary);
+}
+
+.fx-tab.active.has-effect::after {
+    background: #000;
 }
 
 .fx-pane {
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 10px;
 }
 
 .fx-pane[hidden] {
@@ -2788,16 +2815,20 @@ body.fullscreen-active {
 .fx-hint {
     margin: 0;
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1.5;
     color: var(--text-secondary);
 }
 
 .jellyjump-filter-panel .filter-presets-label {
     margin-top: 4px;
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.8px;
-    color: rgba(255, 255, 255, 0.55);
+    font-size: 11px;
+    color: var(--text-secondary);
+    letter-spacing: 0.5px;
+}
+
+.jellyjump-filter-panel .filter-presets-label em {
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 /* --- Sets ------------------------------------------------------------ */
@@ -2813,22 +2844,23 @@ body.fullscreen-active {
     aspect-ratio: 16 / 10;
     padding: 0;
     overflow: hidden;
-    border: 2px solid transparent;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #ffb3c7, #c79bff 50%, #6a7dff);
+    border: 2px solid var(--border-dark);
+    border-radius: 6px;
+    background: var(--bg-tertiary);
     cursor: pointer;
     text-align: left;
-    transition: transform 0.18s, border-color 0.2s, box-shadow 0.2s;
+    font: inherit;
+    transition: border-color var(--transition-normal), transform 0.15s ease;
 }
 
 .fx-set-card:hover {
+    border-color: var(--accent-primary);
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
 }
 
 .fx-set-card.active {
-    border-color: #fff;
-    box-shadow: 0 0 0 2px var(--fx-pink), 0 0 22px var(--fx-glow);
+    border-color: var(--accent-primary);
+    box-shadow: 0 0 0 1px var(--accent-primary);
 }
 
 .fx-set-card .fx-thumb {
@@ -2843,16 +2875,23 @@ body.fullscreen-active {
     left: 0;
     right: 0;
     bottom: 0;
-    padding: 18px 8px 6px;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.78), transparent);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    padding: 16px 8px 5px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: var(--font-bold);
 }
 
 .fx-set-name b {
     font-weight: normal;
+}
+
+.fx-set-card.active .fx-set-name {
+    color: var(--accent-primary);
+}
+
+.fx-set-card.active .fx-set-name::after {
+    content: " ✓";
 }
 
 .fx-set-blurb {
@@ -2863,16 +2902,11 @@ body.fullscreen-active {
     clip: rect(0 0 0 0);
 }
 
-.fx-set-card.active .fx-set-name::after {
-    content: " ✓";
-    color: #ffe082;
-}
-
 /* --- Preview tiles (looks, FX, rain, frames) ------------------------- */
 .fx-tile-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 7px;
+    gap: 6px;
 }
 
 .fx-tile,
@@ -2882,35 +2916,55 @@ body.fullscreen-active {
     gap: 3px;
     padding: 0 0 4px;
     border: 2px solid transparent;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.05);
-    color: var(--text-primary);
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
     font: inherit;
-    font-size: 10.5px;
-    font-weight: 500;
+    font-size: 10px;
     cursor: pointer;
     overflow: hidden;
-    transition: transform 0.15s, border-color 0.2s, background 0.2s;
+    transition: border-color var(--transition-normal), background var(--transition-normal);
 }
 
-.fx-tile:hover {
-    transform: translateY(-1px);
-    background: rgba(255, 255, 255, 0.09);
+.fx-tile:hover,
+.jellyjump-filter-panel .fx-tile.filter-fx-btn:hover {
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.08);
+    color: var(--text-primary);
 }
 
 .fx-tile.active,
 .jellyjump-filter-panel .fx-tile.filter-fx-btn.active {
-    border-color: var(--fx-pink);
-    background: rgba(255, 95, 162, 0.16);
-    color: #fff;
-    box-shadow: 0 0 14px var(--fx-glow);
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.15);
+    color: var(--accent-primary);
+    font-weight: var(--font-bold);
 }
 
 .fx-thumb {
     display: block;
     width: 100%;
     aspect-ratio: 16 / 9;
-    background: linear-gradient(135deg, #ffb3c7, #c79bff 50%, #6a7dff);
+    background: var(--bg-primary);
+}
+
+/* "None": nothing of this kind. */
+.fx-none-thumb {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 20px;
+    background: repeating-linear-gradient(-45deg, var(--bg-primary) 0 6px, var(--bg-secondary) 6px 12px);
+}
+
+.fx-set-none .fx-none-thumb {
+    font-size: 28px;
+}
+
+.fx-tile.active .fx-none-thumb,
+.fx-set-card.active .fx-none-thumb {
+    color: var(--accent-primary);
 }
 
 .fx-tile-label {
@@ -2921,58 +2975,119 @@ body.fullscreen-active {
     text-align: center;
 }
 
-.fx-grade-strength input:disabled {
+.jellyjump-filter-panel input[type="range"]:disabled {
     opacity: 0.35;
     cursor: default;
 }
 
-/* --- Chips and small toggles ------------------------------------------ */
-.jellyjump-filter-panel .filter-preset-btn {
-    border-radius: 999px;
-    padding: 6px 8px;
-    font-size: 11px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    transition: background 0.2s, border-color 0.2s, transform 0.12s;
-}
-
-.jellyjump-filter-panel .filter-preset-btn:hover {
-    background: rgba(255, 255, 255, 0.14);
-    border-color: rgba(255, 255, 255, 0.25);
-    color: #fff;
-}
-
-.jellyjump-filter-panel .filter-preset-btn.active {
-    background: linear-gradient(135deg, var(--fx-pink), var(--fx-violet));
-    border-color: transparent;
-    color: #fff;
-    font-weight: 600;
-}
-
 .fx-chip-grid {
-    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
+.jellyjump-filter-panel .filter-preset-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
 }
 
 /* --- Stickers --------------------------------------------------------- */
+.fx-selected {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--border-dark);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+}
+
+.jellyjump-filter-panel.docked .fx-selected {
+    background: var(--bg-primary);
+}
+
+.fx-selected.has-selection {
+    border-color: var(--accent-primary);
+}
+
+.fx-selected-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.fx-selected-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    font-size: 26px;
+}
+
+.fx-selected-preview img {
+    width: 36px;
+    height: 36px;
+}
+
+.fx-selected-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.fx-selected-text b {
+    font-size: 12px;
+    color: var(--text-primary);
+}
+
+.fx-selected.has-selection .fx-selected-text b {
+    color: var(--accent-primary);
+}
+
+.fx-selected-text small {
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.fx-selected-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fx-selected:not(.has-selection) .fx-selected-controls {
+    opacity: 0.45;
+}
+
+.fx-selected-actions {
+    display: flex;
+    gap: 8px;
+}
+
 .fx-art-grid {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 6px;
+    gap: 5px;
 }
 
 .fx-art-btn {
     aspect-ratio: 1;
     padding: 4px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
+    border: 2px solid transparent;
+    border-radius: 6px;
+    background: var(--bg-tertiary);
     cursor: pointer;
-    transition: transform 0.15s, box-shadow 0.2s;
+    transition: border-color var(--transition-normal), transform 0.1s ease;
 }
 
 .fx-art-btn:hover {
-    transform: scale(1.08);
-    box-shadow: 0 0 14px var(--fx-glow);
+    border-color: var(--accent-primary);
+    transform: scale(1.06);
 }
 
 .fx-art-btn img {
@@ -2984,7 +3099,7 @@ body.fullscreen-active {
 
 .fx-pack-tabs {
     display: flex;
-    gap: 5px;
+    gap: 4px;
     overflow-x: auto;
     padding-bottom: 2px;
     scrollbar-width: none;
@@ -2996,20 +3111,25 @@ body.fullscreen-active {
 
 .fx-pack-tab {
     flex: none;
-    padding: 5px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 999px;
-    background: transparent;
+    padding: 5px 9px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
     color: var(--text-secondary);
     font: inherit;
     font-size: 11px;
     cursor: pointer;
 }
 
+.fx-pack-tab:hover {
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
+}
+
 .fx-pack-tab.active {
-    color: #fff;
-    border-color: var(--fx-pink);
-    background: rgba(255, 95, 162, 0.18);
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #000;
 }
 
 .jellyjump-filter-panel .fx-emoji-row {
@@ -3017,15 +3137,12 @@ body.fullscreen-active {
 }
 
 .jellyjump-filter-panel .filter-stickers .sticker-btn {
-    border-radius: 10px;
-    padding: 5px 0;
+    padding: 4px 0;
     font-size: 22px;
-    transition: transform 0.12s;
 }
 
 .jellyjump-filter-panel .filter-stickers .sticker-btn:hover {
-    transform: scale(1.15);
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(var(--accent-primary-rgb), 0.15);
 }
 
 /* --- Emoji picker ----------------------------------------------------- */
@@ -3034,18 +3151,22 @@ body.fullscreen-active {
     flex-direction: column;
     gap: 6px;
     padding: 8px;
-    border-radius: 12px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-dark);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+}
+
+.jellyjump-filter-panel.docked .emoji-picker {
+    background: var(--bg-primary);
 }
 
 .emoji-search {
     width: 100%;
     box-sizing: border-box;
-    padding: 7px 10px;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.35);
+    padding: 6px 8px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
     color: var(--text-primary);
     font: inherit;
     font-size: 12px;
@@ -3053,8 +3174,7 @@ body.fullscreen-active {
 }
 
 .emoji-search:focus {
-    border-color: var(--fx-pink);
-    box-shadow: 0 0 0 3px rgba(255, 95, 162, 0.2);
+    border-color: var(--accent-primary);
 }
 
 .emoji-cats {
@@ -3077,8 +3197,7 @@ body.fullscreen-active {
     background: transparent;
     font-size: 17px;
     cursor: pointer;
-    opacity: 0.6;
-    transition: opacity 0.15s;
+    opacity: 0.55;
 }
 
 .emoji-cat:hover,
@@ -3087,14 +3206,14 @@ body.fullscreen-active {
 }
 
 .emoji-cat.active {
-    border-bottom-color: var(--fx-pink);
+    border-bottom-color: var(--accent-primary);
 }
 
 .emoji-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
     gap: 2px;
-    height: 196px;
+    height: 200px;
     overflow-y: auto;
     overscroll-behavior: contain;
     align-content: start;
@@ -3103,23 +3222,21 @@ body.fullscreen-active {
 .emoji-cell {
     aspect-ratio: 1;
     padding: 0;
-    border: none;
-    border-radius: 8px;
+    border: 2px solid transparent;
+    border-radius: var(--radius-sm);
     background: transparent;
-    font-size: 23px;
+    font-size: 22px;
     line-height: 1;
     cursor: pointer;
-    transition: transform 0.1s, background 0.15s;
 }
 
 .emoji-cell:hover {
-    background: rgba(255, 255, 255, 0.1);
-    transform: scale(1.18);
+    background: rgba(var(--accent-primary-rgb), 0.12);
 }
 
 .emoji-cell.selected {
-    background: rgba(255, 95, 162, 0.25);
-    box-shadow: inset 0 0 0 2px var(--fx-pink);
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.15);
 }
 
 .emoji-note {
@@ -3141,10 +3258,10 @@ body.fullscreen-active {
 
 .fx-chip {
     position: relative;
-    padding: 2px 14px 2px 6px;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06);
+    padding: 2px 15px 2px 6px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
     font-size: 18px;
     cursor: pointer;
 }
@@ -3160,7 +3277,7 @@ body.fullscreen-active {
 }
 
 .fx-chip:hover {
-    border-color: #ff6b6b;
+    border-color: var(--accent-danger);
 }
 
 .jellyjump-filter-panel .fx-use-custom {
@@ -3173,18 +3290,25 @@ body.fullscreen-active {
 }
 
 .fx-details {
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-dark);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+}
+
+.jellyjump-filter-panel.docked .fx-details {
+    background: var(--bg-primary);
 }
 
 .fx-details > summary {
     padding: 8px 10px;
     font-size: 12px;
-    font-weight: 600;
     color: var(--text-primary);
     cursor: pointer;
     list-style: none;
+}
+
+.fx-details > summary:hover {
+    color: var(--accent-primary);
 }
 
 .fx-details > summary::-webkit-details-marker {
@@ -3195,7 +3319,7 @@ body.fullscreen-active {
     content: "▾";
     float: right;
     opacity: 0.6;
-    transition: transform 0.2s;
+    transition: transform var(--transition-normal);
 }
 
 .fx-details[open] > summary::after {
@@ -3212,21 +3336,18 @@ body.fullscreen-active {
 
 .fx-caption-row .sticker-url-input {
     font-size: 13px;
-    padding: 8px 12px;
-    border-radius: 999px;
+    padding: 7px 9px;
 }
 
 .jellyjump-filter-panel .filter-actions {
     margin-top: 6px;
     padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 @media (prefers-reduced-motion: reduce) {
     .fx-set-card,
     .fx-tile,
-    .fx-art-btn,
-    .emoji-cell {
+    .fx-art-btn {
         transition: none;
     }
 }

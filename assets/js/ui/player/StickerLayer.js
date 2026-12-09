@@ -99,6 +99,12 @@ export class StickerLayer {
 
         this._overlay = null;
         this._boxes = new Map();
+        /**
+         * Called whenever the stickers or the selection change, so a panel
+         * showing the selected sticker can follow a tap on the video.
+         * @type {(() => void)|null}
+         */
+        this.onChange = null;
 
         this._draw = this._draw.bind(this);
         this.player.addRenderCallback?.(this._draw);
@@ -315,16 +321,66 @@ export class StickerLayer {
         }
     }
 
+    /** The selected sticker, or null. */
+    selected() {
+        return this.stickers.find(s => s.id === this.selectedId) || null;
+    }
+
+    /** @param {number|null} id */
+    select(id) {
+        this.selectedId = this.stickers.some(s => s.id === id) ? id : null;
+        this._syncBoxes();
+    }
+
     /**
-     * Give the selected sticker a motion, or clear it.
+     * Give the selected sticker a motion, or clear it ("none", or the motion
+     * it already has).
      * @param {string|null} name - a key of STICKER_MOTIONS
      */
     setMotion(name) {
-        const sticker = this.stickers.find(s => s.id === this.selectedId)
-            || this.stickers[this.stickers.length - 1];
+        const sticker = this.selected();
         if (!sticker) return;
         sticker.motion = (sticker.motion === name || !STICKER_MOTIONS[name]) ? null : name;
         this.player.redraw?.();
+        this.onChange?.();
+    }
+
+    /**
+     * Change the selected sticker's size or opacity.
+     * @param {{w?: number, opacity?: number}} props - w as a fraction of the frame
+     */
+    updateSelected({ w, opacity }) {
+        const sticker = this.selected();
+        if (!sticker) return;
+        if (w !== undefined) {
+            // Grown or shrunk about its middle, the way a person expects.
+            const next = Math.max(MIN_WIDTH, Math.min(1, w));
+            const h0 = sticker.w / (sticker.aspect || 1), h1 = next / (sticker.aspect || 1);
+            const frame = this.player.canvas;
+            const ratio = frame?.width && frame?.height ? frame.width / frame.height : 16 / 9;
+            sticker.x -= (next - sticker.w) / 2;
+            sticker.y -= ((h1 - h0) * ratio) / 2;
+            sticker.w = next;
+        }
+        if (opacity !== undefined) sticker.opacity = Math.max(0.1, Math.min(1, opacity));
+        this._positionBoxes();
+        this.player.redraw?.();
+    }
+
+    /** A copy of the selected sticker, a little to the side, and selected. */
+    duplicateSelected() {
+        const sticker = this.selected();
+        if (!sticker) return null;
+        const { id, media, ...rest } = sticker;
+        // An image's decoded frames belong to one sticker; the copy shares
+        // them, so it must not be the one to destroy them.
+        const copy = this._add({ ...rest, media: media ? { ...media, destroy() {} } : media,
+            x: Math.min(0.95 - sticker.w, sticker.x + 0.04), y: Math.min(0.9, sticker.y + 0.04) });
+        return copy;
+    }
+
+    removeSelected() {
+        if (this.selectedId !== null) this.remove(this.selectedId);
     }
 
     // --- placement -------------------------------------------------------
@@ -381,7 +437,9 @@ export class StickerLayer {
     /** @private */
     _syncBoxes() {
         if (!this._overlay) return;
-        this._overlay.classList.toggle('editing', this.editing);
+        // Only takes the pointer while there is a sticker to grab: with none,
+        // a click on the video still plays and pauses it.
+        this._overlay.classList.toggle('editing', this.editing && this.stickers.length > 0);
 
         for (const [id, box] of this._boxes) {
             if (!this.stickers.some(s => s.id === id)) { box.remove(); this._boxes.delete(id); }
@@ -401,6 +459,7 @@ export class StickerLayer {
             box.classList.toggle('selected', this.selectedId === s.id);
         }
         this._positionBoxes();
+        this.onChange?.();
     }
 
     /** @private */
@@ -443,7 +502,9 @@ export class StickerLayer {
         const resizing = handle === 'resize';
 
         event.preventDefault();
-        this._overlay.setPointerCapture(event.pointerId);
+        // Captured on the box: the layer itself takes no pointer (only the
+        // boxes do), and captured events still bubble up to it.
+        box.setPointerCapture?.(event.pointerId);
 
         const move = (e) => {
             const dx = (e.clientX - startX) / rect.width;
