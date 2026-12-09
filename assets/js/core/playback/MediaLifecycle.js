@@ -365,8 +365,13 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         }
         Logger.error('Error loading media:', error);
         player.setLoading(false);
+        // Clear any tracks left over from the previous item so a trailing play()
+        // call cannot start playback against a failed load with duration=0.
+        disposeMediaBunnyResources(player);
+        player.media.videoTrack = null;
+        player.media.audioTrack = null;
         if (!player.isPlaying) {
-            player.nowPlaying?.stopAnchor();
+            player.nowPlaying?.clear();
             suspendPlayerAudioContext(player);
         }
         // Put up before it was known whether the stream would open.
