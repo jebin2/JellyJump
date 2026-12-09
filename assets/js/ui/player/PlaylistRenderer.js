@@ -1,5 +1,6 @@
 import { nameOf } from '../../shared/services/RemoteLibrary.js';
 import { displayTitle, canDownloadItem } from './PlaylistItemKind.js';
+import { isRefreshableLocalFolder } from './LocalFolderSync.js';
 
 /** Key for the outer list in the batch-depth map, which is otherwise by path. */
 const ROOT_LIST = '\u0000root';
@@ -632,6 +633,18 @@ export class PlaylistRenderer {
                 refreshBtn.classList.add('spinning');
                 p.remoteLibraries.refresh(folderData.remoteSource)
                     .finally(() => refreshBtn.classList.remove('spinning'));
+            };
+            header.insertBefore(refreshBtn, removeBtn);
+        } else if (isRefreshableLocalFolder(folderData, p.discoveredFolderName)) {
+            const refreshBtn = document.createElement('button');
+            refreshBtn.className = 'playlist-action-btn folder-refresh-btn';
+            refreshBtn.dataset.action = 'refresh-local-folder';
+            refreshBtn.title = 'Refresh this folder (pick it again to sync changes)';
+            refreshBtn.setAttribute('aria-label', `Refresh ${folderData.name}`);
+            refreshBtn.innerHTML = '<svg width="14" height="14" fill="currentColor"><use href="assets/icons/sprite.svg#icon-loop"></use></svg>';
+            refreshBtn.onclick = (e) => {
+                e.stopPropagation();
+                p.ui?.openFolderPicker(folderData.path);
             };
             header.insertBefore(refreshBtn, removeBtn);
         }

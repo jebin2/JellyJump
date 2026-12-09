@@ -188,7 +188,7 @@ export class PlaylistUI {
 
         if (addFolderBtn) {
             addFolderBtn.addEventListener('click', () => {
-                document.getElementById('mb-folder-input').click();
+                this.openFolderPicker(null);
             });
         }
 
@@ -205,10 +205,26 @@ export class PlaylistUI {
 
         if (folderInput) {
             folderInput.addEventListener('change', (e) => {
-                this.playlist.handleFiles(e.target.files);
+                const targetFolder = this._pendingRefreshFolder ?? null;
+                this._pendingRefreshFolder = null;
+                this.playlist.handleFiles(e.target.files, { targetFolder });
                 e.target.value = ''; // Reset
             });
+            folderInput.addEventListener('cancel', () => {
+                this._pendingRefreshFolder = null;
+            });
         }
+    }
+
+    /**
+     * Open the browser's folder picker. Passing `targetFolder` runs in
+     * folder-sync mode (adding new files and removing deleted ones under that
+     * folder); `null` runs a deduplicating folder add.
+     * @param {string | null} [targetFolder]
+     */
+    openFolderPicker(targetFolder = null) {
+        this._pendingRefreshFolder = targetFolder;
+        document.getElementById('mb-folder-input')?.click();
     }
 
     /**
