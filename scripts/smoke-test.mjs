@@ -416,14 +416,23 @@ async function run(page, origin) {
         out.filtersOn = label(p.ui.filtersBtn);
         p.videoFilters.reset(); await sleep(30);
         out.filtersOff = label(p.ui.filtersBtn);
+        // The mode is the playlist header's button; the bar's is the A-B region.
+        const modeBtn = document.querySelector('#mb-playlist-loop');
         p.setLoop('playlist'); await sleep(30);
-        out.loopPlaylist = label(p.ui.loopBtn);
-        p.setLoop('one', 0.5, 1.5); await sleep(30);
-        out.loopAb = label(p.ui.loopBtn);
+        out.loopPlaylist = [label(modeBtn), label(p.ui.loopBtn)];
+        p.loop.setLoopStartAt(0.5); p.loop.setLoopEndAt(1.5); await sleep(30);   // as the bar's panel does
+        out.loopAb = [label(modeBtn), label(p.ui.loopBtn)];
         out.markerA = parseFloat(p.ui.loopMarkerA?.style.left);
         out.markerShown = p.ui.loopMarkerA?.style.display;
+        p.clearLoopMarkers(); await sleep(30);
+        out.loopAbCleared = p.loopMode;   // back to the mode before the region
         p.setLoop('off', null, null); await sleep(30);
-        out.loopOff = label(p.ui.loopBtn);
+        out.loopOff = [label(modeBtn), label(p.ui.loopBtn)];
+        // Each press of the header's button: this video, the playlist, off.
+        const presses = [];
+        for (let i = 0; i < 3; i++) { modeBtn.click(); await sleep(30); presses.push(p.loopMode); }
+        out.presses = presses.join(',');
+        out.radios = document.querySelectorAll('input[name="loop-mode"]').length;
         out.markerHidden = p.ui.loopMarkerA?.style.display;
         p.subtitles.toggle(); await sleep(30);
         out.ccOn = p.ui.ccBtn?.classList.contains('active');
@@ -434,8 +443,12 @@ async function run(page, origin) {
     });
     check(drawn.filtersOn === 'Video Filters (Active)' && drawn.filtersOff === 'Video Filters',
         `the filters button follows filterschange (${drawn.filtersOn} / ${drawn.filtersOff})`);
-    check(drawn.loopPlaylist === 'Loop Mode: Playlist' && drawn.loopAb === 'Loop Mode: A-B' && drawn.loopOff === 'Loop Mode: Off',
-        `the loop button follows setLoop (${drawn.loopPlaylist} / ${drawn.loopAb} / ${drawn.loopOff})`);
+    check(drawn.loopPlaylist.join() === 'Loop: whole playlist,A-B loop' && drawn.loopAb.join() === 'Loop: A-B region (set in the player bar),A-B loop: on'
+        && drawn.loopOff.join() === 'Loop: off,A-B loop',
+        `the playlist's loop button and the bar's A-B button follow setLoop (${drawn.loopPlaylist} / ${drawn.loopAb} / ${drawn.loopOff})`);
+    check(drawn.loopAbCleared === 'playlist', `clearing an A-B region puts back the loop mode before it (${drawn.loopAbCleared})`);
+    check(drawn.presses === 'one,playlist,off' && drawn.radios === 0,
+        `the playlist's loop button cycles this video, playlist, off; the bar's panel has no mode choice (${drawn.presses}, ${drawn.radios} radios)`);
     check(drawn.markerShown === 'block' && Math.abs(drawn.markerA - 50 / drawn.duration) < 1 && drawn.markerHidden === 'none',
         `and the A-B markers (${drawn.markerA?.toFixed(1)}%, ${drawn.markerShown} then ${drawn.markerHidden})`);
     check(drawn.ccOn === true && drawn.ccOff === false, `the captions button follows trackschange (${drawn.ccOn} / ${drawn.ccOff})`);

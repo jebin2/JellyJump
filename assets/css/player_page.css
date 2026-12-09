@@ -198,6 +198,13 @@
     gap: var(--space-xs);
 }
 
+/* Filled while a loop is on (this video, an A-B region or the playlist);
+   an outline, like its neighbours, while it is off. */
+.playlist-controls .playlist-loop-btn.is-looping {
+    background: var(--accent-primary);
+    color: #000;
+}
+
 /* The library's scrollers, kept from chaining into the page behind them.
    Without this a flick that runs past the end of the list carries on scrolling
    whatever contains it — and at the top of the page that gesture is the

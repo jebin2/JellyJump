@@ -120,10 +120,10 @@
                     </svg>
                 </button>
 
-                <button class="jellyjump-btn control--hidden" id="mb-loop-btn" aria-label="Loop Mode: Off"
-                    data-control="loop" title="Loop">
+                <button class="jellyjump-btn control--hidden" id="mb-loop-btn" aria-label="A-B loop"
+                    data-control="loop" title="A-B loop">
                     <svg width="24" height="24" fill="currentColor">
-                        <use href="assets/icons/sprite.svg#icon-loop"></use>
+                        <use href="assets/icons/sprite.svg#icon-loop-ab"></use>
                     </svg>
                 </button>
 
@@ -148,26 +148,14 @@
 <template id="player-loop-panel-template">
     <div class="jellyjump-panel jellyjump-loop-panel" style="display: none;">
         <div class="jellyjump-panel-header">
-            <span>Loop</span>
+            <span>A-B Loop</span>
             <button class="jellyjump-close-btn" aria-label="Close">×</button>
         </div>
         <div class="jellyjump-panel-content">
-            <div class="loop-mode-options">
-                <label class="loop-radio-option">
-                    <input type="radio" name="loop-mode" value="off" checked>
-                    <span class="radio-label">Off</span>
-                </label>
-                <label class="loop-radio-option">
-                    <input type="radio" name="loop-mode" value="one">
-                    <span class="radio-label">Current Video</span>
-                </label>
-                <label class="loop-radio-option">
-                    <input type="radio" name="loop-mode" value="playlist">
-                    <span class="radio-label">Playlist</span>
-                </label>
-            </div>
-            <div class="loop-ab-section" style="display: none;">
-                <div class="loop-ab-header">A-B Loop Region</div>
+            <!-- Only the A-B region: looping one video or the whole playlist
+                 is the button in the playlist header, which also shows while
+                 YouTube hides this bar. -->
+            <div class="loop-ab-section">
                 <div class="loop-inputs">
                     <div class="input-group">
                         <label for="mb-loop-start">Start (A)</label>

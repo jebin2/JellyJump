@@ -109,8 +109,6 @@ function initLoopPanel(player) {
     player.ui.loopPanel = q('.jellyjump-loop-panel');
     player.ui.loopStartInput = q('#mb-loop-start');
     player.ui.loopEndInput = q('#mb-loop-end');
-    player.ui.loopModeRadios = player.container.querySelectorAll('input[name="loop-mode"]');
-    player.ui.loopAbSection = q('.loop-ab-section');
     player.ui.setABtn = q('#mb-set-a-btn');
     player.ui.setBBtn = q('#mb-set-b-btn');
     player.ui.clearLoopBtn = q('#mb-clear-loop-btn');
