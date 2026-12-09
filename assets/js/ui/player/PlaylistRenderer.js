@@ -644,7 +644,7 @@ export class PlaylistRenderer {
             refreshBtn.innerHTML = '<svg width="14" height="14" fill="currentColor"><use href="assets/icons/sprite.svg#icon-loop"></use></svg>';
             refreshBtn.onclick = (e) => {
                 e.stopPropagation();
-                p.refreshLocalFolder(folderData.path);
+                p.ui?.openFolderPicker(folderData.path);
             };
             header.insertBefore(refreshBtn, removeBtn);
         }
