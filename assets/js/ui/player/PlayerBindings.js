@@ -204,25 +204,19 @@ export function attachPlayerBindings(player) {
         player.ui.loopBtn.addEventListener('click', () => player.loop.toggleLoopPanel());
         player.ui.closeLoopPanelBtn.addEventListener('click', () => player.loop.toggleLoopPanel());
 
-        player.ui.loopModeRadios.forEach(radio => {
-            // loopmodechange also tells the playlist whether there is a next
-            // item: in playlist-loop mode the last item has one.
-            radio.addEventListener('change', (e) => player.setLoop(e.target.value));
-        });
-
         player.ui.setABtn.addEventListener('click', () => player.setLoopStart());
         player.ui.setBBtn.addEventListener('click', () => player.setLoopEnd());
         player.ui.clearLoopBtn.addEventListener('click', () => player.clearLoopMarkers());
 
         player.ui.loopStartInput.addEventListener('change', (e) => {
             const time = parseTime(e.target.value);
-            if (time !== null && player.loopMode === 'one') player.setLoop('one', time);
+            if (time !== null) player.loop.setMarkers(time, player.loopEnd);
             player.loop.renderLoopUI(); // the field shows the time as the player has it
         });
 
         player.ui.loopEndInput.addEventListener('change', (e) => {
             const time = parseTime(e.target.value);
-            if (time !== null && player.loopMode === 'one') player.setLoop('one', player.loopStart, time);
+            if (time !== null) player.loop.setMarkers(player.loopStart, time);
             player.loop.renderLoopUI(); // the field shows the time as the player has it
         });
     }

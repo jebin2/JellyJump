@@ -1,60 +1,89 @@
 import { Logger } from '../../shared/utils/Logger.js';
 import { formatTime } from '../../shared/utils/mediaUtils.js';
 
+/** Loop mode after each press of the playlist's loop button. */
+const NEXT_MODE = { off: 'one', one: 'playlist', playlist: 'off' };
+
+/**
+ * The loop, as the UI sets it. Two controls, so neither does the other's job:
+ * the playlist header's button picks the mode (off, one video, the playlist),
+ * and the player bar's panel sets an A-B region. A region loops in mode
+ * 'one', so setting one switches to it, and clearing it puts back the mode
+ * that was on before.
+ */
 export class PlayerLoopControl {
+    /** The mode before an A-B region switched to 'one'; null when it was 'one' already. */
+    #modeBeforeAb = null;
+
     constructor(player) {
         this.player = player;
     }
 
-    setLoopStart() {
+    #enterAb() {
         const p = this.player;
-        p.loopStart = p.currentTime;
+        if (p.loopMode !== 'one') {
+            this.#modeBeforeAb = p.loopMode;
+            p.loopMode = 'one';
+        }
+    }
+
+    /** Set A at `time` (seconds); a B at or before it is dropped. */
+    setLoopStartAt(time) {
+        const p = this.player;
+        p.loopStart = time;
         if (p.loopEnd !== null && p.loopStart >= p.loopEnd) {
             p.loopEnd = null;
         }
-        if (p.loopMode !== 'one') p.loopMode = 'one';
+        this.#enterAb();
         p.announce?.loop();
         Logger.log('Loop Start set:', p.loopStart);
     }
 
-    setLoopEnd() {
+    /** Set B at `time` (seconds); with no A yet, it becomes A. */
+    setLoopEndAt(time) {
         const p = this.player;
         if (p.loopStart === null) {
-            this.setLoopStart();
+            this.setLoopStartAt(time);
             return;
         }
-        if (p.currentTime <= p.loopStart) {
+        if (time <= p.loopStart) {
             Logger.warn('Loop End must be after Loop Start');
             return;
         }
-        p.loopEnd = p.currentTime;
-        if (p.loopMode !== 'one') p.loopMode = 'one';
+        p.loopEnd = time;
+        this.#enterAb();
         p.announce?.loop();
         Logger.log('Loop End set:', p.loopEnd);
     }
 
+    setLoopStart() { this.setLoopStartAt(this.player.currentTime); }
+
+    setLoopEnd() { this.setLoopEndAt(this.player.currentTime); }
+
+    /** Clear the A-B region, back to the mode that was on before it. */
     clearLoopMarkers() {
         const p = this.player;
         p.loopStart = null;
         p.loopEnd = null;
+        if (this.#modeBeforeAb !== null && p.loopMode === 'one') p.loopMode = this.#modeBeforeAb;
+        this.#modeBeforeAb = null;
         p.announce?.loop();
     }
 
     resetLoop() {
         const p = this.player;
+        this.#modeBeforeAb = null;
         p.loopStart = null;
         p.loopEnd = null;
         p.loopMode = 'off';
         p.announce?.loop();
     }
 
-    toggleLoopMode() {
+    /** The playlist's loop button: off, one video, the playlist, off. Drops an A-B region. */
+    cycleLoopMode() {
         const p = this.player;
-        if (p.loopStart !== null || p.loopEnd !== null) {
-            p.loopStart = null;
-            p.loopEnd = null;
-        }
-        p.announce?.loop();
+        this.#modeBeforeAb = null;
+        p.setLoop(NEXT_MODE[p.loopMode] ?? 'off', null, null);
     }
 
     toggleLoopPanel() {
@@ -65,7 +94,7 @@ export class PlayerLoopControl {
     }
 
     /**
-     * Draw the loop button, panel and the A-B markers on the progress bar.
+     * Draw the bar's A-B button, panel and the A-B markers on the progress bar.
      * Called by the UI on loopmodechange and durationchange (the markers are
      * placed as a share of the duration), not by the core.
      */
@@ -74,37 +103,11 @@ export class PlayerLoopControl {
         const btn = p.ui.loopBtn;
         if (!btn) return;
 
-        const use = btn.querySelector('use');
-        const hasAbLoop = p.loopStart !== null && p.loopEnd !== null;
-
-        if (p.loopMode === 'off') {
-            btn.style.color = '';
-            btn.setAttribute('aria-label', 'Loop Mode: Off');
-            use.setAttribute('href', 'assets/icons/sprite.svg#icon-loop');
-        } else if (p.loopMode === 'playlist') {
-            btn.style.color = 'var(--accent-primary)';
-            btn.setAttribute('aria-label', 'Loop Mode: Playlist');
-            use.setAttribute('href', 'assets/icons/sprite.svg#icon-loop-playlist');
-        } else if (p.loopMode === 'one') {
-            btn.style.color = 'var(--accent-primary)';
-            if (hasAbLoop) {
-                btn.setAttribute('aria-label', 'Loop Mode: A-B');
-                use.setAttribute('href', 'assets/icons/sprite.svg#icon-loop-ab');
-            } else {
-                btn.setAttribute('aria-label', 'Loop Mode: One');
-                use.setAttribute('href', 'assets/icons/sprite.svg#icon-loop-one');
-            }
-        }
-
-        if (p.ui.loopModeRadios) {
-            p.ui.loopModeRadios.forEach(radio => {
-                radio.checked = radio.value === p.loopMode;
-            });
-        }
-
-        if (p.ui.loopAbSection) {
-            p.ui.loopAbSection.style.display = p.loopMode === 'one' ? 'block' : 'none';
-        }
+        // The bar's button is the A-B region only; the mode is the playlist's.
+        const abOn = p.loopMode === 'one' && (p.loopStart !== null || p.loopEnd !== null);
+        btn.style.color = abOn ? 'var(--accent-primary)' : '';
+        btn.setAttribute('aria-label', abOn ? 'A-B loop: on' : 'A-B loop');
+        btn.querySelector('use')?.setAttribute('href', 'assets/icons/sprite.svg#icon-loop-ab');
 
         if (p.ui.loopStartInput) {
             p.ui.loopStartInput.value = p.loopStart !== null ? formatTime(p.loopStart) : '';

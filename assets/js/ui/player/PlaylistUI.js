@@ -3,6 +3,7 @@ import { ElectronHelper } from '../../shared/platform/ElectronHelper.js';
 import { UrlUploadMenu } from "../menus/features/UrlUploadMenu.js";
 import { JobTray } from './JobTray.js';
 import { EditPanel } from './EditPanel.js';
+import { Toast } from '../../shared/utils/Toast.js';
 
 /**
  * Playlist UI Helper
@@ -75,6 +76,7 @@ export class PlaylistUI {
         this._setupSearch(header);
         this._setupToolsButton(header);
         this._setupScrollToPlaying(header);
+        this._setupLoopButton(header);
     }
 
     /**
@@ -233,6 +235,39 @@ export class PlaylistUI {
                 this.playlist.scrollToPlaying();
             });
         }
+    }
+
+    /**
+     * The loop button: off, this video, the whole playlist. In the header, not
+     * the player bar, so it is there for YouTube videos too, which hide the
+     * bar; the bar keeps only the A-B region (PlayerLoopControl).
+     * @private
+     * @param {HTMLElement} header
+     */
+    _setupLoopButton(header) {
+        const btn = /** @type {HTMLButtonElement|null} */ (header.querySelector('#mb-playlist-loop'));
+        const player = this.playlist.player;
+        if (!btn || !player?.loop) return;
+        const STATES = {
+            off: { label: 'Loop: off', icon: 'icon-loop' },
+            one: { label: 'Loop: this video', icon: 'icon-loop-one' },
+            ab: { label: 'Loop: A-B region (set in the player bar)', icon: 'icon-loop-ab' },
+            playlist: { label: 'Loop: whole playlist', icon: 'icon-loop-playlist' },
+        };
+        const render = () => {
+            const ab = player.loopMode === 'one' && (player.loopStart !== null || player.loopEnd !== null);
+            const state = ab ? STATES.ab : STATES[player.loopMode] ?? STATES.off;
+            btn.title = state.label;
+            btn.setAttribute('aria-label', state.label);
+            btn.classList.toggle('is-looping', player.loopMode !== 'off');
+            btn.querySelector('use')?.setAttribute('href', `assets/icons/sprite.svg#${state.icon}`);
+        };
+        btn.addEventListener('click', () => {
+            player.loop.cycleLoopMode();
+            Toast.show(STATES[player.loopMode]?.label ?? 'Loop: off', 1500);
+        });
+        player.on('loopmodechange', render);
+        render();
     }
 
     /**
