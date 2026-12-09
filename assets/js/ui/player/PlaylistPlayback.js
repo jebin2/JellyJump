@@ -127,6 +127,22 @@ export const PlaylistPlayback = {
     },
 
     /**
+     * Put the item on the lock screen's media card (core/playback/NowPlaying.js):
+     * its title, and its thumbnail or the app's icon. Called again once a
+     * thumbnail is captured.
+     * @param {{title?: string, thumbnail?: string}} video
+     * @private
+     */
+    _showNowPlaying(video) {
+        this.player?.nowPlaying?.setMetadata({
+            title: video.title || 'Untitled',
+            artist: 'JellyJump',
+            artwork: video.thumbnail || null,
+            fallbackArtwork: new URL('icon-512.png', document.baseURI).href,
+        });
+    },
+
+    /**
      * Whether this is still the chosen item. Loading takes a while, and another
      * may have been chosen meanwhile: the rest of this one's steps -- play, its
      * thumbnail, its duration -- would then be done to that one.
@@ -265,6 +281,7 @@ export const PlaylistPlayback = {
 
             this.activeIndex = index;
             window.dispatchEvent(new CustomEvent(ITEM_SELECTED_EVENT, { detail: { index, item: video } }));
+            this._showNowPlaying(video);
 
             // INSTANT FEEDBACK: Update UI immediately
             this._updateUI();

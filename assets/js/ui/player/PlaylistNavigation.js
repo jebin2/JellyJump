@@ -92,9 +92,11 @@ export class PlaylistNavigation {
      * Update player's native navigation button states
      */
     updatePlayerNavigationState() {
-        if (this.playlist.player?.ui) {
-            updatePlayerNavigationButtons(this.playlist.player, this._canGoPrevious(), this._canGoNext());
+        const player = this.playlist.player;
+        if (player?.ui) {
+            updatePlayerNavigationButtons(player, this._canGoPrevious(), this._canGoNext());
         }
+        player?.nowPlaying?.setNavigation(this._canGoPrevious(), this._canGoNext());
     }
 
     /**

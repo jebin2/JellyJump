@@ -9,6 +9,7 @@ import '../shared/media/MediaBunny.js'; // registers the codec plugins
 import { Settings } from '../shared/settings/Settings.js';
 import { PlayerOverrides } from './PlayerOverrides.js';
 import { ScreenWakeLock } from './playback/ScreenWakeLock.js';
+import { NowPlaying } from './playback/NowPlaying.js';
 import { onPlayerEvent, offPlayerEvent, triggerPlayerEvent, clearPlayerEvents } from './PlayerEvents.js';
 import {
     PLAYER_CONFIG,
@@ -75,6 +76,8 @@ export class CorePlayer {
         this.canvas = null;
         this.ctx = null;
         this._wakeLock = new ScreenWakeLock();
+        /** The lock screen's and Control Center's media card (Media Session). */
+        this.nowPlaying = new NowPlaying(this);
         this.isPlaying = false;
         this.currentTime = 0;
         this.duration = 0;
@@ -263,6 +266,7 @@ export class CorePlayer {
         // A reset is the end of playback, not a step between two videos, so
         // the kept-alive embed goes with it.
         teardownPlayerYouTube(this);
+        this.nowPlaying?.clear();
         return resetPlayer(this);
     }
     /** Blank the picture and the bar before the next item loads. */
@@ -526,6 +530,8 @@ export class CorePlayer {
 
         this._wakeLock?.destroy();
         this._wakeLock = null;
+        this.nowPlaying?.destroy();
+        this.nowPlaying = null;
 
         clearPlayerEvents(this);
 

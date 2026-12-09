@@ -186,6 +186,7 @@ export const PlaylistMetadata = {
                 video.thumbnail = canvas.toDataURL('image/jpeg', 0.7);
 
                 this._updateItemUI(video);
+                if (this._isPlayingItem(video)) this._showNowPlaying(video);
                 this.save();
                 Logger.log(`[Playlist] Captured thumbnail via render loop for: ${video.title}`);
 

@@ -29,7 +29,7 @@ import { acquireViteServer } from './lib/vite-server.mjs';
 const ROOT = join(import.meta.dirname, '..');
 
 const QUICK = [
-    'audio-track-label-test', 'playlist-kind-test', 'subtitle-scan-test', 'subtitle-vtt-test',
+    'audio-track-label-test', 'playlist-kind-test', 'now-playing-test', 'subtitle-scan-test', 'subtitle-vtt-test',
     'css-token-test', 'signal-codec-test', 'connection-report-test', 'viewer-view-test',
     'live-schedule-test', 'linklist-test', 'linklist-scan-test', 'youtube-url-test', 'youtube-embed-test',
     'html-escape-test', 'camera-effects-test', 'sticker-test', 'decoration-test', 'recording-clock-test',
