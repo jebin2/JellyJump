@@ -55,6 +55,7 @@ export class NowPlaying {
             : (this.session && (env.useAnchor ?? isIOSDevice(nav))
                 ? new SilentAudioAnchor({
                     onActive: () => this._reapplySession(),
+                    onWrap: () => this._sync(),
                     onExternalPause: () => { if (this.player.isPlaying) this.player.pause(); },
                 })
                 : null);
@@ -109,10 +110,12 @@ export class NowPlaying {
      * @param {boolean} canPrevious @param {boolean} canNext
      */
     setNavigation(canPrevious, canNext) {
-        this._nav = { canPrevious: Boolean(canPrevious), canNext: Boolean(canNext) };
+        const nextNav = { canPrevious: Boolean(canPrevious), canNext: Boolean(canNext) };
+        const changed = nextNav.canPrevious !== this._nav.canPrevious || nextNav.canNext !== this._nav.canNext;
+        this._nav = nextNav;
         if (!this.session) return;
         const hasTracks = this._nav.canPrevious || this._nav.canNext;
-        Logger.log(`[NowPlaying] setNavigation prev=${this._nav.canPrevious} next=${this._nav.canNext}`);
+        if (changed) Logger.log(`[NowPlaying] setNavigation prev=${this._nav.canPrevious} next=${this._nav.canNext}`);
         if (hasTracks) {
             this._setSkipHandlers(false);
             this._handle('previoustrack', this._nav.canPrevious ? () => {

@@ -48,7 +48,7 @@ import { AudioBufferQueue } from './audio/AudioBufferQueue.js';
 import { ReversePlayback } from './playback/ReversePlayback.js';
 import { PlayerTiming } from './PlayerTiming.js';
 import { PlayerStateEvents } from './PlayerStateEvents.js';
-import { skipBufferWait } from './playback/BufferingGuard.js';
+import { skipBufferWait, isPlayerStalled } from './playback/BufferingGuard.js';
 
 export class CorePlayer {
     /**
@@ -124,6 +124,11 @@ export class CorePlayer {
         // first play is kept.
         this.audioEqualizer = this.config.controls.equalizer ? new AudioEqualizer() : null;
         this.audio = new AudioSession(this.audioEqualizer);
+        this.audio.onExternalSuspend = (state) => {
+            if (!this.isPlaying || isPlayerStalled(this)) return;
+            Logger.log(`[Audio] External ${state} — pausing player`);
+            this.pause();
+        };
         this.nextAudioTime = 0;
         this.currentAudioSource = null;
         this.activeSources = [];

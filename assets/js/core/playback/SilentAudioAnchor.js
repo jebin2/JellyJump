@@ -17,7 +17,7 @@
 import { Logger } from '../../shared/utils/Logger.js';
 
 /** Duration (seconds) of the generated silent WAV loop; long enough to rarely wrap. */
-const SILENT_SECONDS = 10;
+const SILENT_SECONDS = 30;
 /** Sample rate (Hz) for the silent WAV; 8 kHz is the lowest rate CoreAudio accepts cleanly. */
 const SAMPLE_RATE = 8000;
 
@@ -73,6 +73,7 @@ export class SilentAudioAnchor {
     /**
      * @param {{
      *   onActive?: () => void,
+     *   onWrap?: () => void,
      *   onExternalPause?: () => void,
      *   createAudio?: () => any,
      *   createUrl?: () => string | null,
@@ -81,6 +82,7 @@ export class SilentAudioAnchor {
      */
     constructor(options = {}) {
         this._onActive = options.onActive ?? null;
+        this._onWrap = options.onWrap ?? options.onActive ?? null;
         this._onExternalPause = options.onExternalPause ?? null;
         this._createAudio = options.createAudio ?? (() => (typeof document !== 'undefined' ? document.createElement('audio') : null));
         this._createUrl = options.createUrl ?? (() => createSilentWavUrl());
@@ -92,7 +94,7 @@ export class SilentAudioAnchor {
         this._isActive = false;
         this._suppressPause = false;
         this._onPlayingBound = () => this._onActive?.();
-        this._onSeekedBound = () => this._onActive?.();
+        this._onSeekedBound = () => { if (this._isActive) this._onWrap?.(); };
         this._onPauseBound = () => {
             if (this._suppressPause || !this._isActive) return;
             this._isActive = false;

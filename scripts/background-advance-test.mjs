@@ -192,6 +192,42 @@ console.log('\nplayPlayer resumes interrupted iOS AudioContext synchronously');
     player.isPlaying = false;
 }
 
+console.log('\nAudioSession distinguishes OS external suspend from our own suspend()');
+{
+    let stateListener = null;
+    const fakeCtx = {
+        sampleRate: 44100,
+        state: 'running',
+        destination: {},
+        createGain() { return { gain: { value: 1 }, connect() {} }; },
+        addEventListener(e, fn) { if (e === 'statechange') stateListener = fn; },
+        async suspend() { this.state = 'suspended'; stateListener?.(); },
+    };
+    const origWindow = globalThis.window;
+    globalThis.window = /** @type {any} */ ({ AudioContext: function FakeAudioContext() { return fakeCtx; } });
+    try {
+        const session = new AudioSession();
+        const externalStates = [];
+        session.onExternalSuspend = (s) => externalStates.push(s);
+        session.open(44100, 1);
+
+        // App-initiated suspend must NOT trigger onExternalSuspend.
+        await session.suspend();
+        check(externalStates.length === 0, 'self-initiated suspend does not fire onExternalSuspend');
+
+        // OS-initiated suspend / interruption (e.g. iOS lock-screen Pause) MUST trigger it.
+        fakeCtx.state = 'running';
+        fakeCtx.state = 'suspended';
+        stateListener?.();
+        check(externalStates.length === 1 && externalStates[0] === 'suspended', 'OS suspend fires onExternalSuspend');
+        fakeCtx.state = 'interrupted';
+        stateListener?.();
+        check(externalStates.length === 2 && externalStates[1] === 'interrupted', 'OS interruption fires onExternalSuspend');
+    } finally {
+        globalThis.window = origWindow;
+    }
+}
+
 console.log('\naudio EOF + last source onended advances with zero rAF ticks');
 {
     const ctx = makeAudioContext(10);

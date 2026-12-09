@@ -48,10 +48,18 @@ export class AudioSession {
      * @type {GainNode | null}
      */
     #mix = null;
+    /** True while suspend() was requested by JellyJump itself (not the OS). */
+    #suspending = false;
 
     /** @param {import('./AudioEqualizer.js').AudioEqualizer | null} [equalizer] */
     constructor(equalizer = null) {
         this.equalizer = equalizer;
+        /**
+         * Called when the browser/OS suspends or interrupts the AudioContext
+         * externally (e.g. iOS lock-screen Pause or phone call).
+         * @type {((state: string) => void) | null}
+         */
+        this.onExternalSuspend = null;
     }
 
     /**
@@ -96,7 +104,13 @@ export class AudioSession {
         this.#context = context;
         const sessionType = /** @type {any} */ (navigator).audioSession?.type ?? 'none (not iOS Safari)';
         Logger.log(`[Audio] context opened: ${context.sampleRate} Hz, state ${context.state}, audio session ${sessionType}`);
-        context.addEventListener('statechange', () => Logger.log(`[Audio] context state: ${context.state}`));
+        context.addEventListener('statechange', () => {
+            Logger.log(`[Audio] context state: ${context.state}`);
+            if (this.#context !== context || this.#suspending) return;
+            if (context.state === 'suspended' || context.state === 'interrupted') {
+                this.onExternalSuspend?.(context.state);
+            }
+        });
 
         this.#gain = context.createGain();
         this.#mix = context.createGain();
@@ -126,7 +140,12 @@ export class AudioSession {
     /** Hold the clock, if it is running. */
     async suspend() {
         if (this.#context?.state !== 'running') return;
-        await this.#context.suspend();
+        this.#suspending = true;
+        try {
+            await this.#context.suspend();
+        } finally {
+            this.#suspending = false;
+        }
     }
 
     /** Close the context; the next `open` makes a new one. */
