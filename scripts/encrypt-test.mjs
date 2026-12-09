@@ -13,13 +13,9 @@
  *
  * Usage: node scripts/encrypt-test.mjs
  */
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { startCoverage, saveCoverage } from './lib/coverage.mjs';
-
-const ROOT = resolve(import.meta.dirname, '..');
-const PORT = Number(process.env.PORT || 8188);
+import { acquireViteServer } from './lib/vite-server.mjs';
 const PASSWORD = 'open-sesame';
 const HINT = 'say friend';
 
@@ -274,24 +270,7 @@ try {
     process.exit(1);
 }
 
-const origin = `http://127.0.0.1:${PORT}`;
-// Bound to the address it is reached on: left to "localhost", vite can
-// listen on ::1 alone (as on GitHub's runners), where 127.0.0.1 never answers.
-// BROWSER=none stops it opening the page, as the config asks it to.
-// Its own process group, so stopping it stops vite too and not only npx:
-// a vite left behind kept the port, and the next run met it shutting down.
-const vite = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
-    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, BROWSER: 'none' }, detached: true,
-});
-const stopVite = () => { try { process.kill(-vite.pid, 'SIGTERM'); } catch { vite.kill(); } };
-let viteOutput = '';
-vite.stdout.on('data', (d) => { viteOutput += d; });
-vite.stderr.on('data', (d) => { viteOutput += d; });
-if (!await waitForServer(origin)) {
-    console.error(`vite did not come up on :${PORT}\n${viteOutput.trim()}`);
-    stopVite();
-    process.exit(1);
-}
+const { origin, stop: stopVite } = await acquireViteServer();
 
 const browser = await chromium.launch({
     executablePath: browserPath,

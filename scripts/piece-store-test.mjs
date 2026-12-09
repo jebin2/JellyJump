@@ -6,6 +6,7 @@
  *
  *   node scripts/piece-store-test.mjs
  */
+import { mock } from 'node:test';
 import { PieceStore, remoteFileKey, hashKey } from '../assets/js/shared/media/buffer/PieceStore.js';
 import { MemoryBackend } from '../assets/js/shared/media/buffer/MemoryBackend.js';
 import { Downloader } from '../assets/js/shared/media/buffer/Downloader.js';
@@ -18,6 +19,43 @@ function check(name, ok, detail = '') {
     else { failed++; console.log(`  FAIL  ${name}${detail ? ` -- ${detail}` : ''}`); }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Run a timer-heavy section on a deterministic virtual clock (setTimeout,
+ * setInterval, Date.now and performance.now) so multi-second waits run in ms.
+ */
+async function withFakeClock(fn) {
+    const realPerfNow = performance.now.bind(performance);
+    mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
+    performance.now = () => Date.now();
+    const tick = async (ms, step = 50) => {
+        for (let left = ms; left > 0; left -= step) {
+            mock.timers.tick(Math.min(step, left));
+            await Promise.resolve();
+            await Promise.resolve();
+        }
+    };
+    const settle = async (promise, step = 10) => {
+        let done = false;
+        let result;
+        let error;
+        let rejected = false;
+        promise.then((v) => { result = v; done = true; }, (e) => { error = e; rejected = true; done = true; });
+        while (!done) {
+            mock.timers.tick(step);
+            await Promise.resolve();
+            await Promise.resolve();
+        }
+        if (rejected) throw error;
+        return result;
+    };
+    try {
+        return await fn({ tick, settle });
+    } finally {
+        performance.now = realPerfNow;
+        mock.timers.reset();
+    }
+}
 
 const PIECE = 1000;
 
@@ -299,7 +337,7 @@ console.log('\nletting go\n');
 }
 
 console.log('\nwhat the seek bar shades\n');
-{
+await withFakeClock(async ({ tick }) => {
     const data = bytesOf(9500, 9);
     const server = fakeServer({ 'https://h/s.mkv': { bytes: data, etag: '"v1"' } });
     const store = makeStore(server);
@@ -335,13 +373,13 @@ console.log('\nwhat the seek bar shades\n');
         && JSON.stringify(events[0].ranges) === '[[0,30]]', JSON.stringify(events));
     await file.ensure(3);
     await file.ensure(4);
-    await sleep(THROTTLE_MS + 50);
+    await tick(THROTTLE_MS + 50);
     check('and again as pieces come, once for several', events.length === 2
         && JSON.stringify(events[1].ranges) === '[[0,60]]', JSON.stringify(events));
     stopDownloadedRanges(player);
     check('cleared when the media is let go', events.length === 3 && events[2].ranges.length === 0);
     await file.ensure(6);
-    await sleep(THROTTLE_MS + 50);
+    await tick(THROTTLE_MS + 50);
     check('and no longer follows the file', events.length === 3);
     stopDownloadedRanges(player);
     check('let go twice: announced once', events.length === 3);
@@ -350,10 +388,10 @@ console.log('\nwhat the seek bar shades\n');
     watchDownloadedRanges(local);
     check('a file not played through the buffer shows none', events.length === 4 && events[3].ranges.length === 0);
     file.close();
-}
+});
 
 console.log('\nbytes to time, from where the player reads\n');
-{
+await withFakeClock(async ({ tick }) => {
     // A file whose bytes do not follow time evenly, as on a device: 76.5% of the time at 79.2% of the bytes.
     const clock = new ByteClock(1000);
     check('without points, a byte\'s share of the size', clock.timeAt(500, 100) === 50);
@@ -383,37 +421,37 @@ console.log('\nbytes to time, from where the player reads\n');
     check('before any point, not shown (by the share of the file it would be 90 s away on the device)',
         events.at(-1).ranges.length === 0, JSON.stringify(events.at(-1).ranges));
     downloader.jumpTo = 7;                                   // a seek settling: not a point
-    await sleep(SAMPLE_MS * 2 + THROTTLE_MS + 100);
+    await tick(SAMPLE_MS * 2 + THROTTLE_MS + 100);
     check('no point while a seek settles', events.length === 1, `${events.length}`);
     downloader.jumpTo = null;
-    await sleep(SAMPLE_MS * 2 + THROTTLE_MS + 100);         // paused, neither moving: a point
+    await tick(SAMPLE_MS * 2 + THROTTLE_MS + 100);           // paused, neither moving: a point
     const placed = events.at(-1).ranges[0];
     check('paused and steady, the read position places the shading at the playhead',
         placed[0] >= 76.5 && placed[0] - 76.5 < 2 && placed[1] === 100, JSON.stringify(placed));
     const count = events.length;
-    await sleep(SAMPLE_MS * 2 + 100);
+    await tick(SAMPLE_MS * 2 + 100);
     check('and paused, it is not redrawn every second', events.length === count, `${events.length - count} more`);
 
     // Playing: the time moves with the clock, the reads with it.
     player.isPlaying = true;
     const started = performance.now();
-    const tick = setInterval(() => {
+    const interval = setInterval(() => {
         player.currentTime = 76.5 + (performance.now() - started) / 1000;
         downloader.readByte = 7920 + Math.round((performance.now() - started) / 1000 * 30);
     }, 50);
-    await sleep(SAMPLE_MS * 3);
+    await tick(SAMPLE_MS * 3);
     check('playing on at the clock\'s pace, points are taken', events.length > count);
-    clearInterval(tick);
-    await sleep(THROTTLE_MS + 100);
+    clearInterval(interval);
+    await tick(THROTTLE_MS + 100);
     const before = events.at(-1).ranges[0];
     player.currentTime = 20;                                // a jump in time between samples: not steady
-    await sleep(SAMPLE_MS * 2 + THROTTLE_MS + 100);
+    await tick(SAMPLE_MS * 2 + THROTTLE_MS + 100);
     const after = events.at(-1).ranges[0];
     check('a jump between two samples is not a point (the shading stays where it was)',
         JSON.stringify(after) === JSON.stringify(before), `${JSON.stringify(before)} → ${JSON.stringify(after)}`);
     stopDownloadedRanges(player);
     file.close();
-}
+});
 
 console.log('\nthe budget\n');
 {
@@ -526,14 +564,14 @@ console.log('\nwhat survives a reload\n');
 }
 
 console.log('\nthe link\n');
-{
+await withFakeClock(async ({ settle }) => {
     const server = fakeServer({ 'https://h/r.mp4': { bytes: bytesOf(800000), etag: '"v1"' } });
     server.chunk = 10000;
     server.delay = 30;
     const store = new PieceStore({ backend: new MemoryBackend(), budget: 1e9, fetchFn: server.fetch, pieceSize: 100000 });
-    const file = await store.open({ url: 'https://h/r.mp4', key: 'kr' });
+    const file = await settle(store.open({ url: 'https://h/r.mp4', key: 'kr' }));
     check('no rate before anything is fetched', file.linkRate() === null);
-    for (let i = 0; i < 4; i++) await file.ensure(i);
+    for (let i = 0; i < 4; i++) await settle(file.ensure(i));
     const rate = file.linkRate();
     // 10 KB every ~30 ms is ~330 KB/s, over more than the second it needs;
     // timers are coarse, so a wide band.
@@ -541,11 +579,11 @@ console.log('\nthe link\n');
     // The link drops: a few seconds later the measure says so, not the
     // fast seconds before it.
     server.delay = 200;                // 10 KB every 200 ms: 50 KB/s
-    for (let i = 4; i < 8; i++) await file.ensure(i);
+    for (let i = 4; i < 8; i++) await settle(file.ensure(i));
     const dropped = file.linkRate();
     check('when the link drops, the measure follows within seconds', dropped < 100000, `${Math.round(dropped)} B/s`);
     file.close();
-}
+});
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -10,13 +10,9 @@
  *
  *   node scripts/piece-store-opfs-test.mjs
  */
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { startCoverage, saveCoverage } from './lib/coverage.mjs';
-
-const ROOT = resolve(import.meta.dirname, '..');
-const PORT = Number(process.env.PORT || 8191);
+import { acquireViteServer } from './lib/vite-server.mjs';
 
 let pass = 0, fail = 0;
 const check = (ok, label, detail = '') => {
@@ -205,19 +201,7 @@ async function run(context, origin) {
     await saveCoverage(page, 'piece-store-opfs-test');
 }
 
-const origin = `http://127.0.0.1:${PORT}`;
-const vite = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
-    cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, BROWSER: 'none' }, detached: true,
-});
-const stopVite = () => { try { process.kill(-vite.pid, 'SIGTERM'); } catch { vite.kill(); } };
-let viteOutput = '';
-vite.stdout.on('data', (d) => { viteOutput += d; });
-vite.stderr.on('data', (d) => { viteOutput += d; });
-if (!await waitForServer(origin)) {
-    console.error(`vite did not come up on :${PORT}\n${viteOutput.trim()}`);
-    stopVite();
-    process.exit(1);
-}
+const { origin, stop: stopVite } = await acquireViteServer();
 
 const browser = await chromium.launch({ executablePath: browserPath, args: ['--no-sandbox', '--no-proxy-server'] });
 try {

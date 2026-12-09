@@ -47,18 +47,22 @@ if (!existsSync(join(DIST, 'player.html'))) {
 const video = await readFile(FIXTURE);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Bytes of the fixture already sent, across requests: the link is slow, not each request. */
-let sent = 0;
-/** When the shared link is next free (ms): requests made side by side share the rate. */
-let linkFreeAt = 0;
-async function takeTurn(bytes) {
+/** Per-run slow link state so both scenarios can run concurrently without sharing a link. */
+const links = new Map();
+function linkOf(key) {
+    let state = links.get(key);
+    if (!state) links.set(key, state = { sent: 0, linkFreeAt: 0 });
+    return state;
+}
+async function takeTurn(link, bytes) {
     const now = Date.now();
-    const at = Math.max(now, linkFreeAt);
-    linkFreeAt = at + (bytes / SLOW_BYTES_PER_SEC) * 1000;
+    const at = Math.max(now, link.linkFreeAt);
+    link.linkFreeAt = at + (bytes / SLOW_BYTES_PER_SEC) * 1000;
     await sleep(at - now);
 }
 /** The fixture with Range support, fast for its first FAST_BYTES and then at SLOW_BYTES_PER_SEC. */
-async function serveSlow(req, res) {
+async function serveSlow(req, res, linkKey) {
+    const link = linkOf(linkKey);
     const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
     const start = range ? Number(range[1]) : 0;
     const end = range && range[2] ? Math.min(Number(range[2]), video.length - 1) : video.length - 1;
@@ -75,10 +79,10 @@ async function serveSlow(req, res) {
     for (let at = start; at <= end; at += CHUNK) {
         if (res.destroyed) return;
         const piece = video.subarray(at, Math.min(at + CHUNK, end + 1));
-        if (sent > FAST_BYTES) await takeTurn(piece.length);
+        if (link.sent > FAST_BYTES) await takeTurn(link, piece.length);
         if (res.destroyed) return;
         res.write(piece);
-        sent += piece.length;
+        link.sent += piece.length;
     }
     res.end();
 }
@@ -86,7 +90,7 @@ async function serveSlow(req, res) {
 const server = createServer(async (req, res) => {
     try {
         const path = decodeURIComponent(req.url.split('?')[0]);
-        if (path === '/__slow__/stall-av.mp4') return serveSlow(req, res);
+        if (path.startsWith('/__slow__/')) return serveSlow(req, res, path);
         const file = join(DIST, path === '/' ? 'index.html' : path);
         if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
         const info = await stat(file);
@@ -120,21 +124,25 @@ const browser = await chromium.launch({
 });
 
 try {
-    const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    const openPage = async () => {
+        const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+        page.on('pageerror', (error) => errors.push(error.message));
+        // STALL_DEBUG=1 prints the player's own log (buffering, frame sync, audio).
+        if (process.env.STALL_DEBUG) {
+            page.on('console', (message) => {
+                const text = message.text();
+                if (/Buffering|FrameSync|Audio\]|Seek|Video way|Net:/.test(text)) console.log(`    [page] ${text.slice(0, 200)}`);
+            });
+        }
+        await page.goto(`${origin}/player.html${process.env.STALL_DEBUG ? '?debug=1' : ''}`);
+        await page.waitForFunction(() => !!window.player, null, { timeout: 60000 });
+        return page;
+    };
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    // STALL_DEBUG=1 prints the player's own log (buffering, frame sync, audio).
-    if (process.env.STALL_DEBUG) {
-        page.on('console', (message) => {
-            const text = message.text();
-            if (/Buffering|FrameSync|Audio\]|Seek|Video way|Net:/.test(text)) console.log(`    [page] ${text.slice(0, 200)}`);
-        });
-    }
-    await page.goto(`${origin}/player.html${process.env.STALL_DEBUG ? '?debug=1' : ''}`);
-    await page.waitForFunction(() => !!window.player, null, { timeout: 60000 });
+    const [page1, page2] = await Promise.all([openPage(), openPage()]);
 
     /** Play the file through from a fresh load; optionally seek once, after `seekAt` s of play. */
-    const playThrough = (url, seekAt = null, seekTo = null) => page.evaluate(async ({ url, seekAt, seekTo }) => {
+    const playThrough = (page, url, seekAt = null, seekTo = null) => page.evaluate(async ({ url, seekAt, seekTo }) => {
         const p = window.player;
         const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         const loadStart = performance.now();
@@ -190,8 +198,13 @@ try {
             + `worst lead of the clock over the picture ${run.worstLead.toFixed(2)} s, ${run.waits} waits for data\n`);
     };
 
+    const SEEK_TO = 6;
+    const [run, seekRun] = await Promise.all([
+        playThrough(page1, `${origin}/__slow__/run1.mp4`),
+        playThrough(page2, `${origin}/__slow__/run2.mp4`, 1, SEEK_TO),
+    ]);
+
     console.log(`\nplaying a 12 s file served at a quarter of its bitrate (after the first ${FAST_BYTES / 1024} KB)\n`);
-    const run = await playThrough(`${origin}/__slow__/stall-av.mp4?run=1`);
     report(run);
     check('it plays to the end', run.ended || run.at >= run.duration - 0.3, `at ${run.at.toFixed(2)} s`);
     check('it took longer than the video (it waited for data)', run.wallSec > run.duration + 2, `${run.wallSec.toFixed(1)} s`);
@@ -204,11 +217,7 @@ try {
     check('a few long waits rather than many short ones', run.waits <= 6, `${run.waits} waits`);
 
     // The case reported: a seek into a part not downloaded yet, then play on.
-    sent = 0;
-    linkFreeAt = 0;
-    const SEEK_TO = 6;
     console.log(`\nthe same, with a seek from 1 s to ${SEEK_TO} s once playing\n`);
-    const seekRun = await playThrough(`${origin}/__slow__/stall-av.mp4?run=2`, 1, SEEK_TO);
     report(seekRun);
     const afterSeek = (seekRun.duration - SEEK_TO) * 15;
     check('after the seek it plays to the end', seekRun.ended || seekRun.at >= seekRun.duration - 0.3, `at ${seekRun.at.toFixed(2)} s`);
@@ -219,8 +228,9 @@ try {
     // from it: they read frames from all over it and starved its playback.
     // Once the remote buffer keeps all of the file (this one is small) they
     // are made from its pieces, which reads nothing from the network.
-    sent = 0;
-    const thumbs = await page.evaluate(async () => {
+    const run2Link = linkOf('/__slow__/run2.mp4');
+    run2Link.sent = 0;
+    const thumbs = await page2.evaluate(async () => {
         const t = window.player.thumbnails;
         t.generationStarted = false;
         await t.startGeneration();
@@ -232,7 +242,7 @@ try {
     });
     await new Promise((r) => setTimeout(r, 500));
     check('seek-bar thumbnails never read a streamed file from the network',
-        sent === 0 && (thumbs.made === 0 || thumbs.complete), `${JSON.stringify(thumbs)}, ${sent} bytes read`);
+        run2Link.sent === 0 && (thumbs.made === 0 || thumbs.complete), `${JSON.stringify(thumbs)}, ${run2Link.sent} bytes read`);
     check('no uncaught errors', errors.length === 0, errors.join(' | '));
 } catch (error) {
     failed++;

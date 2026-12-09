@@ -32,5 +32,6 @@ scripts/fixtures/.tune-720p30.webm
 .env.local
 .env.*.local
 .coverage/
+.cache/
 scripts/demo/out/
 scripts/promo/out/

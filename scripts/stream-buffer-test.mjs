@@ -42,14 +42,18 @@ const video = await readFile(FIXTURE);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * The remote side. `rate` is bytes per second (0: as fast as it goes);
- * `mode` 'ranges' answers ranges, 'whole' ignores them (200), 'down' drops
- * every connection. Each request is recorded with its range, the bytes sent,
- * and whether the client closed it before the end.
+ * Per-path remote state so independent scenarios run concurrently in separate
+ * browser contexts without interfering with each other's rate, mode or log.
  */
-const remote = { rate: 0, mode: 'ranges', requests: [] };
+const remotes = new Map();
+function remoteFor(path) {
+    let state = remotes.get(path);
+    if (!state) remotes.set(path, state = { rate: 0, mode: 'ranges', requests: [] });
+    return state;
+}
 
-async function serveRemote(req, res) {
+async function serveRemote(req, res, path) {
+    const remote = remoteFor(path);
     const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
     if (remote.mode === 'down') { req.socket.destroy(); return; }
     const useRange = range && remote.mode === 'ranges';
@@ -84,7 +88,7 @@ async function serveRemote(req, res) {
 const server = createServer(async (req, res) => {
     try {
         const path = decodeURIComponent(req.url.split('?')[0]);
-        if (path.startsWith('/__remote__/')) return serveRemote(req, res);
+        if (path.startsWith('/__remote__/')) return serveRemote(req, res, path);
         const file = join(DIST, path === '/' ? 'index.html' : path);
         if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
         const info = await stat(file);
@@ -186,134 +190,164 @@ const playToEnd = (page, limitMs = 60000) => page.evaluate(async (limitMs) => {
 }, limitMs);
 
 try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const { page, errors } = await openPlayer(context);
-    const url = `${origin}/__remote__/film.mp4`;
-
-    console.log('\nplaying through the buffer, and downloading while paused\n');
-    remote.rate = 20 * 1024;   // a little under the video's bitrate
-    remote.requests.length = 0;
-    const opened = await load(page, url);
-    check('a remote file opens through the buffer', opened.buffered && opened.kind === 'opfs', JSON.stringify(opened));
-    const atLoad = keptBytes(await kept(page));
-    const pausedAt = Date.now();
-    let paused = atLoad;
-    // One request at a time at 20 KB/s: a 64 KB piece takes a few seconds.
-    while (paused < atLoad + 64 * 1024 && Date.now() - pausedAt < 15000) {
-        await sleep(250);
-        paused = keptBytes(await kept(page));
-    }
-    check('paused, it keeps downloading ahead', paused >= atLoad + 64 * 1024,
-        `${atLoad} → ${paused} bytes in ${((Date.now() - pausedAt) / 1000).toFixed(1)} s`);
-    await sleep(700);   // the seek bar is redrawn at most every half second
-    const shaded = await shadedOnSeekBar(page);
-    check('the seek bar shades what is downloaded', shaded.parts > 0 && shaded.share > 0, JSON.stringify(shaded));
-    check('never more than the store keeps', shaded.share <= shaded.kept + 0.01, JSON.stringify(shaded));
-
-    console.log('\na seek aborts the fetch it left behind\n');
-    // A window of 2 s ahead (the setting), so the 12 s file has pieces
-    // outside it; at a quarter of the bitrate each piece takes ~10 s.
-    await page.evaluate(() => localStorage.setItem('jj:buffer', JSON.stringify({ ahead: 2, behind: 1 })));
-    remote.rate = 6 * 1024;
-    remote.requests.length = 0;
-    await load(page, `${origin}/__remote__/seek.mp4`);
-    await page.evaluate(() => window.player.play());
-    // Playing, with the next piece on its way.
-    const inFlight = () => remote.requests.some((r) => r.range?.[0] > 0 && r.sent < r.range[1] - r.range[0] + 1 && !r.closedEarly);
-    for (let i = 0; i < 80 && !inFlight(); i++) await sleep(100);
-    const beforeSeek = remote.requests.length;
-    await page.evaluate(() => window.player.seek(10));
-    await sleep(1500);
-    const before = remote.requests.slice(0, beforeSeek);
-    check('the fetch in flight before the seek was closed', before.some((r) => r.closedEarly),
-        before.map((r) => `${r.range?.join('-')}${r.closedEarly ? ' closed' : ''}`).join(', '));
-    const newOnes = remote.requests.slice(beforeSeek);
-    check('and new requests start further on, where the seek landed',
-        newOnes.length > 0 && newOnes.every((r) => r.range && r.range[0] >= video.length * 0.4),
-        newOnes.map((r) => r.range?.join('-')).join(', '));
-    await page.evaluate(() => { window.player.pause(); localStorage.removeItem('jj:buffer'); });
-
-    console.log('\na wait sized to a slow link\n');
-    remote.rate = 4 * 1024;   // a sixth of the bitrate
-    remote.requests.length = 0;
-    await load(page, `${origin}/__remote__/slow.mp4`);
-    await page.evaluate(() => window.player.play());
-    // Long enough to measure the link, then the audio runs out.
-    const shown = await page.waitForFunction(() => {
-        const box = document.querySelector('.jellyjump-buffer-wait');
-        return box && !box.hidden && /Buffering… \d+:\d\d/.test(box.textContent) ? box.textContent.trim() : null;
-    }, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
-    check('it shows how long it waits, with Play now', !!shown && /Play now/.test(shown), String(shown));
-    await page.click('.jellyjump-buffer-wait-btn');
-    const skipped = await page.evaluate(async () => {
-        await new Promise((r) => setTimeout(r, 700));
-        const box = document.querySelector('.jellyjump-buffer-wait');
-        return { hidden: box.hidden, playing: window.player.isPlaying, loading: window.player.isLoading };
-    });
-    check('Play now goes on at once, and the line goes', skipped.hidden && skipped.playing, JSON.stringify(skipped));
-    await page.evaluate(() => window.player.pause());
-    remote.rate = 0;
-
-    console.log('\na seek back into what was downloaded\n');
-    remote.rate = 0;
-    await load(page, url);
-    const end = await playUntil(page, 11.5);
-    await page.evaluate(() => window.player.pause());
-    const have = await kept(page);
-    const startRange = have.find(([a]) => a === 0);
-    const count = remote.requests.length;
-    await page.evaluate(() => window.player.seek(1));
-    const after = await playUntil(page, 2.5, 10000);
-    await page.evaluate(() => window.player.pause());
-    const asked = remote.requests.slice(count).filter((r) => r.range && startRange && r.range[0] < startRange[1]);
-    check('plays it again', after >= 2.4, `played to ${after.toFixed(2)} s (had reached ${end.toFixed(2)} s)`);
-    check('without asking the server for any of it', !!startRange && asked.length === 0,
-        `kept ${JSON.stringify(have)}; asked ${asked.map((r) => r.range.join('-')).join(', ')}`);
-
-    console.log('\nafter a reload, with the server gone\n');
-    // Let it finish downloading the file, so the whole of it is kept.
-    for (let i = 0; i < 40 && keptBytes(await kept(page)) < video.length; i++) await sleep(250);
-    const whole = keptBytes(await kept(page));
-    check('the whole file ends up kept (it fits the budget)', whole === video.length, `${whole} of ${video.length}`);
-    await page.reload();
-    await page.waitForFunction(() => !!window.player, null, { timeout: 60000 });
-    remote.mode = 'down';
-    remote.requests.length = 0;
-    const reopened = await load(page, url);
-    check('it opens with the server unreachable', reopened.buffered && reopened.duration > 11, JSON.stringify(reopened));
-    const offline = await playToEnd(page, 30000);
-    check('and plays through from what was kept', offline.shown >= 150 && offline.at >= offline.duration - 0.3,
-        `${offline.shown} frames, to ${offline.at.toFixed(2)} s`);
-    const thumbs = await page.evaluate(async () => {
-        const t = window.player.thumbnails;
-        for (let i = 0; i < 100 && !(t.generator?.thumbnails?.length > 0 && !t.generator.isGenerating); i++) {
-            await new Promise((r) => setTimeout(r, 100));
+    const runScenario = async (fn, options = {}) => {
+        const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const { page, errors } = await openPlayer(context, options);
+        const log = [];
+        const record = (name, ok, detail = '') => log.push({ type: 'check', name, ok, detail });
+        const heading = (text) => log.push({ type: 'heading', text });
+        try {
+            await fn(page, { check: record, heading });
+            return { log, errors };
+        } finally {
+            await context.close();
         }
-        return t.generator?.thumbnails?.length ?? 0;
-    });
-    check('a file kept whole gets its seek-bar thumbnails, made from the pieces', thumbs > 0, `${thumbs} thumbnails`);
-    check('no request reached the server', remote.requests.length === 0, `${remote.requests.length}`);
-    remote.mode = 'ranges';
+    };
 
-    console.log('\na server that ignores ranges\n');
-    remote.mode = 'whole';
-    const plain = await load(page, `${origin}/__remote__/plain.mp4`);
-    check('is not buffered', !plain.buffered);
-    check('and its seek bar shades nothing', (await shadedOnSeekBar(page)).parts === 0);
-    const plainRun = await playToEnd(page, 30000);
-    check('but still plays, as before', plainRun.shown >= 150, `${plainRun.shown} frames`);
-    remote.mode = 'ranges';
+    const scenarios = await Promise.all([
+        // 1. Main lifecycle: download while paused -> seek back into kept bytes -> reload offline.
+        runScenario(async (page, { check: rec, heading }) => {
+            const path = '/__remote__/film.mp4';
+            const remote = remoteFor(path);
+            const url = `${origin}${path}`;
 
-    check('no uncaught errors', errors.length === 0, errors.join(' | '));
+            heading('playing through the buffer, and downloading while paused');
+            remote.rate = 20 * 1024;   // a little under the video's bitrate
+            const opened = await load(page, url);
+            rec('a remote file opens through the buffer', opened.buffered && opened.kind === 'opfs', JSON.stringify(opened));
+            const atLoad = keptBytes(await kept(page));
+            const pausedAt = Date.now();
+            let paused = atLoad;
+            while (paused < atLoad + 64 * 1024 && Date.now() - pausedAt < 15000) {
+                await sleep(250);
+                paused = keptBytes(await kept(page));
+            }
+            rec('paused, it keeps downloading ahead', paused >= atLoad + 64 * 1024,
+                `${atLoad} → ${paused} bytes in ${((Date.now() - pausedAt) / 1000).toFixed(1)} s`);
+            await sleep(700);   // the seek bar is redrawn at most every half second
+            const shaded = await shadedOnSeekBar(page);
+            rec('the seek bar shades what is downloaded', shaded.parts > 0 && shaded.share > 0, JSON.stringify(shaded));
+            rec('never more than the store keeps', shaded.share <= shaded.kept + 0.01, JSON.stringify(shaded));
 
-    console.log('\na browser without file storage\n');
-    const memoryContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const memoryPage = await openPlayer(memoryContext, { noDisk: true });
-    const inMemory = await load(memoryPage.page, `${origin}/__remote__/memory.mp4`);
-    check('the buffer keeps its pieces in memory', inMemory.buffered && inMemory.kind === 'memory', JSON.stringify(inMemory));
-    const memoryRun = await playToEnd(memoryPage.page, 30000);
-    check('and plays', memoryRun.shown >= 150, `${memoryRun.shown} frames`);
-    check('no uncaught errors there either', memoryPage.errors.length === 0, memoryPage.errors.join(' | '));
+            heading('a seek back into what was downloaded');
+            remote.rate = 0;
+            const end = await playUntil(page, 11.5);
+            await page.evaluate(() => window.player.pause());
+            const have = await kept(page);
+            const startRange = have.find(([a]) => a === 0);
+            const count = remote.requests.length;
+            await page.evaluate(() => window.player.seek(1));
+            const after = await playUntil(page, 2.5, 10000);
+            await page.evaluate(() => window.player.pause());
+            const asked = remote.requests.slice(count).filter((r) => r.range && startRange && r.range[0] < startRange[1]);
+            rec('plays it again', after >= 2.4, `played to ${after.toFixed(2)} s (had reached ${end.toFixed(2)} s)`);
+            rec('without asking the server for any of it', !!startRange && asked.length === 0,
+                `kept ${JSON.stringify(have)}; asked ${asked.map((r) => r.range.join('-')).join(', ')}`);
+
+            heading('after a reload, with the server gone');
+            for (let i = 0; i < 40 && keptBytes(await kept(page)) < video.length; i++) await sleep(250);
+            const whole = keptBytes(await kept(page));
+            rec('the whole file ends up kept (it fits the budget)', whole === video.length, `${whole} of ${video.length}`);
+            await page.reload();
+            await page.waitForFunction(() => !!window.player, null, { timeout: 60000 });
+            remote.mode = 'down';
+            remote.requests.length = 0;
+            const reopened = await load(page, url);
+            rec('it opens with the server unreachable', reopened.buffered && reopened.duration > 11, JSON.stringify(reopened));
+            const offline = await playToEnd(page, 30000);
+            rec('and plays through from what was kept', offline.shown >= 150 && offline.at >= offline.duration - 0.3,
+                `${offline.shown} frames, to ${offline.at.toFixed(2)} s`);
+            const thumbs = await page.evaluate(async () => {
+                const t = window.player.thumbnails;
+                for (let i = 0; i < 100 && !(t.generator?.thumbnails?.length > 0 && !t.generator.isGenerating); i++) {
+                    await new Promise((r) => setTimeout(r, 100));
+                }
+                return t.generator?.thumbnails?.length ?? 0;
+            });
+            rec('a file kept whole gets its seek-bar thumbnails, made from the pieces', thumbs > 0, `${thumbs} thumbnails`);
+            rec('no request reached the server', remote.requests.length === 0, `${remote.requests.length}`);
+        }),
+
+        // 2. A seek aborts the fetch it left behind.
+        runScenario(async (page, { check: rec, heading }) => {
+            const path = '/__remote__/seek.mp4';
+            const remote = remoteFor(path);
+            heading('a seek aborts the fetch it left behind');
+            await page.evaluate(() => localStorage.setItem('jj:buffer', JSON.stringify({ ahead: 2, behind: 1 })));
+            remote.rate = 6 * 1024;
+            await load(page, `${origin}${path}`);
+            await page.evaluate(() => window.player.play());
+            const inFlight = () => remote.requests.some((r) => r.range?.[0] > 0 && r.sent < r.range[1] - r.range[0] + 1 && !r.closedEarly);
+            for (let i = 0; i < 80 && !inFlight(); i++) await sleep(100);
+            const beforeSeek = remote.requests.length;
+            await page.evaluate(() => window.player.seek(10));
+            await sleep(1500);
+            const before = remote.requests.slice(0, beforeSeek);
+            rec('the fetch in flight before the seek was closed', before.some((r) => r.closedEarly),
+                before.map((r) => `${r.range?.join('-')}${r.closedEarly ? ' closed' : ''}`).join(', '));
+            const newOnes = remote.requests.slice(beforeSeek);
+            rec('and new requests start further on, where the seek landed',
+                newOnes.length > 0 && newOnes.every((r) => r.range && r.range[0] >= video.length * 0.4),
+                newOnes.map((r) => r.range?.join('-')).join(', '));
+            await page.evaluate(() => { window.player.pause(); localStorage.removeItem('jj:buffer'); });
+        }),
+
+        // 3. A wait sized to a slow link.
+        runScenario(async (page, { check: rec, heading }) => {
+            const path = '/__remote__/slow.mp4';
+            const remote = remoteFor(path);
+            heading('a wait sized to a slow link');
+            remote.rate = 4 * 1024;   // a sixth of the bitrate
+            await load(page, `${origin}${path}`);
+            await page.evaluate(() => window.player.play());
+            const shown = await page.waitForFunction(() => {
+                const box = document.querySelector('.jellyjump-buffer-wait');
+                return box && !box.hidden && /Buffering… \d+:\d\d/.test(box.textContent) ? box.textContent.trim() : null;
+            }, null, { timeout: 60000 }).then((h) => h.jsonValue()).catch(() => null);
+            rec('it shows how long it waits, with Play now', !!shown && /Play now/.test(shown), String(shown));
+            await page.click('.jellyjump-buffer-wait-btn');
+            const skipped = await page.evaluate(async () => {
+                await new Promise((r) => setTimeout(r, 700));
+                const box = document.querySelector('.jellyjump-buffer-wait');
+                return { hidden: box.hidden, playing: window.player.isPlaying, loading: window.player.isLoading };
+            });
+            rec('Play now goes on at once, and the line goes', skipped.hidden && skipped.playing, JSON.stringify(skipped));
+            await page.evaluate(() => window.player.pause());
+        }),
+
+        // 4. A server that ignores ranges.
+        runScenario(async (page, { check: rec, heading }) => {
+            const path = '/__remote__/plain.mp4';
+            const remote = remoteFor(path);
+            heading('a server that ignores ranges');
+            remote.mode = 'whole';
+            const plain = await load(page, `${origin}${path}`);
+            rec('is not buffered', !plain.buffered);
+            rec('and its seek bar shades nothing', (await shadedOnSeekBar(page)).parts === 0);
+            const plainRun = await playToEnd(page, 30000);
+            rec('but still plays, as before', plainRun.shown >= 150, `${plainRun.shown} frames`);
+        }),
+
+        // 5. A browser without file storage.
+        runScenario(async (page, { check: rec, heading }) => {
+            const path = '/__remote__/memory.mp4';
+            heading('a browser without file storage');
+            const inMemory = await load(page, `${origin}${path}`);
+            rec('the buffer keeps its pieces in memory', inMemory.buffered && inMemory.kind === 'memory', JSON.stringify(inMemory));
+            const memoryRun = await playToEnd(page, 30000);
+            rec('and plays', memoryRun.shown >= 150, `${memoryRun.shown} frames`);
+        }, { noDisk: true }),
+    ]);
+
+    const allErrors = [];
+    for (const s of scenarios) {
+        for (const entry of s.log) {
+            if (entry.type === 'heading') console.log(`\n${entry.text}\n`);
+            else check(entry.name, entry.ok, entry.detail);
+        }
+        allErrors.push(...s.errors);
+    }
+    check('no uncaught errors', allErrors.length === 0, allErrors.join(' | '));
 } catch (error) {
     failed++;
     console.log(`  FAIL  the run itself threw: ${error.stack || error.message}`);

@@ -85,8 +85,21 @@ const CANDIDATES=[process.env.CHROMIUM_PATH, process.env.CHROME_PATH,
 const browserPath=CANDIDATES.find(p=>existsSync(p));
 if(!browserPath){ console.error('No Chromium or Chrome found. Set CHROMIUM_PATH.'); process.exit(1); }
 const b=await chromium.launch({executablePath:browserPath,args:['--no-sandbox','--no-proxy-server','--autoplay-policy=no-user-gesture-required']});
+// Skip external STUN gathering on loopback peers (avoids ~5s GATHER_TIMEOUT_MS
+// per invite/answer); the dedicated srflx check below flips __useRealStun on.
+const fastIceScript = () => {
+  const Native = window.RTCPeerConnection;
+  window.RTCPeerConnection = function (cfg, ...rest) {
+    if (cfg && !window.__useRealStun) cfg = { ...cfg, iceServers: [] };
+    return new Native(cfg, ...rest);
+  };
+  window.RTCPeerConnection.prototype = Native.prototype;
+  Object.setPrototypeOf(window.RTCPeerConnection, Native);
+};
+const ctx = await b.newContext();
+await ctx.addInitScript(fastIceScript);
 
-const hostPage=await b.newPage();
+const hostPage=await ctx.newPage();
 const hostErr=[]; hostPage.on('pageerror',e=>hostErr.push(String(e).slice(0,140)));
 await hostPage.goto(`${origin}/player.html`);
 await hostPage.waitForFunction(()=>!!window.player,null,{timeout:60000});
@@ -117,7 +130,7 @@ check(invite.link.includes('#'), 'carried in the fragment, which never reaches a
 check(!invite.link.split('#')[0].includes(invite.code ?? '\u0000'), 'and not in the path or query');
 
 // ── a friend opens it in a different page ──
-const viewPage=await b.newPage();
+const viewPage=await ctx.newPage();
 const viewErr=[]; viewPage.on('pageerror',e=>viewErr.push(String(e).slice(0,140)));
 await viewPage.goto(invite.link);
 await viewPage.waitForFunction(()=>{
@@ -155,9 +168,11 @@ check(!accepted.error, `the host accepts the answer${accepted.error ? ': ' + acc
 
 // ── does the friend actually see it? ──
 await viewPage.waitForFunction(()=>{
-  const v=document.getElementById('video'); return v && v.videoWidth>0;
+  const v=document.getElementById('video');
+  const stage=document.getElementById('stage');
+  return v && v.videoWidth>0 && stage?.classList.contains('live');
 },null,{timeout:30000}).catch(()=>{});
-await viewPage.waitForTimeout(4000);
+await viewPage.waitForTimeout(300);
 const watching=await viewPage.evaluate(async()=>{
   const v=document.getElementById('video');
   const stage=document.getElementById('stage');
@@ -182,7 +197,7 @@ const beforePicture = await (async () => {
     const r = await window.player.watchParty.invite({ baseUrl: base });
     return { id: r.id, link: r.link };
   }, `${origin}/watch.html`);
-  const g = await b.newPage();
+  const g = await ctx.newPage();
   await g.goto(inv.link);
   await g.waitForFunction(() => {
     const c = document.getElementById('code'); return c && c.value.length > 0;
@@ -209,7 +224,7 @@ check(!beforePicture.focusable, 'and a keyboard cannot reach it');
 
 // ── fullscreen, which a viewer gets because it is not playback control ──
 await viewPage.click('#full');
-await viewPage.waitForTimeout(700);
+await viewPage.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).catch(() => {});
 const fsOn=await viewPage.evaluate(()=>{
   const v=document.getElementById('video');
   return { on: !!document.fullscreenElement, element: document.fullscreenElement?.id ?? null,
@@ -217,7 +232,7 @@ const fsOn=await viewPage.evaluate(()=>{
            fills: v.getBoundingClientRect().height > innerHeight*0.8, playing: !v.paused };
 });
 await viewPage.dblclick('#video');
-await viewPage.waitForTimeout(700);
+await viewPage.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }).catch(() => {});
 const fsOff=await viewPage.evaluate(()=>({ on: !!document.fullscreenElement,
   label: document.getElementById('full').getAttribute('aria-label'),
   playing: !document.getElementById('video').paused }));
@@ -257,14 +272,18 @@ const paused = isLiveSource ? null : await (async () => {
     const r = await window.player.watchParty.invite({ baseUrl: base });
     return { id: r.id, link: r.link };
   }, `${origin}/watch.html`);
-  const g = await b.newPage();
+  const g = await ctx.newPage();
   await g.goto(inv.link);
   await g.waitForFunction(() => {
     const c = document.getElementById('code'); return c && c.value.length > 0;
   }, null, { timeout: 40000 });
   const c = await g.evaluate(() => document.getElementById('code').value);
   await hostPage.evaluate(async code => window.player.watchParty.accept(code), c);
-  await g.waitForTimeout(6000);           // the host never presses play
+  await g.waitForFunction(() => {
+    const el = document.getElementById('video');
+    return el && el.videoWidth > 0;
+  }, null, { timeout: 10000 }).catch(() => {}); // the host never presses play
+  await g.waitForTimeout(200);
   const seen = await g.evaluate(() => {
     const el = document.getElementById('video');
     if (!el.videoWidth) return { w: 0, lit: 0 };
@@ -299,16 +318,16 @@ const reuse = await hostPage.evaluate(async base => {
   const r = await window.player.watchParty.invite({ baseUrl: base });
   return { id: r.id, link: r.link };
 }, `${origin}/watch.html`);
-const twoTabs = [];
-for (let i = 0; i < 2; i++) {
-  const t = await b.newPage();
+const twoTabs = await Promise.all([0, 1].map(async () => {
+  const t = await ctx.newPage();
   await t.goto(reuse.link);
   await t.waitForFunction(() => {
     const c = document.getElementById('code'); return c && c.value.length > 0;
   }, null, { timeout: 40000 });
-  twoTabs.push(await t.evaluate(() => document.getElementById('code').value));
+  const code = await t.evaluate(() => document.getElementById('code').value);
   await t.close();
-}
+  return code;
+}));
 const firstUse = await hostPage.evaluate(async code => {
   try { return { id: await window.player.watchParty.accept(code) }; }
   catch (e) { return { error: String(e.message) }; }
@@ -332,23 +351,21 @@ check(/own link/.test(secondUse.error ?? ''),
 // guess from arrival order, and guessing wrong does not raise anything --
 // setRemoteDescription accepts the mismatched answer and the connection simply
 // never completes. Measured: two of three friends on a black screen, no error.
-const many = [];
-for (let i = 0; i < 3; i++) {
-  many.push(await hostPage.evaluate(async base => {
-    const r = await window.player.watchParty.invite({ baseUrl: base });
-    return { id: r.id, link: r.link };
-  }, `${origin}/watch.html`));
-}
-const guests = [], guestCodes = [];
-for (const inv of many) {
-  const g = await b.newPage();
+const many = await Promise.all([0, 1, 2].map(() => hostPage.evaluate(async base => {
+  const r = await window.player.watchParty.invite({ baseUrl: base });
+  return { id: r.id, link: r.link };
+}, `${origin}/watch.html`)));
+const openedGuests = await Promise.all(many.map(async (inv) => {
+  const g = await ctx.newPage();
   await g.goto(inv.link);
   await g.waitForFunction(() => {
     const c = document.getElementById('code'); return c && c.value.length > 0;
   }, null, { timeout: 40000 });
-  guestCodes.push(await g.evaluate(() => document.getElementById('code').value));
-  guests.push(g);
-}
+  const code = await g.evaluate(() => document.getElementById('code').value);
+  return { g, code };
+}));
+const guests = openedGuests.map(x => x.g);
+const guestCodes = openedGuests.map(x => x.code);
 const routed = [];
 for (const idx of [2, 0, 1]) {            // deliberately not 0, 1, 2
   const r = await hostPage.evaluate(async code => {
@@ -360,7 +377,16 @@ for (const idx of [2, 0, 1]) {            // deliberately not 0, 1, 2
   // batch is numbered from two.
   routed.push({ guest: idx + 1, expected: many[idx].id, got: r.id ?? r.error });
 }
-await hostPage.waitForTimeout(5000);
+await Promise.all([
+  ...guests.map(g => g.waitForFunction(() => {
+    const v = document.getElementById('video');
+    return v && v.videoWidth > 0 && !v.paused;
+  }, null, { timeout: 15000 }).catch(() => {})),
+  hostPage.waitForFunction(ids => {
+    const all = window.player.watchParty.invites;
+    return ids.every(id => all.find(i => i.id === id)?.state === 'connected');
+  }, many.map(m => m.id), { timeout: 15000 }).catch(() => {}),
+]);
 const watchingAll = [];
 for (const g of guests) {
   watchingAll.push(await g.evaluate(() => {
@@ -431,7 +457,7 @@ const refused = await (async () => {
     const r = await window.player.watchParty.invite({ baseUrl: base });
     return r.link;
   }, `${origin}/watch.html`);
-  const g = await b.newPage();
+  const g = await ctx.newPage();
   await g.addInitScript(() => {
     const play = HTMLMediaElement.prototype.play;
     let touched = false;
@@ -468,12 +494,17 @@ await hostPage.waitForTimeout(400);
 // between two computers on one network and nowhere else. The srflx one is
 // what a friend on their own internet connects to.
 const candidateTypes = await hostPage.evaluate(async () => {
-  const party = window.player.watchParty;
-  const r = await party.invite({ baseUrl: location.origin + '/watch.html' });
-  // The description that was packed into the link, not the config it was asked
-  // for: what matters is which candidates actually ended up in the invitation.
-  const sdp = party._peers.get(r.id)?.connection.localDescription?.sdp || '';
-  return (sdp.match(/^a=candidate:.*$/gm) || []).map(l => (l.match(/typ (\w+)/) || [])[1]);
+  window.__useRealStun = true;
+  try {
+    const party = window.player.watchParty;
+    const r = await party.invite({ baseUrl: location.origin + '/watch.html' });
+    // The description that was packed into the link, not the config it was asked
+    // for: what matters is which candidates actually ended up in the invitation.
+    const sdp = party._peers.get(r.id)?.connection.localDescription?.sdp || '';
+    return (sdp.match(/^a=candidate:.*$/gm) || []).map(l => (l.match(/typ (\w+)/) || [])[1]);
+  } finally {
+    window.__useRealStun = false;
+  }
 });
 check(candidateTypes.includes('srflx'),
   `an invitation carries a candidate reachable from outside (${candidateTypes.join(', ') || 'none'})`);
