@@ -251,6 +251,7 @@ export class NowPlaying {
         const duration = Number(p.duration);
         if (p.isLive || !Number.isFinite(duration) || duration <= 0) {
             // A live stream has no end to put on a bar.
+            if (playing && !p.isLive) Logger.warn(`[NowPlaying] position cleared while playing: duration=${p.duration}`);
             this.reported = null;
             this._position(null);
             return;
@@ -259,7 +260,11 @@ export class NowPlaying {
         // Backwards plays at a negative rate, which the API refuses; the bar
         // then stands still and is corrected on the next drift.
         const rate = p.reverse?.active ? 0 : (Number(p.playbackRate) || 1);
+        const stateChanged = !this.reported || this.reported.playing !== playing;
         this._position({ duration, position, playbackRate: rate > 0 ? rate : 1 });
+        if (stateChanged) {
+            Logger.log(`[NowPlaying] sync state=${playing ? 'playing' : 'paused'} pos=${position.toFixed(1)}/${duration.toFixed(1)}s`);
+        }
         this.reported = { position, rate: playing ? rate : 0, at: this.now(), playing };
     }
 
@@ -306,7 +311,9 @@ export class NowPlaying {
         try {
             if (state) this.session.setPositionState(state);
             else this.session.setPositionState();
-        } catch { /* out of range or unsupported: the bar shows no times */ }
+        } catch (err) {
+            Logger.warn('[NowPlaying] setPositionState failed:', err?.message || err);
+        }
     }
 
     /** @param {string} action @param {((details: any) => void) | null} handler */
