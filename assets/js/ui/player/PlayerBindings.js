@@ -2,10 +2,11 @@ import { parseTime } from '../../shared/utils/mediaUtils.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { listenToPlayer } from './PlayerUIListeners.js';
 import {
-    syncPlayerFilterSliders, syncPlayerEqSliders, updatePlayerAudioButtonState,
+    syncPlayerEqSliders, updatePlayerAudioButtonState,
     togglePlayerFilterPanel, togglePlayerSpeedPanel, togglePlayerSubtitlePanel, togglePlayerAudioPanel,
 } from './PlayerPanels.js';
 import { togglePlayerFullscreen } from './PlayerShell.js';
+import { setupFilterPanel } from './FilterPanel.js';
 import { playerScrubStart } from '../../core/playback/PlaybackState.js';
 
 export function attachPlayerBindings(player) {
@@ -275,34 +276,9 @@ export function attachPlayerBindings(player) {
             slider.addEventListener('pointerup', () => slider.blur());
         });
 
-        // Colour presets (adjust the sliders)
-        player.container.querySelectorAll('.filter-preset-btn[data-preset]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                player.videoFilters.applyPreset(btn.dataset.preset);
-                syncPlayerFilterSliders(player);
-                btn.blur();
-            });
-        });
-
-        // Fun FX (toggle on/off, highlight the active one)
-        const fxButtons = player.container.querySelectorAll('.filter-fx-btn');
-        fxButtons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                player.videoFilters.applyEffect(btn.dataset.effect);
-                const active = player.videoFilters.effect;
-                fxButtons.forEach(b => b.classList.toggle('active', b.dataset.effect === active));
-                btn.blur();
-            });
-        });
-
-        // Stickers. Only offered while the camera is on, because that is the
-        // only path whose frames are drawn through the canvas the layer paints.
-        player.container.querySelectorAll('.sticker-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                player.stickers?.addEmoji(btn.dataset.sticker);
-                btn.blur();
-            });
-        });
+        // Everything else in the panel -- sets, looks, stickers, rain,
+        // frames -- is built and bound in one place.
+        setupFilterPanel(player);
 
         if (player.ui.stickerFileInput) {
             player.ui.stickerFileInput.addEventListener('change', async (e) => {
@@ -322,43 +298,6 @@ export function attachPlayerBindings(player) {
             });
         }
 
-        // Motion applies to the selected sticker; borders and rain are
-        // one-of-each, so the buttons behave as a toggle group.
-        const motionButtons = player.container.querySelectorAll('[data-motion]');
-        motionButtons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                player.stickers?.setMotion(btn.dataset.motion);
-                const active = player.stickers?.stickers.find(
-                    s => s.id === player.stickers.selectedId)?.motion;
-                motionButtons.forEach(b => b.classList.toggle('active', b.dataset.motion === active));
-                btn.blur();
-            });
-        });
-
-        const toggleGroup = (selector, attr, apply, current) => {
-            const buttons = player.container.querySelectorAll(selector);
-            buttons.forEach(btn => {
-                btn.addEventListener('click', () => {
-                    const key = btn.dataset[attr];
-                    apply(current() === key ? null : key);
-                    buttons.forEach(b => b.classList.toggle('active', b.dataset[attr] === current()));
-                    btn.blur();
-                });
-            });
-        };
-        toggleGroup('[data-border]', 'border',
-            v => player.decorations?.setBorder(v), () => player.decorations?.border);
-        toggleGroup('[data-rain]', 'rain',
-            v => player.decorations?.setRain(v), () => player.decorations?.rain);
-
-        if (player.ui.rainDensity) {
-            player.ui.rainDensity.addEventListener('input', (e) => {
-                const value = parseInt(e.target.value, 10);
-                player.decorations?.setDensity(value);
-                if (player.ui.densityValue) player.ui.densityValue.textContent = String(value);
-            });
-        }
-
         if (player.ui.stickerUrlAdd && player.ui.stickerUrlInput) {
             const addFromUrl = async () => {
                 const value = player.ui.stickerUrlInput.value.trim();
@@ -373,6 +312,7 @@ export function attachPlayerBindings(player) {
             };
             player.ui.stickerUrlAdd.addEventListener('click', addFromUrl);
             player.ui.stickerUrlInput.addEventListener('keydown', (e) => {
+                e.stopPropagation();
                 if (e.key !== 'Enter') return;
                 e.preventDefault();
                 addFromUrl();
@@ -381,14 +321,6 @@ export function attachPlayerBindings(player) {
 
         if (player.ui.stickerClearBtn) {
             player.ui.stickerClearBtn.addEventListener('click', () => player.stickers?.clear());
-        }
-
-        if (player.ui.resetFiltersBtn) {
-            player.ui.resetFiltersBtn.addEventListener('click', () => {
-                player.videoFilters.reset();
-                syncPlayerFilterSliders(player);
-                fxButtons.forEach(b => b.classList.remove('active'));
-            });
         }
     }
 

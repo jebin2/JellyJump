@@ -1,6 +1,10 @@
 import { AnimatedImage } from '../../shared/utils/AnimatedImage.js';
 import { decodeVideoSticker } from '../../shared/utils/VideoFrames.js';
 import { Logger } from '../../shared/utils/Logger.js';
+import { renderArt, ART } from './DecorationArt.js';
+
+/** Vector stickers are drawn once at this size: sharp up to a full 1080p frame's width / 2. */
+const ART_STICKER_PX = 640;
 
 /**
  * StickerLayer - flowers, emoji and animated GIFs drawn over the camera.
@@ -54,6 +58,28 @@ export const STICKER_MOTIONS = {
         label: '🎈 Float',
         at: t => ({ dx: Math.sin(t * 0.9) * 0.06, dy: Math.cos(t * 1.3) * 0.05, scale: 1, rotate: Math.sin(t) * 0.1 }),
     },
+    heartbeat: {
+        label: '💗 Heartbeat',
+        // Lub-dub: a strong beat then a softer one, then a rest. A Gaussian
+        // per beat, on a 1.1s cycle -- about a resting heart.
+        at: t => {
+            const c = t % 1.1;
+            const beat = Math.exp(-(((c - 0.1) * 14) ** 2)) + 0.6 * Math.exp(-(((c - 0.36) * 14) ** 2));
+            return { dx: 0, dy: 0, scale: 1 + beat * 0.2, rotate: 0 };
+        },
+    },
+    swing: {
+        label: '🪅 Swing',
+        at: t => ({ dx: Math.sin(t * 2.2) * 0.02, dy: Math.abs(Math.sin(t * 2.2)) * -0.01, scale: 1, rotate: Math.sin(t * 2.2) * 0.35 }),
+    },
+    orbit: {
+        label: '🪐 Orbit',
+        at: t => ({ dx: Math.cos(t * 1.6) * 0.05, dy: Math.sin(t * 1.6) * 0.05, scale: 1, rotate: 0 }),
+    },
+    zoom: {
+        label: '🔍 Breathe',
+        at: t => ({ dx: 0, dy: 0, scale: 1 + (Math.sin(t * 1.4) + 1) * 0.08, rotate: Math.sin(t * 0.7) * 0.05 }),
+    },
 };
 
 /** A new sticker's width, as a fraction of the frame. */
@@ -87,6 +113,20 @@ export class StickerLayer {
      */
     addEmoji(char) {
         return this._add({ kind: 'emoji', value: char, aspect: 1 });
+    }
+
+    /**
+     * A hand-drawn piece from DecorationArt -- a glossy heart, a gold star.
+     * Rendered once, large, so it is sharp at any size it is dragged to.
+     * @param {string} key - a key of ART
+     */
+    addArt(key) {
+        if (!ART[key]) return null;
+        const canvas = renderArt(key, ART_STICKER_PX);
+        return this._add({
+            kind: 'art', value: key, aspect: 1,
+            media: { width: ART_STICKER_PX, height: ART_STICKER_PX, frameAt: () => canvas, destroy() {} },
+        });
     }
 
     /**
@@ -262,9 +302,12 @@ export class StickerLayer {
                 // fillText, not a cached sprite: a sticker can be half the
                 // frame wide, where a 96px sprite would be visibly soft, and
                 // there are only ever a handful of them.
-                ctx.font = `${h}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-                ctx.textBaseline = 'top';
-                ctx.fillText(s.value, 0, 0);
+                // Centred in its box at 0.86 of an em: drawn from the top-left
+                // at a full em, some fonts clip the glyph's right and bottom.
+                ctx.font = `${h * 0.86}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(s.value, w / 2, h * 0.54);
             } else if (s.media) {
                 ctx.drawImage(s.media.frameAt(now), 0, 0, w, h);
             }

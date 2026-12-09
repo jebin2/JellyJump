@@ -95,15 +95,22 @@ console.log('\na sticker is placed in the frame, not on the screen');
     const ctx = recordingCtx();
     player.callbacks[0](player.canvas, ctx);
     const drawn = ctx.calls[0];
-    check(drawn?.op === 'fillText' && drawn.args[1] === 320 && drawn.args[2] === 360,
-        `a quarter across a 1280x720 frame is x=320, y=360 (got ${drawn?.args[1]}, ${drawn?.args[2]})`);
+    // The glyph is drawn centred in the sticker's box (so no font clips it),
+    // so the box's corner is the glyph's point less half the box -- and 0.54
+    // of its height, where the layer centres the glyph optically.
+    const near = (a, b) => Math.abs(a - b) < 1e-6;
+    const corner = (call, side) => [call.args[1] - side / 2, call.args[2] - side * 0.54];
+    const [x1, y1] = drawn ? corner(drawn, 0.2 * 1280) : [];
+    check(drawn?.op === 'fillText' && near(x1, 320) && near(y1, 360),
+        `a quarter across a 1280x720 frame is x=320, y=360 (got ${x1}, ${y1})`);
 
     // The same fractions on a camera that switched resolution mid-session.
     player.canvas.width = 640; player.canvas.height = 480;
     const ctx2 = recordingCtx();
     player.callbacks[0](player.canvas, ctx2);
-    check(ctx2.calls[0].args[1] === 160 && ctx2.calls[0].args[2] === 240,
-        'and a quarter across a 640x480 frame is x=160, y=240 — the same place');
+    const [x2, y2] = corner(ctx2.calls[0], 0.2 * 640);
+    check(near(x2, 160) && near(y2, 240),
+        `and a quarter across a 640x480 frame is x=160, y=240 — the same place (got ${x2}, ${y2})`);
     layer.destroy();
 }
 

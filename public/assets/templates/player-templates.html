@@ -184,81 +184,126 @@
 <template id="player-filter-panel-template">
     <div class="jellyjump-panel jellyjump-filter-panel" style="display: none;">
         <div class="jellyjump-panel-header">
-            <span>Filters</span>
+            <span class="fx-title">✨ Magic Studio</span>
             <button class="jellyjump-close-btn" aria-label="Close">×</button>
         </div>
+        <div class="fx-tabs" role="tablist">
+            <button type="button" class="fx-tab active" role="tab" data-tab="sets"><b>💫</b><span>Sets</span></button>
+            <button type="button" class="fx-tab" role="tab" data-tab="looks"><b>🎨</b><span>Looks</span></button>
+            <button type="button" class="fx-tab" role="tab" data-tab="stickers"><b>😍</b><span>Stickers</span></button>
+            <button type="button" class="fx-tab" role="tab" data-tab="rain"><b>🌧️</b><span>Rain</span></button>
+            <button type="button" class="fx-tab" role="tab" data-tab="frames"><b>🖼️</b><span>Frames</span></button>
+        </div>
         <div class="jellyjump-panel-content">
-            <div class="filter-sliders">
-                <div class="filter-slider-group">
-                    <label for="mb-filter-brightness">
-                        <span>Brightness</span>
-                        <span class="filter-value" id="mb-brightness-value">100%</span>
+            <!-- Sets: whole scenes in one tap -->
+            <section class="fx-pane" data-pane="sets">
+                <p class="fx-hint">One tap for a whole mood. Tap again to clear — or tweak anything in the other tabs.</p>
+                <div class="fx-set-grid" id="mb-set-grid"></div>
+            </section>
+
+            <!-- Looks: colour grades, finishing light, fun FX, manual adjustments -->
+            <section class="fx-pane" data-pane="looks" hidden>
+                <span class="filter-presets-label">Colour grade</span>
+                <div class="fx-tile-grid" id="mb-grade-grid"></div>
+                <div class="filter-slider-group fx-grade-strength">
+                    <label for="mb-grade-intensity">
+                        <span>Strength</span>
+                        <span class="filter-value" id="mb-grade-intensity-value">100%</span>
                     </label>
-                    <input type="range" aria-label="Brightness" id="mb-filter-brightness" min="0" max="200" value="100" class="filter-slider">
+                    <input type="range" aria-label="Grade strength" id="mb-grade-intensity" min="0" max="100" value="100" class="filter-slider">
                 </div>
-                <div class="filter-slider-group">
-                    <label for="mb-filter-contrast">
-                        <span>Contrast</span>
-                        <span class="filter-value" id="mb-contrast-value">100%</span>
-                    </label>
-                    <input type="range" aria-label="Contrast" id="mb-filter-contrast" min="0" max="200" value="100" class="filter-slider">
+
+                <span class="filter-presets-label">Light &amp; texture</span>
+                <div class="filter-preset-grid fx-chip-grid" id="mb-finish-grid"></div>
+
+                <div class="filter-presets filter-fx">
+                    <span class="filter-presets-label">Fun FX</span>
+                    <div class="fx-tile-grid" id="mb-fx-grid">
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="dreamy">✨ Dreamy</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="noir">🎬 Noir</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="vaporwave">🌆 Vaporwave</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="comic">💥 Comic</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="psychedelic">🌀 Psychedelic</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="crt">📺 CRT</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="pixelate">🟦 Pixelate</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="thermal">🌡️ Thermal</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="matrix">💚 Matrix</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="robot">🤖 Robot</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="emboss">🪙 Metal</button>
+                        <button class="filter-preset-btn filter-fx-btn" data-effect="negative">🔀 Negative</button>
+                    </div>
                 </div>
-                <div class="filter-slider-group">
-                    <label for="mb-filter-saturation">
-                        <span>Saturation</span>
-                        <span class="filter-value" id="mb-saturation-value">100%</span>
-                    </label>
-                    <input type="range" aria-label="Saturation" id="mb-filter-saturation" min="0" max="200" value="100" class="filter-slider">
+
+                <details class="fx-details">
+                    <summary>🎚️ Fine-tune</summary>
+                    <div class="filter-sliders">
+                        <div class="filter-slider-group">
+                            <label for="mb-filter-brightness">
+                                <span>Brightness</span>
+                                <span class="filter-value" id="mb-brightness-value">100%</span>
+                            </label>
+                            <input type="range" aria-label="Brightness" id="mb-filter-brightness" min="0" max="200" value="100" class="filter-slider">
+                        </div>
+                        <div class="filter-slider-group">
+                            <label for="mb-filter-contrast">
+                                <span>Contrast</span>
+                                <span class="filter-value" id="mb-contrast-value">100%</span>
+                            </label>
+                            <input type="range" aria-label="Contrast" id="mb-filter-contrast" min="0" max="200" value="100" class="filter-slider">
+                        </div>
+                        <div class="filter-slider-group">
+                            <label for="mb-filter-saturation">
+                                <span>Saturation</span>
+                                <span class="filter-value" id="mb-saturation-value">100%</span>
+                            </label>
+                            <input type="range" aria-label="Saturation" id="mb-filter-saturation" min="0" max="200" value="100" class="filter-slider">
+                        </div>
+                        <div class="filter-slider-group">
+                            <label for="mb-filter-blur">
+                                <span>Blur</span>
+                                <span class="filter-value" id="mb-blur-value">0px</span>
+                            </label>
+                            <input type="range" aria-label="Blur" id="mb-filter-blur" min="0" max="20" value="0" class="filter-slider">
+                        </div>
+                        <div class="filter-slider-group">
+                            <label for="mb-filter-invert">
+                                <span>Invert</span>
+                                <span class="filter-value" id="mb-invert-value">0%</span>
+                            </label>
+                            <input type="range" aria-label="Invert" id="mb-filter-invert" min="0" max="100" value="0" class="filter-slider">
+                        </div>
+                    </div>
+                    <div class="filter-presets">
+                        <span class="filter-presets-label">Quick presets</span>
+                        <div class="filter-preset-grid">
+                            <button class="filter-preset-btn" data-preset="night">🌙 Night</button>
+                            <button class="filter-preset-btn" data-preset="vivid">🌈 Vivid</button>
+                            <button class="filter-preset-btn" data-preset="warm">🔥 Warm</button>
+                            <button class="filter-preset-btn" data-preset="cool">❄️ Cool</button>
+                            <button class="filter-preset-btn" data-preset="grayscale">⬜ B&amp;W</button>
+                            <button class="filter-preset-btn" data-preset="sepia">📜 Sepia</button>
+                        </div>
+                    </div>
+                </details>
+            </section>
+
+            <!-- Stickers -->
+            <section class="fx-pane filter-presets filter-stickers" data-pane="stickers" hidden>
+                <p class="fx-hint">Tap to add, then drag on the video to move · corner handle resizes.</p>
+                <span class="filter-presets-label">Premium</span>
+                <div class="fx-art-grid" id="mb-art-grid"></div>
+                <span class="filter-presets-label">Packs</span>
+                <div class="fx-pack-tabs" id="mb-pack-tabs"></div>
+                <div class="filter-preset-grid fx-emoji-row" id="mb-sticker-grid"></div>
+                <span class="filter-presets-label">Every emoji</span>
+                <div id="mb-sticker-picker"></div>
+                <div class="filter-presets filter-motions">
+                    <span class="filter-presets-label">Motion <em>applies to the last sticker you touched</em></span>
+                    <div class="filter-preset-grid fx-chip-grid" id="mb-motion-grid"></div>
                 </div>
-                <div class="filter-slider-group">
-                    <label for="mb-filter-blur">
-                        <span>Blur</span>
-                        <span class="filter-value" id="mb-blur-value">0px</span>
-                    </label>
-                    <input type="range" aria-label="Blur" id="mb-filter-blur" min="0" max="20" value="0" class="filter-slider">
-                </div>
-                <div class="filter-slider-group">
-                    <label for="mb-filter-invert">
-                        <span>Invert</span>
-                        <span class="filter-value" id="mb-invert-value">0%</span>
-                    </label>
-                    <input type="range" aria-label="Invert" id="mb-filter-invert" min="0" max="100" value="0" class="filter-slider">
-                </div>
-            </div>
-            <div class="filter-presets">
-                <span class="filter-presets-label">Presets</span>
-                <div class="filter-preset-grid">
-                    <button class="filter-preset-btn" data-preset="night">🌙 Night</button>
-                    <button class="filter-preset-btn" data-preset="vivid">🌈 Vivid</button>
-                    <button class="filter-preset-btn" data-preset="warm">🔥 Warm</button>
-                    <button class="filter-preset-btn" data-preset="cool">❄️ Cool</button>
-                    <button class="filter-preset-btn" data-preset="grayscale">⬜ B&W</button>
-                    <button class="filter-preset-btn" data-preset="sepia">📜 Sepia</button>
-                </div>
-            </div>
-            <div class="filter-presets filter-fx">
-                <span class="filter-presets-label">Fun FX</span>
-                <div class="filter-preset-grid">
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="pixelate">🟦 Pixelate</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="robot">🤖 Robot</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="matrix">💚 Matrix</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="comic">💥 Comic</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="emboss">🪙 Metal</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="thermal">🌡️ Thermal</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="negative">🔀 Negative</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="noir">🎬 Noir</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="vaporwave">🌆 Vaporwave</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="dreamy">✨ Dreamy</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="crt">📺 CRT</button>
-                    <button class="filter-preset-btn filter-fx-btn" data-effect="psychedelic">🌀 Psychedelic</button>
-                </div>
-            </div>
-            <div class="filter-presets filter-stickers">
-                <span class="filter-presets-label">Stickers</span>
-                <div class="filter-preset-grid" id="mb-sticker-grid"></div>
                 <div class="sticker-actions">
                     <label class="jellyjump-btn-text sticker-add-file">
-                        Add image, GIF or clip
+                        📁 Add image, GIF or clip
                         <input type="file" id="mb-sticker-file" accept="image/*,video/webm,video/*" hidden>
                     </label>
                     <button class="jellyjump-btn-text" id="mb-sticker-clear">Remove all</button>
@@ -268,18 +313,19 @@
                         placeholder="…or paste a GIF link" autocomplete="off" spellcheck="false">
                     <button class="jellyjump-btn-text" id="mb-sticker-url-add">Add</button>
                 </div>
-            </div>
-            <div class="filter-presets filter-motions">
-                <span class="filter-presets-label">Motion <em>applies to the last sticker you touched</em></span>
-                <div class="filter-preset-grid" id="mb-motion-grid"></div>
-            </div>
-            <div class="filter-presets filter-borders">
-                <span class="filter-presets-label">Borders</span>
-                <div class="filter-preset-grid" id="mb-border-grid"></div>
-            </div>
-            <div class="filter-presets filter-rain">
-                <span class="filter-presets-label">Rain</span>
-                <div class="filter-preset-grid" id="mb-rain-grid"></div>
+            </section>
+
+            <!-- Rain -->
+            <section class="fx-pane filter-presets filter-rain" data-pane="rain" hidden>
+                <div class="fx-tile-grid fx-preview-grid" id="mb-rain-grid"></div>
+                <span class="filter-presets-label">Make it yours <em>pick up to 8 emoji to rain</em></span>
+                <div class="fx-custom-row" id="mb-rain-custom"></div>
+                <details class="fx-details" id="mb-rain-picker-details">
+                    <summary>😍 Choose emoji to rain</summary>
+                    <div id="mb-rain-picker"></div>
+                </details>
+                <span class="filter-presets-label">How it moves</span>
+                <div class="filter-preset-grid fx-chip-grid" id="mb-rain-style-grid"></div>
                 <div class="filter-slider-group">
                     <label for="mb-rain-density">
                         <span>How much</span>
@@ -287,9 +333,48 @@
                     </label>
                     <input type="range" aria-label="Rain density" id="mb-rain-density" min="5" max="300" value="60" class="filter-slider">
                 </div>
-            </div>
+                <div class="filter-slider-group">
+                    <label for="mb-rain-speed">
+                        <span>Speed</span>
+                        <span class="filter-value" id="mb-rain-speed-value">1.0×</span>
+                    </label>
+                    <input type="range" aria-label="Rain speed" id="mb-rain-speed" min="20" max="300" value="100" class="filter-slider">
+                </div>
+                <div class="filter-slider-group">
+                    <label for="mb-rain-size">
+                        <span>Size</span>
+                        <span class="filter-value" id="mb-rain-size-value">1.0×</span>
+                    </label>
+                    <input type="range" aria-label="Rain size" id="mb-rain-size" min="30" max="300" value="100" class="filter-slider">
+                </div>
+                <div class="filter-slider-group">
+                    <label for="mb-rain-wind">
+                        <span>Wind</span>
+                        <span class="filter-value" id="mb-rain-wind-value">calm</span>
+                    </label>
+                    <input type="range" aria-label="Wind" id="mb-rain-wind" min="-100" max="100" value="0" class="filter-slider">
+                </div>
+            </section>
+
+            <!-- Frames -->
+            <section class="fx-pane filter-presets filter-borders" data-pane="frames" hidden>
+                <div class="fx-tile-grid fx-preview-grid" id="mb-border-grid"></div>
+                <span class="filter-presets-label">Caption</span>
+                <div class="sticker-actions fx-caption-row">
+                    <input type="text" id="mb-caption" class="sticker-url-input" maxlength="80"
+                        placeholder="Write something sweet… ♡" autocomplete="off">
+                </div>
+                <div class="filter-preset-grid fx-chip-grid" id="mb-caption-style"></div>
+                <span class="filter-presets-label">Your own frame <em>pick up to 8 emoji</em></span>
+                <div class="fx-custom-row" id="mb-border-custom"></div>
+                <details class="fx-details">
+                    <summary>😍 Choose emoji for the frame</summary>
+                    <div id="mb-border-picker"></div>
+                </details>
+            </section>
+
             <div class="filter-actions">
-                <button class="jellyjump-btn-text" id="mb-reset-filters-btn">Reset All</button>
+                <button class="jellyjump-btn-text" id="mb-reset-filters-btn">↺ Reset everything</button>
             </div>
         </div>
     </div>

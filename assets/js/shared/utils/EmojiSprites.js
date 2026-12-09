@@ -14,12 +14,34 @@
  * and never skips a frame for want of a sprite.
  */
 
-/** Big enough for a decoration at any sane density; 36KB a glyph as RGBA. */
-const SPRITE_PX = 96;
-/** Cache ceiling. Well past the built-in sets, and bounded on purpose. */
-const MAX_SPRITES = 48;
+/**
+ * Sharp for a piece up to ~160px on screen, which covers the biggest rain
+ * and frame pieces at 1080p; 100KB a glyph as RGBA.
+ */
+const SPRITE_PX = 160;
+/** Cache ceiling. Well past any one scene (a few dozen glyphs), and bounded on purpose. */
+const MAX_SPRITES = 96;
 
-const FONT = `${SPRITE_PX}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+/**
+ * The glyph's em size, as a share of the sprite. Under 1 on purpose: an emoji
+ * at a full em, drawn from the top-left, is clipped at the right and bottom on
+ * some fonts (Apple's especially), and a petal with a sliced edge is exactly
+ * the low-quality look this is meant to avoid.
+ */
+const GLYPH_SCALE = 0.82;
+const FONT = `${Math.round(SPRITE_PX * GLYPH_SCALE)}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+
+/** @type {Map<string, (ctx: CanvasRenderingContext2D, size: number) => void>} */
+const painters = new Map();
+
+/**
+ * Let a name stand for a drawing rather than a glyph (DecorationArt's
+ * "@petal-rose"). Kept as a registry so this shared module never imports the
+ * UI one that owns the drawings.
+ * @param {string} key
+ * @param {(ctx: CanvasRenderingContext2D, size: number) => void} paint
+ */
+export function registerSpritePainter(key, paint) { painters.set(key, paint); }
 
 export class EmojiSprites {
     constructor() {
@@ -47,9 +69,21 @@ export class EmojiSprites {
         canvas.height = SPRITE_PX;
         // A new canvas always has a 2D context to give.
         const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-        ctx.font = FONT;
-        ctx.textBaseline = 'top';
-        ctx.fillText(char, 0, 0);
+        const paint = painters.get(char);
+        try {
+            if (paint) {
+                paint(ctx, SPRITE_PX);
+            } else {
+                // Centred, so every glyph sits in the middle of its square
+                // whatever the font's metrics; callers draw the square centred.
+                ctx.font = FONT;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(char, SPRITE_PX / 2, SPRITE_PX * 0.54);
+            }
+        } catch {
+            // A blank sprite beats a render loop that throws every frame.
+        }
 
         /** @type {{source: HTMLCanvasElement, bitmap: ImageBitmap|null}} */
         const entry = { source: canvas, bitmap: null };

@@ -166,6 +166,8 @@ export class ExportMenu {
 
         if (filters?.isActive?.()) {
             const effect = filters.effect ? filters.effects[filters.effect]?.label : null;
+            const grade = filters.grade ? filters.grades?.[filters.grade]?.label : null;
+            if (grade) lines.push(`Look: ${grade}${filters.gradeIntensity < 100 ? ` (${filters.gradeIntensity}%)` : ''}`);
             const adjusted = filters.brightness !== 100 || filters.contrast !== 100
                 || filters.saturation !== 100 || filters.sepia > 0 || filters.grayscale > 0
                 || filters.hueRotate !== 0 || filters.blur > 0 || filters.invert > 0;
@@ -181,10 +183,14 @@ export class ExportMenu {
         }
 
         const decorations = player.decorations;
-        if (decorations?.border) lines.push(`Border: ${BORDER_PRESETS[decorations.border]?.label ?? decorations.border}`);
-        if (decorations?.rain) {
-            lines.push(`${RAIN_PRESETS[decorations.rain]?.label ?? decorations.rain}`
-                + ` (${decorations.density} at a time)`);
+        if (decorations?.describe) {
+            lines.push(...decorations.describe());
+        } else {
+            if (decorations?.border) lines.push(`Border: ${BORDER_PRESETS[decorations.border]?.label ?? decorations.border}`);
+            if (decorations?.rain) {
+                lines.push(`${RAIN_PRESETS[decorations.rain]?.label ?? decorations.rain}`
+                    + ` (${decorations.density} at a time)`);
+            }
         }
 
         return lines;

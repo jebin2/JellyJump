@@ -126,7 +126,11 @@ export function syncPlayerFilterSliders(player) {
 export function updatePlayerFiltersButtonState(player) {
     if (!player.ui.filtersBtn || !player.videoFilters) return;
 
-    if (player.videoFilters.isActive()) {
+    // Rain, a frame or a sticker count too: the button is how you find out
+    // something is still switched on.
+    const active = player.videoFilters.isActive() || !!player.decorations?.isActive?.()
+        || (player.stickers?.stickers?.length || 0) > 0;
+    if (active) {
         player.ui.filtersBtn.style.color = 'var(--accent-primary)';
         player.ui.filtersBtn.setAttribute('aria-label', 'Video Filters (Active)');
     } else {
