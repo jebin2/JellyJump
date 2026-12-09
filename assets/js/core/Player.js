@@ -9,6 +9,7 @@ import '../shared/media/MediaBunny.js'; // registers the codec plugins
 import { Settings } from '../shared/settings/Settings.js';
 import { PlayerOverrides } from './PlayerOverrides.js';
 import { ScreenWakeLock } from './playback/ScreenWakeLock.js';
+import { NowPlaying } from './playback/NowPlaying.js';
 import { onPlayerEvent, offPlayerEvent, triggerPlayerEvent, clearPlayerEvents } from './PlayerEvents.js';
 import {
     PLAYER_CONFIG,
@@ -47,7 +48,7 @@ import { AudioBufferQueue } from './audio/AudioBufferQueue.js';
 import { ReversePlayback } from './playback/ReversePlayback.js';
 import { PlayerTiming } from './PlayerTiming.js';
 import { PlayerStateEvents } from './PlayerStateEvents.js';
-import { skipBufferWait } from './playback/BufferingGuard.js';
+import { skipBufferWait, isPlayerStalled } from './playback/BufferingGuard.js';
 
 export class CorePlayer {
     /**
@@ -75,6 +76,8 @@ export class CorePlayer {
         this.canvas = null;
         this.ctx = null;
         this._wakeLock = new ScreenWakeLock();
+        /** The lock screen's and Control Center's media card (Media Session). */
+        this.nowPlaying = new NowPlaying(this);
         this.isPlaying = false;
         this.currentTime = 0;
         this.duration = 0;
@@ -121,6 +124,24 @@ export class CorePlayer {
         // first play is kept.
         this.audioEqualizer = this.config.controls.equalizer ? new AudioEqualizer() : null;
         this.audio = new AudioSession(this.audioEqualizer);
+        this.audio.onExternalSuspend = (state) => {
+            if (!this.isPlaying || isPlayerStalled(this)) return;
+            Logger.log(`[Audio] External ${state} — pausing player`);
+            this.pause();
+        };
+        this.audio.onExternalResume = () => {
+            if (this.isPlaying || this.isLoading || this.backend || this.isStreamMode) return;
+            if (!this.media.hasVideo && !this.media.hasAudio) return;
+            Logger.log('[Audio] External resume — playing player');
+            this.play();
+        };
+        this.audio.onRunning = () => {
+            if (!this.isPlaying) return;
+            if (!this.backend && !this.isStreamMode) {
+                this.restoreAutoplayAudio('AudioContext running');
+            }
+            this.nowPlaying?.claimAnchor?.();
+        };
         this.nextAudioTime = 0;
         this.currentAudioSource = null;
         this.activeSources = [];
@@ -263,7 +284,8 @@ export class CorePlayer {
         // A reset is the end of playback, not a step between two videos, so
         // the kept-alive embed goes with it.
         teardownPlayerYouTube(this);
-        return resetPlayer(this);
+        await resetPlayer(this);
+        this.nowPlaying?.clear();
     }
     /** Blank the picture and the bar before the next item loads. */
     resetUI() { resetPlayerUI(this); }
@@ -356,14 +378,14 @@ export class CorePlayer {
         return result;
     }
 
-    /** Pause. `showOverlay` false: a pause that is one step of something else (a stream then leaves its loading state alone). @param {boolean} [showOverlay] */
-    pause(showOverlay = true) {
+    /** Pause. `showOverlay` false: a pause that is one step of something else (a stream then leaves its loading state alone). @param {boolean} [showOverlay] @param {{ keepAudioAlive?: boolean, keepCurrentTime?: boolean }} [options] */
+    pause(showOverlay = true, options = {}) {
         if (this.reverse?.active) {
             this.reverse.stop();
             return;
         }
         if (this.backend) { this.backend.pause(); return; }
-        return pausePlayer(this, showOverlay);
+        return pausePlayer(this, showOverlay, options);
     }
 
     // ─── Playback Rate ───────────────────────────────────────────────────────────
@@ -526,6 +548,8 @@ export class CorePlayer {
 
         this._wakeLock?.destroy();
         this._wakeLock = null;
+        this.nowPlaying?.destroy();
+        this.nowPlaying = null;
 
         clearPlayerEvents(this);
 

@@ -128,9 +128,9 @@ export class Playlist {
     // that video, whatever asks for the next one (the end of the video, a
     // key, a button), or the edit panel would be taken along to another.
     /** Play the next item (back to the first when the playlist loops), unless editing. */
-    playNext() { if (!this.ui?.editPanel?.isOpen) this.navigation.playNext(); }
+    playNext() { return !this.ui?.editPanel?.isOpen && this.navigation.playNext(); }
     /** Play the previous item (to the last when the playlist loops), unless editing. */
-    playPrevious() { if (!this.ui?.editPanel?.isOpen) this.navigation.playPrevious(); }
+    playPrevious() { return !this.ui?.editPanel?.isOpen && this.navigation.playPrevious(); }
     /** Scroll the list to the item playing, opening its folders. */
     scrollToPlaying() { return this.navigation.scrollToPlaying(); }
     _updatePlayerNavigationState() { this.navigation.updatePlayerNavigationState(); }

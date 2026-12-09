@@ -1,6 +1,6 @@
 // @ts-check
 import { saveProgress, loadProgress } from '../../shared/settings/Progress.js';
-import { isPlayerStalled, resetBufferWaitChoice } from './BufferingGuard.js';
+import { isPlayerStalled, resetBufferWaitChoice, notePlaybackStarted } from './BufferingGuard.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { startPlayerVideoIterator } from './VideoIterator.js';
 
@@ -8,6 +8,15 @@ import { startPlayerVideoIterator } from './VideoIterator.js';
 const hiddenWhilePlaying = new WeakSet();
 /** The document listeners a scrub added, per player, for its end. @type {WeakMap<object, {move: EventListener, end: EventListener}>} */
 const scrubHandlers = new WeakMap();
+/** Fallback end-of-item timers for when rAF is suspended (locked screen / hidden tab). @type {WeakMap<object, ReturnType<typeof setTimeout>>} */
+const endCheckTimers = new WeakMap();
+
+/** Maximum interval (ms) between background end-of-item checks. */
+const END_CHECK_MAX_MS = 15000;
+/** Minimum delay (ms) between background end-of-item checks. */
+const END_CHECK_MIN_MS = 100;
+/** Cushion (ms) past the nominal end so the clock has crossed duration. */
+const END_CHECK_CUSHION_MS = 50;
 
 export function getPlayerPlaybackTime(player) {
     if (player.isStreamMode && player.streamVideo) {
@@ -20,21 +29,77 @@ export function getPlayerPlaybackTime(player) {
         { playing: player.isPlaying, held: isPlayerStalled(player) });
 }
 
+/**
+ * Remember that playback is running while the tab is hidden (including a track
+ * that started via background auto-advance), so video decoding resumes on wake.
+ * @param {object} player
+ */
+export function markPlayerHiddenWhilePlaying(player) {
+    hiddenWhilePlaying.add(player);
+}
+
+/**
+ * Cancel any pending background end-of-item timer for `player`.
+ * @param {object} player
+ */
+export function clearPlayerEndCheck(player) {
+    const timer = endCheckTimers.get(player);
+    if (!timer) return;
+    clearTimeout(timer);
+    endCheckTimers.delete(player);
+}
+
+/**
+ * Watch for end-of-item (or A-B loop end) without relying on requestAnimationFrame,
+ * which browsers pause when the screen locks or the tab is backgrounded.
+ * @param {any} player
+ */
+export function schedulePlayerEndCheck(player) {
+    clearPlayerEndCheck(player);
+    if (!player.isPlaying || player.isLive || player.isStreamMode) return;
+    const duration = Number(player.duration);
+    if (!Number.isFinite(duration) || duration <= 0) return;
+
+    const rate = Number(player.playbackRate) || 1;
+    const now = getPlayerPlaybackTime(player);
+    const hasAbLoop = player.loopMode === 'one' && player.loopStart !== null && player.loopEnd !== null;
+    const target = hasAbLoop ? Math.min(duration, player.loopEnd) : duration;
+    const remaining = target - now;
+
+    if (remaining <= 0) {
+        if (hasAbLoop && player.loopEnd < duration) player.seek(player.loopStart);
+        else completePlayerMedia(player);
+        return;
+    }
+
+    const delayMs = Math.min(Math.max((remaining / rate) * 1000 + END_CHECK_CUSHION_MS, END_CHECK_MIN_MS), END_CHECK_MAX_MS);
+    endCheckTimers.set(player, setTimeout(() => {
+        endCheckTimers.delete(player);
+        schedulePlayerEndCheck(player);
+    }, delayMs));
+}
+
 export async function handlePlayerVisibilityChange(player) {
     if (player.isStreamMode) return;
     if (!player.isPlaying) return;
 
     if (document.hidden) {
         hiddenWhilePlaying.add(player);
-        Logger.log(`[Visibility] Tab hidden at playback time: ${getPlayerPlaybackTime(player).toFixed(2)}s`);
+        player.currentTime = getPlayerPlaybackTime(player);
+        player.nowPlaying?.sync();
+        Logger.log(`[Visibility] Tab hidden at playback time: ${player.currentTime.toFixed(2)}s`);
     } else if (hiddenWhilePlaying.has(player)) {
-        if (!player.isLive) {
+        if (player.audio?.isOpen && player.audio.state !== 'running') {
+            player.audio.resume().catch(() => { });
+        }
+        if (!player.isLive && player.media?.videoSink) {
             player.setLoading(true);
+            notePlaybackStarted(player);
             const currentTime = getPlayerPlaybackTime(player);
             Logger.log(`[Visibility] Tab visible, syncing VOD video to: ${currentTime.toFixed(2)}s`);
             await startPlayerVideoIterator(player);
             player.setLoading(false);
-        } else {
+        } else if (player.isLive) {
             // For LIVE streams, we don't restart the loop or jump to the edge.
             // Our catch-up logic in PlayerStream handles syncing automatically
             // by skipping frames until we are back in line with the audio clock.
@@ -42,6 +107,7 @@ export async function handlePlayerVisibilityChange(player) {
         }
 
         hiddenWhilePlaying.delete(player);
+        player.nowPlaying?.sync();
     }
 }
 
@@ -96,18 +162,31 @@ export function stepPlayerFrame(player, direction) {
  * end and restarted from zero, which is what that looked like from outside.
  */
 export function completePlayerMedia(player) {
+    clearPlayerEndCheck(player);
+
     // 'one' means repeat this item, so the end is not an end at all.
     if (player.loopMode === 'one') {
-        player.seek(0);
+        const hasAbLoop = player.loopStart !== null && player.loopEnd !== null;
+        player.seek(hasAbLoop ? player.loopStart : 0);
         return;
     }
 
-    player.pause();
+    // Keep the AudioContext running across the handoff to onEnded so iOS does
+    // not drop the background audio session between tracks; suspend below if
+    // nothing actually starts loading next.
+    const hasEndedHandler = typeof player.onEnded === 'function';
+    player.pause(true, { keepAudioAlive: hasEndedHandler });
     player.playback.startPosition = player.duration;
     player.currentTime = player.duration;
     player.announce.progress();
     player.announce?.ended();
-    if (player.onEnded) player.onEnded();
+    if (!hasEndedHandler) return;
+
+    const startedNext = player.onEnded();
+    if (!startedNext && !player.isLoading && !player.isPlaying) {
+        player.nowPlaying?.stopAnchor();
+        player.audio?.suspend?.().catch?.(() => { });
+    }
 }
 
 export async function seekPlayerTo(player, time) {
@@ -116,8 +195,14 @@ export async function seekPlayerTo(player, time) {
 
     player.setLoading(true);
 
+    const target = Math.max(0, Math.min(player.duration, time));
     const wasPlaying = player.isPlaying;
-    if (wasPlaying) player.pause(false);
+    // Move currentTime before pausing so NowPlaying's 'pause' sync never snaps
+    // the lock-screen scrubber back to the old position mid-seek.
+    player.currentTime = target;
+    // Keeping the AudioContext running while repositioning avoids a suspend/resume
+    // round trip that iOS can block when looping or seeking from the lock screen.
+    if (wasPlaying) player.pause(false, { keepAudioAlive: true, keepCurrentTime: true });
 
     // Re-resume the context NOW, while still inside the tap's user-gesture
     // window. pause() suspends it, and by the time play() tries to resume
@@ -131,14 +216,16 @@ export async function seekPlayerTo(player, time) {
     // scheduled buffers, so this can't make a paused player audible.
     player.audio.resume().catch(() => { });
 
-    player.playback.startPosition = Math.max(0, Math.min(player.duration, time));
-    player.currentTime = player.playback.startPosition;
+    player.playback.startPosition = target;
+    player.currentTime = target;
     player.announce.progress();
 
     player.playback.anchor.clear();
 
+    const isHiddenWithAudio = typeof document !== 'undefined' && document.hidden && !!player.media?.audioSink;
     try {
-        await startPlayerVideoIterator(player);
+        if (isHiddenWithAudio) markPlayerHiddenWhilePlaying(player);
+        else await startPlayerVideoIterator(player);
     } finally {
         player.setLoading(false);
     }
@@ -161,6 +248,9 @@ export async function seekPlayerTo(player, time) {
 
     if (wasPlaying) {
         await player.play();
+    } else {
+        if (player.isPlaying) player.currentTime = getPlayerPlaybackTime(player);
+        player.nowPlaying?.sync();
     }
 }
 
@@ -186,8 +276,10 @@ export function requestPlayerSeek(player, time) {
     // repeat would measure its step from a stale currentTime, so holding the
     // key would crawl instead of scanning.
     player.seekQueue.pending = target;
+    if (!player.isPlaying) player.playback.startPosition = target;
     player.currentTime = target;
     player.announce.progress();
+    player.nowPlaying?.sync();
 
     if (player.seekQueue.active) return;
     player.seekQueue.active = true;
@@ -221,7 +313,7 @@ export function playerScrubStart(player, e) {
     // Playing backwards counts as playing: it resumes, backwards, on release.
     player.playback.scrubWasPlaying = player.isPlaying || !!player.reverse?.active;
 
-    if (player.playback.scrubWasPlaying) player.pause(false);
+    if (player.playback.scrubWasPlaying) player.pause(false, { keepAudioAlive: true });
 
     // Wake the context pause() just suspended while we are guaranteed to be
     // inside the input event (scrub start is always user input), so the

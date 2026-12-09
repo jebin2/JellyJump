@@ -3,8 +3,13 @@ import { Settings } from '../../shared/settings/Settings.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { startPlayerAudioVisualizer, initPlayerAudio, suspendPlayerAudioContext, stopPlayerQueuedAudio, closePlayerAudioBufferIterator, closePlayerAudioBufferIteratorSoon, runPlayerAudioIterator, syncPlayerVolume } from '../audio/AudioEngine.js';
 import { startPlayerRenderLoop } from './RenderLoop.js';
-import { savePlayerPlaybackState } from './PlaybackState.js';
-import { getPlayerPlaybackTime } from './PlaybackState.js';
+import {
+    savePlayerPlaybackState,
+    getPlayerPlaybackTime,
+    schedulePlayerEndCheck,
+    clearPlayerEndCheck,
+    markPlayerHiddenWhilePlaying,
+} from './PlaybackState.js';
 import { startPlayerVideoIterator } from './VideoIterator.js';
 import { clearPlayerStall } from './BufferingGuard.js';
 
@@ -14,21 +19,27 @@ const pausedAtWall = new WeakMap();
 export async function playPlayer(player) {
     player.stream.onPlay();
 
-    const streamHandled = await player.stream.playStream();
-    if (streamHandled) return;
+    if (player.isStreamMode && player.streamVideo) {
+        const streamHandled = await player.stream.playStream();
+        if (streamHandled) return;
+    }
 
     player.announce.volume();
 
     if (player.isPlaying) return;
     if (!player.media.videoTrack && !player.media.audioTrack) return;
     clearPlayerStall(player);   // the context is resumed below
+    // Prime the iOS silent <audio> anchor and resume AudioContext synchronously
+    // (before any await) so Safari honors the user-gesture / Media Session activation.
+    player.nowPlaying?.prime();
 
     Logger.log(`[Play] Starting playback - isAudioMode: ${player.isAudioMode}, playbackTimeAtStart: ${player.playback.startPosition}`);
 
     try {
-        initPlayerAudio(player);
+        if (!player.audio.isOpen) initPlayerAudio(player);
 
-        if (player.audio.state === 'suspended') {
+        // Resume both 'suspended' and iOS's 'interrupted' AudioContext states.
+        if (player.audio.state && player.audio.state !== 'running') {
             const resumePromise = player.audio.resume();
             const timeoutPromise = new Promise((_, reject) =>
                 setTimeout(() => reject(new Error('AudioContext resume timed out')), 3000)
@@ -46,6 +57,9 @@ export async function playPlayer(player) {
         }
     }
 
+    if (!player.isLive && Number.isFinite(player.playback.startPosition)) {
+        player.currentTime = player.playback.startPosition;
+    }
     player.isPlaying = true;
     player.announce.playState();
 
@@ -129,6 +143,11 @@ export async function playPlayer(player) {
     // froze the picture the same way, for the same reason.
     player.playback.fallbackStartTime = performance.now();
 
+    // Clear any anchor left over from before this pause so getPlayerPlaybackTime
+    // below reads startPosition cleanly (even when AudioContext stayed running
+    // across a seek or track switch) before play() anchors the new audio run.
+    player.playback.anchor.clear();
+    const isHiddenWithAudio = typeof document !== 'undefined' && document.hidden && !!player.media.audioSink;
     const currentPosition = getPlayerPlaybackTime(player);
     if (player.duration > 1.0 && currentPosition >= player.duration - 0.5) {
         Logger.log(`[Play] Resetting to start (position=${currentPosition.toFixed(2)}, duration=${player.duration.toFixed(2)})`);
@@ -144,9 +163,11 @@ export async function playPlayer(player) {
         // it when repositioning; this branch is a reposition that did not.
         player.playback.fallbackStartTime = performance.now();
         player.playback.anchor.clear();
-        await startPlayerVideoIterator(player);
+        if (isHiddenWithAudio) markPlayerHiddenWhilePlaying(player);
+        else await startPlayerVideoIterator(player);
     } else if (!player.frames.isOpen) {
-        await startPlayerVideoIterator(player);
+        if (isHiddenWithAudio) markPlayerHiddenWhilePlaying(player);
+        else await startPlayerVideoIterator(player);
     }
 
     if (player.media.audioSink) {
@@ -171,6 +192,14 @@ export async function playPlayer(player) {
     }
 
     startPlayerRenderLoop(player);
+    schedulePlayerEndCheck(player);
+    // Sync NowPlaying once audio is actually anchored and playing, and re-claim
+    // the iOS silent <audio> anchor after Web Audio schedules the first buffer
+    // so AudioContext does not shadow <audio> (which grays out the lock-screen
+    // seek bar on track switches and seeks).
+    player.currentTime = getPlayerPlaybackTime(player);
+    player.nowPlaying?.sync();
+    player.nowPlaying?.claimAnchor?.();
 
     if (player.controlBarMode === 'overlay') {
         setTimeout(() => {
@@ -185,9 +214,10 @@ export async function playPlayer(player) {
     }
 }
 
-export function pausePlayer(player, showOverlay = true) {
+export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false, keepCurrentTime = false } = {}) {
     Logger.log('Player.pause() called');
 
+    clearPlayerEndCheck(player);
     player.stream.onPause();
 
     const streamHandled = player.stream.pauseStream(showOverlay);
@@ -200,6 +230,12 @@ export function pausePlayer(player, showOverlay = true) {
         player.playback.startPosition = player.currentTime;
     } else {
         player.playback.startPosition = calculatedTime;
+    }
+    // While the screen is locked rAF stops, so currentTime can lag behind the
+    // audio clock; refresh it before announce.playState() so NowPlaying reports
+    // the real paused position instead of snapping back to lock time.
+    if (!keepCurrentTime && !player.isLive && Number.isFinite(player.playback.startPosition)) {
+        player.currentTime = player.playback.startPosition;
     }
     clearPlayerStall(player);   // read the held position first; the context is suspended below
     player.isPlaying = false;
@@ -215,9 +251,23 @@ export function pausePlayer(player, showOverlay = true) {
         player.animationFrameId = null;
     }
 
-    suspendPlayerAudioContext(player);
-
+    // Silence queued Web Audio nodes immediately before pausing the anchor or
+    // suspending the context, so no buffered tail leaks out on Pause.
     stopPlayerQueuedAudio(player);
+
+    // On iOS, WebKit refuses AudioContext.resume() from JS while the screen is
+    // locked (document.hidden). Keep the silent AudioContext running on a
+    // locked-screen pause (queued nodes are already stopped and the <audio>
+    // anchor is paused so the lock screen shows Paused) so lock-screen Play
+    // resumes with instant sound instead of timing out into auto-mute.
+    const keepAudioContext = keepAudioAlive
+        || (typeof document !== 'undefined' && document.hidden && !!player.nowPlaying?.hasAnchor);
+    if (!keepAudioAlive) {
+        player.nowPlaying?.stopAnchor();
+    }
+    if (!keepAudioContext) {
+        suspendPlayerAudioContext(player);
+    }
 
     savePlayerPlaybackState(player);
 

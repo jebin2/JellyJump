@@ -205,9 +205,29 @@ const serviceWorkerManifest = {
     },
 };
 
+/**
+ * Preview builds (VITE_STORAGE_NAMESPACE set) add `debug=1` to the PWA
+ * manifest's start_url so installing a PR preview to a phone's Home Screen
+ * keeps the Log button one tap away without showing it in production.
+ */
+const previewManifest = {
+    name: 'jellyjump-preview-manifest',
+    apply: /** @type {const} */ ('build'),
+    writeBundle(options) {
+        if (!process.env.VITE_STORAGE_NAMESPACE) return;
+        const manifestPath = join(options.dir, 'manifest.json');
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+        if (!/[?&]debug=/.test(manifest.start_url)) {
+            const sep = manifest.start_url.includes('?') ? '&' : '?';
+            manifest.start_url = `${manifest.start_url}${sep}debug=1`;
+            writeFileSync(manifestPath, JSON.stringify(manifest, null, 4) + '\n');
+        }
+    },
+};
+
 export default defineConfig({
     root: '.',
-    plugins: [sharedLibs({ emit: true }), contentSecurityPolicy, versionFile, rootIsPlayer, serviceWorkerManifest],
+    plugins: [sharedLibs({ emit: true }), contentSecurityPolicy, versionFile, rootIsPlayer, previewManifest, serviceWorkerManifest],
 
     define: {
         'import.meta.env.VITE_BUILD_ID': JSON.stringify(buildId),

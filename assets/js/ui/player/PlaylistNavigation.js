@@ -29,31 +29,41 @@ export class PlaylistNavigation {
      * Wraps in playlist-loop mode. Without this that mode did nothing at all:
      * the end of the last item fell through to the same stop as 'off', so the
      * setting was indistinguishable from having it off.
+     * @returns {boolean} true if a next item was started
      */
     playNext() {
         const p = this.playlist;
-        if (p.activeIndex < 0) return;
+        if (p.activeIndex < 0) return false;
 
         if (p.activeIndex < p.items.length - 1) {
             p.selectItem(p.activeIndex + 1, true);
-        } else if (this._isLoopingPlaylist()) {
-            p.selectItem(0, true);
+            return true;
         }
+        if (this._isLoopingPlaylist()) {
+            p.selectItem(0, true);
+            return true;
+        }
+        return false;
     }
 
     /**
      * Play previous item in playlist. Wraps to the last in playlist-loop mode,
      * so the ends join up in both directions rather than only forwards.
+     * @returns {boolean} true if a previous item was started
      */
     playPrevious() {
         const p = this.playlist;
-        if (p.activeIndex < 0) return;
+        if (p.activeIndex < 0) return false;
 
         if (p.activeIndex > 0) {
             p.selectItem(p.activeIndex - 1, true);
-        } else if (this._isLoopingPlaylist()) {
-            p.selectItem(p.items.length - 1, true);
+            return true;
         }
+        if (this._isLoopingPlaylist()) {
+            p.selectItem(p.items.length - 1, true);
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -92,9 +102,11 @@ export class PlaylistNavigation {
      * Update player's native navigation button states
      */
     updatePlayerNavigationState() {
-        if (this.playlist.player?.ui) {
-            updatePlayerNavigationButtons(this.playlist.player, this._canGoPrevious(), this._canGoNext());
+        const player = this.playlist.player;
+        if (player?.ui) {
+            updatePlayerNavigationButtons(player, this._canGoPrevious(), this._canGoNext());
         }
+        player?.nowPlaying?.setNavigation(this._canGoPrevious(), this._canGoNext());
     }
 
     /**

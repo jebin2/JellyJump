@@ -127,6 +127,22 @@ export const PlaylistPlayback = {
     },
 
     /**
+     * Put the item on the lock screen's media card (core/playback/NowPlaying.js):
+     * its title, and its thumbnail or the app's icon. Called again once a
+     * thumbnail is captured.
+     * @param {{title?: string, thumbnail?: string}} video
+     * @private
+     */
+    _showNowPlaying(video) {
+        this.player?.nowPlaying?.setMetadata({
+            title: video.title || 'Untitled',
+            artist: 'JellyJump',
+            artwork: video.thumbnail || null,
+            fallbackArtwork: new URL('icon-512.png', document.baseURI).href,
+        });
+    },
+
+    /**
      * Whether this is still the chosen item. Loading takes a while, and another
      * may have been chosen meanwhile: the rest of this one's steps -- play, its
      * thumbnail, its duration -- would then be done to that one.
@@ -265,6 +281,12 @@ export const PlaylistPlayback = {
 
             this.activeIndex = index;
             window.dispatchEvent(new CustomEvent(ITEM_SELECTED_EVENT, { detail: { index, item: video } }));
+            if (itemKind !== 'image') {
+                this._showNowPlaying(video);
+                if (autoplay && itemKind !== 'youtube' && itemKind !== 'webcam') {
+                    this.player?.nowPlaying?.prime?.();
+                }
+            }
 
             // INSTANT FEEDBACK: Update UI immediately
             this._updateUI();
@@ -328,6 +350,7 @@ export const PlaylistPlayback = {
             if (itemKind === 'image') {
                 this._clearLoadGuard();
                 this.player.pause?.();
+                this.player.nowPlaying?.clear();
                 this.player.setLoading?.(false);
                 video.isBroken = false; // as older versions marked it
                 // Not when only restoring the last session.
@@ -343,6 +366,9 @@ export const PlaylistPlayback = {
             // then is not a crash.
             if (!await unlockIfEncrypted(video, { onPrompt: () => this._clearLoadGuard() })) {
                 this._clearLoadGuard();
+                this.player.pause?.();
+                this.player.nowPlaying?.clear();
+                this.player.setLoading?.(false);
                 return;
             }
 

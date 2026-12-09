@@ -160,7 +160,7 @@ export function startPlayerRenderLoop(player) {
                 }
             }
 
-            if (!player.isLive && !player.frames.pending) {
+            if (!player.isLive && player.media.videoTrack && !player.frames.pending) {
                 if (player.frames.isOpen) updatePlayerNextFrame(player);
                 // A rebuild that gave up leaves the queue closed, and the pump
                 // will not run on one — so the picture would stay frozen under

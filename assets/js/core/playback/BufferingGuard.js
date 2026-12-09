@@ -398,6 +398,7 @@ export function checkPlayerBuffering(player) {
             Logger.log(`[Buffering] Data caught up — playing on from ${player.currentTime?.toFixed(3)}s `
                 + `after ${wait ? ((now - wait.since) / 1000).toFixed(1) : '?'}s`);
             player.setLoading(false);
+            player.nowPlaying?.sync();
         };
         audio.resume().then(finish, finish);   // a failed resume: play() resumes it
     }

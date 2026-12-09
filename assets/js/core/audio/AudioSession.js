@@ -48,10 +48,32 @@ export class AudioSession {
      * @type {GainNode | null}
      */
     #mix = null;
+    /** Depth of in-flight suspend() calls initiated by JellyJump itself. */
+    #suspendDepth = 0;
+    /** Depth of in-flight resume() calls initiated by JellyJump itself. */
+    #resumeDepth = 0;
 
     /** @param {import('./AudioEqualizer.js').AudioEqualizer | null} [equalizer] */
     constructor(equalizer = null) {
         this.equalizer = equalizer;
+        /**
+         * Called when the browser/OS suspends or interrupts the AudioContext
+         * externally (e.g. iOS lock-screen Pause or phone call).
+         * @type {((state: string) => void) | null}
+         */
+        this.onExternalSuspend = null;
+        /**
+         * Called when the browser/OS resumes the AudioContext externally
+         * (e.g. iOS lock-screen Play routed directly to AudioContext).
+         * @type {(() => void) | null}
+         */
+        this.onExternalResume = null;
+        /**
+         * Called whenever the AudioContext enters 'running' (used on iOS so
+         * the silent <audio> anchor re-claims Now Playing focus right after).
+         * @type {(() => void) | null}
+         */
+        this.onRunning = null;
     }
 
     /**
@@ -96,7 +118,16 @@ export class AudioSession {
         this.#context = context;
         const sessionType = /** @type {any} */ (navigator).audioSession?.type ?? 'none (not iOS Safari)';
         Logger.log(`[Audio] context opened: ${context.sampleRate} Hz, state ${context.state}, audio session ${sessionType}`);
-        context.addEventListener('statechange', () => Logger.log(`[Audio] context state: ${context.state}`));
+        context.addEventListener('statechange', () => {
+            Logger.log(`[Audio] context state: ${context.state}`);
+            if (this.#context !== context) return;
+            if (this.#suspendDepth === 0 && (context.state === 'suspended' || context.state === 'interrupted')) {
+                this.onExternalSuspend?.(context.state);
+            } else if (context.state === 'running') {
+                if (this.#resumeDepth === 0) this.onExternalResume?.();
+                this.onRunning?.();
+            }
+        });
 
         this.#gain = context.createGain();
         this.#mix = context.createGain();
@@ -119,14 +150,25 @@ export class AudioSession {
     }
 
     /** Wake the clock. Resolves at once with no context. */
-    resume() {
-        return this.#context ? this.#context.resume() : Promise.resolve();
+    async resume() {
+        if (!this.#context) return;
+        this.#resumeDepth++;
+        try {
+            await this.#context.resume();
+        } finally {
+            this.#resumeDepth--;
+        }
     }
 
     /** Hold the clock, if it is running. */
     async suspend() {
         if (this.#context?.state !== 'running') return;
-        await this.#context.suspend();
+        this.#suspendDepth++;
+        try {
+            await this.#context.suspend();
+        } finally {
+            this.#suspendDepth--;
+        }
     }
 
     /** Close the context; the next `open` makes a new one. */
