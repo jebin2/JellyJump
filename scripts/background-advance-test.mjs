@@ -358,7 +358,7 @@ console.log('\nhidden play skips video decode while audio starts, and resumes vi
     try {
         await playPlayer(player);
         check(audioOpened && videoOpens === 0, 'while hidden, audio starts without waiting on video decoder');
-        check(primeCalls >= 1 && syncCalls >= 1 && claimCalls === 0, 'playPlayer skips claimAnchor when AudioContext was already running');
+        check(primeCalls >= 1 && syncCalls >= 1 && claimCalls === 1, 'playPlayer re-claims anchor after audio starts so AudioContext does not gray out seek');
 
         // Pausing on a locked screen with the iOS anchor stops the anchor (Paused UI)
         // but keeps AudioContext running so lock-screen Play resumes without timing out.

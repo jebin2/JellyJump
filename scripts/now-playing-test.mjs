@@ -289,14 +289,16 @@ console.log('\niOS silent audio anchor');
     check(activeCount === 1, 'playing event + play().then() fire onActive only once per start');
     dedupeAnchor.destroy();
 
-    // While hidden (locked screen), claimAnchor does NOT pause an already-playing anchor.
+    // While hidden (locked screen), claimAnchor still re-promotes the silent anchor
+    // so AudioContext cannot shadow it and gray out the lock-screen seek bar.
     const origDocument = globalThis.document;
     globalThis.document = /** @type {any} */ ({ hidden: true });
     try {
-        const pausesWhileHidden = audio.pauseCalls;
+        const playsWhileHidden = audio.playCalls;
         np.prime();
         np.claimAnchor();
-        check(audio.pauseCalls === pausesWhileHidden && audio.paused === false, 'claimAnchor does not pause an already-playing anchor while screen is locked');
+        await Promise.resolve();
+        check(audio.playCalls > playsWhileHidden && audio.paused === false, 'claimAnchor re-promotes anchor even while screen is locked');
     } finally {
         globalThis.document = origDocument;
     }

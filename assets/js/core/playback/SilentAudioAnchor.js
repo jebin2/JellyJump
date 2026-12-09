@@ -146,21 +146,17 @@ export class SilentAudioAnchor {
 
     /**
      * Promote the silent <audio> element above AudioContext in WebKit's
-     * MediaSessionManagerCocoa. If it was already playing before AudioContext
-     * opened/resumed, a brief suppressed pause+play re-enters 'playing' as the
-     * newest active session so Media Session handlers stay bound to <audio>.
-     * While the page is hidden (locked screen), never pause an already-playing
-     * element or iOS may drop the background audio session.
+     * MediaSessionManagerCocoa. Whenever AudioContext opens, resumes, or starts
+     * scheduling buffers for a new track/seek, WebKit moves AudioContext above
+     * <audio> (which causes supportsSeeking() = false and grays out the lock-
+     * screen seek bar). A brief suppressed pause+play on the silent element
+     * re-enters 'playing' as the newest active session without touching Web Audio.
      */
     claim() {
         const audio = this._ensureAudio();
         if (!audio) return;
         this._isActive = true;
         if (!audio.paused) {
-            if (typeof document !== 'undefined' && document.hidden) {
-                this._onActive?.();
-                return;
-            }
             this._expectedPauses++;
             try { audio.pause(); } catch { this._expectedPauses--; }
         }
