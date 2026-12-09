@@ -224,7 +224,8 @@ check(!beforePicture.focusable, 'and a keyboard cannot reach it');
 
 // ── fullscreen, which a viewer gets because it is not playback control ──
 await viewPage.click('#full');
-await viewPage.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).catch(() => {});
+await viewPage.waitForFunction(() => !!document.fullscreenElement
+  && document.getElementById('full').getAttribute('aria-label') === 'Exit fullscreen', null, { timeout: 5000 }).catch(() => {});
 const fsOn=await viewPage.evaluate(()=>{
   const v=document.getElementById('video');
   return { on: !!document.fullscreenElement, element: document.fullscreenElement?.id ?? null,
@@ -232,7 +233,8 @@ const fsOn=await viewPage.evaluate(()=>{
            fills: v.getBoundingClientRect().height > innerHeight*0.8, playing: !v.paused };
 });
 await viewPage.dblclick('#video');
-await viewPage.waitForFunction(() => !document.fullscreenElement, null, { timeout: 5000 }).catch(() => {});
+await viewPage.waitForFunction(() => !document.fullscreenElement
+  && document.getElementById('full').getAttribute('aria-label') === 'Fullscreen', null, { timeout: 5000 }).catch(() => {});
 const fsOff=await viewPage.evaluate(()=>({ on: !!document.fullscreenElement,
   label: document.getElementById('full').getAttribute('aria-label'),
   playing: !document.getElementById('video').paused }));
