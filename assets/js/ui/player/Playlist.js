@@ -172,6 +172,11 @@ export class Playlist {
         }
     }
 
+    /** Re-pick a user-added local folder to sync newly added or removed files. @param {string} folderPath */
+    refreshLocalFolder(folderPath) {
+        this.ui?.openFolderPicker(folderPath);
+    }
+
     /**
      * Remove a folder and all its contents (Surgical DOM Update)
      */

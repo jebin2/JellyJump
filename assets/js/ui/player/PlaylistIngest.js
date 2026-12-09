@@ -6,6 +6,8 @@ import { generateId } from '../../shared/utils/mediaUtils.js';
 import { parseYouTubeUrl, fetchYouTubeInfo, buildYouTubeItem } from '../../shared/utils/YouTubeUrl.js';
 import { parseLinkListFile, linkListFolderName } from '../../shared/utils/LinkListFile.js';
 import { looksLikeShareLink, probe as probeRemoteLibrary } from '../../shared/services/RemoteLibrary.js';
+import { discardStoredFiles } from './PlaylistFiles.js';
+import { reconcileLocalFolder, formatFolderSyncToast } from './LocalFolderSync.js';
 
 /**
  * Adding to the playlist: files (dropped, picked, or from the desktop app),
@@ -19,30 +21,91 @@ import { looksLikeShareLink, probe as probeRemoteLibrary } from '../../shared/se
 export const PlaylistIngest = {
     /**
      * Handle FileList from input or drop
-     * @param {FileList} files 
+     * @param {FileList} files
+     * @param {{ targetFolder?: string | null }} [options]
      */
-    async handleFiles(files) {
+    async handleFiles(files, { targetFolder = null } = {}) {
         if (!files || files.length === 0) return;
 
-        const newItems = this.processor.processFiles(files);
+        const rawItems = this.processor.processFiles(files);
 
-        if (newItems.length === 0) {
+        if (rawItems.length === 0) {
             Toast.show('Please select valid video or audio files.', 3000, true);
             return;
         }
 
+        const result = reconcileLocalFolder(this.state.items, rawItems, { targetFolder });
+        const revokeBlob = (url) => { if (url && url.startsWith('blob:')) URL.revokeObjectURL(url); };
+        for (const item of result.discardedIncoming) revokeBlob(item.url);
+        for (const url of result.staleBlobUrls) revokeBlob(url);
+
+        const freshItems = [...result.added, ...result.updated];
         // On phones, oversized videos are gated BEFORE they enter the
         // playlist: the user can convert to 1080p inside the prompt (the
         // optimized copy is what gets added) or add the original as-is.
-        try {
-            const { OptimizeMenu } = await import('../menus/features/OptimizeMenu.js');
-            await OptimizeMenu.interceptNewItems(newItems);
-        } catch (e) {
-            Logger.warn('[Playlist] Optimize gate failed, adding originals:', e);
+        if (freshItems.length > 0) {
+            try {
+                const { OptimizeMenu } = await import('../menus/features/OptimizeMenu.js');
+                await OptimizeMenu.interceptNewItems(freshItems);
+            } catch (e) {
+                Logger.warn('[Playlist] Optimize gate failed, adding originals:', e);
+            }
         }
 
-        this.addItems(newItems);
-        this.processMetadata(newItems);
+        const toastMsg = formatFolderSyncToast({
+            folderName: targetFolder || result.incomingRoot,
+            addedCount: result.added.length,
+            updatedCount: result.updated.length,
+            revivedCount: result.revived.length,
+            removedCount: result.removed.length,
+            unchangedCount: result.unchangedCount,
+            isSync: !!targetFolder,
+            pickedDifferentFolder: result.pickedDifferentFolder,
+        });
+
+        // Ordinary brand-new import with no duplicates/sync changes: keep the
+        // exact existing add + autoplay path.
+        const isPureNewAdd = !targetFolder
+            && result.unchangedCount === 0
+            && result.updated.length === 0
+            && result.revived.length === 0
+            && result.removed.length === 0;
+        if (isPureNewAdd) {
+            this.addItems(result.added);
+            this.processMetadata(result.added);
+            return;
+        }
+
+        const hasChanges = result.added.length > 0
+            || result.updated.length > 0
+            || result.revived.length > 0
+            || result.removed.length > 0;
+        if (!hasChanges) {
+            if (toastMsg) Toast.show(toastMsg, 3500, false);
+            return;
+        }
+
+        const activeBefore = this.state.getActiveItem();
+        const droppedItems = [...result.replaced, ...result.removed];
+        for (const item of droppedItems) revokeBlob(item.url);
+
+        this.state.setItems(result.nextItems);
+        this.save();
+        if (droppedItems.length > 0) {
+            discardStoredFiles(this.storage, droppedItems, result.nextItems);
+        }
+        this.render();
+        this._updatePlayerNavigationState();
+
+        if (activeBefore && this.state.activeIndex === -1) {
+            this._stopPlayback();
+        } else if (!activeBefore && result.added.length > 0 && !targetFolder) {
+            const firstAddedIdx = this.state.items.findIndex((i) => i.id === result.added[0].id);
+            if (firstAddedIdx >= 0) this.selectItem(firstAddedIdx, true);
+        }
+
+        if (freshItems.length > 0) this.processMetadata(freshItems);
+        if (toastMsg) Toast.show(toastMsg, 4000, false);
     },
 
     /**
