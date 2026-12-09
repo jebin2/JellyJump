@@ -42,6 +42,17 @@ const browserPath = CANDIDATES.find(p => existsSync(p));
 if (!browserPath) { console.error('No Chromium or Chrome found. Set CHROMIUM_PATH.'); process.exit(1); }
 const b = await chromium.launch({ executablePath: browserPath, args: ['--no-sandbox', '--no-proxy-server', '--autoplay-policy=no-user-gesture-required'] });
 const ctx = await b.newContext();
+// Skip external STUN gathering on loopback peers (avoids ~5s GATHER_TIMEOUT_MS
+// per invite/answer); real STUN/srflx is verified in watch-party-test.mjs.
+await ctx.addInitScript(() => {
+    const Native = window.RTCPeerConnection;
+    window.RTCPeerConnection = function (cfg, ...rest) {
+        if (cfg) cfg = { ...cfg, iceServers: [] };
+        return new Native(cfg, ...rest);
+    };
+    window.RTCPeerConnection.prototype = Native.prototype;
+    Object.setPrototypeOf(window.RTCPeerConnection, Native);
+});
 const host = await ctx.newPage();
 const errs = [];
 host.on('pageerror', e => errs.push(String(e).slice(0, 140)));
@@ -110,7 +121,8 @@ const connectGuest = async () => {
     await host.click('#mb-tools');
     await host.waitForSelector('[data-action="watch-party"]', { timeout: 15000 });
     await host.click('[data-action="watch-party"]');
-    await host.waitForTimeout(900);
+    await host.waitForFunction(() => [...document.querySelectorAll('[class*=toast], .mb-toast, #toast')]
+        .some(t => t.textContent.trim().length > 0), null, { timeout: 5000 }).catch(() => {});
     const refused = await host.evaluate(() => ({
         panel: !!document.querySelector('.watch-party'),
         said: [...document.querySelectorAll('[class*=toast], .mb-toast, #toast')]
@@ -195,7 +207,14 @@ check((told.match(/x-google-start-bitrate/g) || []).length
 // "It looks blurry" has two causes that look identical: an encoder that has
 // not finished climbing, and a network that is the ceiling. Only the numbers
 // tell them apart, so both screens carry them.
-await host.waitForTimeout(2600);   // a rate needs two readings
+await Promise.all([
+    host.waitForFunction(() => [...document.querySelectorAll('.wp-viewer-why')]
+        .some(p => /\d+×\d+/.test(p.textContent)), null, { timeout: 10000 }).catch(() => {}),
+    guest.waitForFunction(() => {
+        const line = document.getElementById('flow');
+        return line && !line.hidden && /\d+×\d+/.test(line.textContent) && /fps/.test(line.textContent);
+    }, null, { timeout: 10000 }).catch(() => {}),
+]);
 const flow = await host.evaluate(async () => {
     const rows = [...document.querySelectorAll('.wp-viewer-why')].map(p => p.textContent);
     const invites = await window.player.watchParty.invitesWithRoutes();
@@ -342,7 +361,8 @@ const stuck = await host.evaluate(async () => {
     await host.evaluate(async ({ code, id }) => {
         await window.player.watchParty.accept(code, id).catch(() => {});
     }, { code, id: stuck });
-    await host.waitForTimeout(2500);
+    await host.waitForFunction(() => [...document.querySelectorAll('.wp-viewer-why')]
+        .some(p => /Still trying|No route|route is open/.test(p.textContent)), null, { timeout: 10000 }).catch(() => {});
     const why = await host.evaluate(() => {
         const lines = [...document.querySelectorAll('.wp-viewer-why')].map(p => p.textContent);
         return lines.join(' || ');
@@ -424,7 +444,10 @@ if (!stopped.link) {
     process.exit(1);
 }
 const second = await connectGuest();
-await second.waitForTimeout(3000);
+await second.waitForFunction(() => {
+    const v = document.getElementById('video');
+    return v && v.videoWidth > 0 && !v.paused && v.currentTime > 0;
+}, null, { timeout: 10000 }).catch(() => {});
 const watching = await second.evaluate(() => {
     const v = document.getElementById('video');
     return { w: v.videoWidth, playing: !v.paused && v.currentTime > 0 };

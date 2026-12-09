@@ -68,23 +68,16 @@ const MUL = (() => {
 export const MAX_SHARDS = 255;
 
 /**
- * Row `r` of the systematic encoding matrix [I_k ; C], length k.
- * Rows 0..k-1 are the identity (data shards); rows k..k+m-1 are Cauchy
- * (parity shards). Cauchy element = 1 / (x_i XOR y_j) with the x's and y's
- * drawn from disjoint value ranges, guaranteeing every square submatrix is
- * invertible.
- * @param {number} r
+ * Row `i` (0..m-1) of the m×k Cauchy parity matrix C, length k.
+ * Cauchy element = 1 / (x_i XOR y_j) with the x's and y's drawn from disjoint
+ * value ranges, guaranteeing every square submatrix is invertible.
+ * @param {number} i - parity row index, 0..m-1
  * @param {number} k
  * @param {number} m
  * @returns {Uint8Array}
  */
-function encodingRow(r, k, m) {
+function parityRow(i, k, m) {
     const row = new Uint8Array(k);
-    if (r < k) {
-        row[r] = 1;
-        return row;
-    }
-    const i = r - k;                 // parity row index, 0..m-1
     const x = i;                     // x_i ∈ {0..m-1}
     for (let j = 0; j < k; j++) {
         const y = m + j;             // y_j ∈ {m..m+k-1}, disjoint from x's
@@ -123,24 +116,25 @@ function invertMatrix(rows, k) {
         }
 
         // Scale pivot row so a[col][col] === 1.
-        const p = a[col][col];
+        const aCol = a[col];
+        const invCol = inv[col];
+        const p = aCol[col];
         if (p !== 1) {
-            const pinv = gdiv(1, p);
-            for (let j = 0; j < k; j++) {
-                a[col][j] = MUL[a[col][j] * 256 + pinv];
-                inv[col][j] = MUL[inv[col][j] * 256 + pinv];
-            }
+            const mulRow = gdiv(1, p) * 256;
+            for (let j = col; j < k; j++) aCol[j] = MUL[mulRow + aCol[j]];
+            for (let j = 0; j < k; j++) invCol[j] = MUL[mulRow + invCol[j]];
         }
 
         // Eliminate this column from all other rows.
         for (let row = 0; row < k; row++) {
             if (row === col) continue;
-            const factor = a[row][col];
+            const aRow = a[row];
+            const factor = aRow[col];
             if (factor === 0) continue;
-            for (let j = 0; j < k; j++) {
-                a[row][j] ^= MUL[factor * 256 + a[col][j]];
-                inv[row][j] ^= MUL[factor * 256 + inv[col][j]];
-            }
+            const invRow = inv[row];
+            const mulRow = factor * 256;
+            for (let j = col; j < k; j++) aRow[j] ^= MUL[mulRow + aCol[j]];
+            for (let j = 0; j < k; j++) invRow[j] ^= MUL[mulRow + invCol[j]];
         }
     }
     return inv;
@@ -162,7 +156,7 @@ export function encode(dataShards, m) {
     for (let i = 0; i < m; i++) parity.push(new Uint8Array(L));
 
     for (let i = 0; i < m; i++) {
-        const row = encodingRow(k + i, k, m); // Cauchy row, length k
+        const row = parityRow(i, k, m); // Cauchy row, length k
         const out = parity[i];
         for (let j = 0; j < k; j++) {
             const c = row[j];
@@ -188,48 +182,64 @@ export function encode(dataShards, m) {
 export function decode(shards, k, m) {
     const n = k + m;
 
-    // Fast path: every data shard is present — nothing to reconstruct.
-    let allData = true;
+    const missing = [];
+    const presentData = [];
     for (let r = 0; r < k; r++) {
-        if (!shards[r]) { allData = false; break; }
+        if (shards[r]) presentData.push(r);
+        else missing.push(r);
     }
-    // Every one of the first k is present (just checked).
-    if (allData) return /** @type {Uint8Array[]} */ (shards.slice(0, k));
+    // Fast path: every data shard is present — nothing to reconstruct.
+    if (missing.length === 0) return /** @type {Uint8Array[]} */ (shards.slice(0, k));
 
-    // Pick the first k present shards.
-    const present = [];
-    for (let r = 0; r < n && present.length < k; r++) {
-        if (shards[r]) present.push(r);
+    // Pick as many present parity shards as there are missing data shards.
+    const e = missing.length;
+    const parityIdx = [];
+    for (let r = k; r < n && parityIdx.length < e; r++) {
+        if (shards[r]) parityIdx.push(r - k);
     }
-    if (present.length < k) {
-        throw new Error(`ReedSolomon: only ${present.length}/${k} shards present, cannot recover`);
+    if (parityIdx.length < e) {
+        const total = presentData.length + parityIdx.length;
+        throw new Error(`ReedSolomon: only ${total}/${k} shards present, cannot recover`);
     }
-
-    const decodeMatrix = present.map((r) => encodingRow(r, k, m));
-    const inv = invertMatrix(decodeMatrix, k);
 
     /** @param {number} r a present shard's index @returns {Uint8Array} */
     const shard = (r) => /** @type {Uint8Array} */ (shards[r]);
-    const L = shard(present[0]).length;
-    /** @type {Uint8Array[]} */
-    const out = [];
-    for (let i = 0; i < k; i++) {
-        // Data shard i is present → copy it, skip the matrix multiply.
-        const own = shards[i];
-        if (own) { out.push(own); continue; }
+    const L = shard(k + parityIdx[0]).length;
 
-        const dst = new Uint8Array(L);
-        const invRow = inv[i];
-        for (let j = 0; j < k; j++) {
-            const c = invRow[j];
+    // Subtract known data shards from the chosen parity shards, leaving an
+    // e×e Cauchy system over just the missing data shards (O(e^3) vs O(k^3)).
+    const subMatrix = [];
+    const rhs = [];
+    for (let a = 0; a < e; a++) {
+        const row = parityRow(parityIdx[a], k, m);
+        const sub = new Uint8Array(e);
+        for (let q = 0; q < e; q++) sub[q] = row[missing[q]];
+        subMatrix.push(sub);
+
+        const buf = Uint8Array.from(shard(k + parityIdx[a]));
+        for (const j of presentData) {
+            const c = row[j];
             if (c === 0) continue;
-            const src = shard(present[j]);
+            const src = shard(j);
             const mulRow = c * 256;
-            for (let b = 0; b < L; b++) {
-                dst[b] ^= MUL[mulRow + src[b]];
-            }
+            for (let b = 0; b < L; b++) buf[b] ^= MUL[mulRow + src[b]];
         }
-        out.push(dst);
+        rhs.push(buf);
     }
-    return out;
+
+    const inv = invertMatrix(subMatrix, e);
+    const out = shards.slice(0, k);
+    for (let q = 0; q < e; q++) {
+        const dst = new Uint8Array(L);
+        const invRow = inv[q];
+        for (let a = 0; a < e; a++) {
+            const c = invRow[a];
+            if (c === 0) continue;
+            const src = rhs[a];
+            const mulRow = c * 256;
+            for (let b = 0; b < L; b++) dst[b] ^= MUL[mulRow + src[b]];
+        }
+        out[missing[q]] = dst;
+    }
+    return /** @type {Uint8Array[]} */ (out);
 }

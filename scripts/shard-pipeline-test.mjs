@@ -13,7 +13,7 @@ function payloadOf(n) { const p = new Uint8Array(n); for (let i = 0; i < n; i++)
 let cases = 0, failures = 0;
 function check(name, cond) { cases++; if (!cond) { failures++; console.error('FAIL:', name); } }
 
-function run(bytes, label, eraseMode) {
+function run(bytes, label, modes) {
     const payload = payloadOf(bytes);
     const plan = planShards(payload.length);
 
@@ -34,33 +34,35 @@ function run(bytes, label, eraseMode) {
     const seen = new Set(order);
     check(`${label}: order is permutation`, order.length === plan.totalShards && seen.size === plan.totalShards);
 
-    // Erasures
-    const slots = shards.map((s) => Uint8Array.from(s));
-    if (eraseMode === 'max-per-gen') {
-        // erase exactly m shards in every generation (worst recoverable case)
-        for (const g of plan.generations) {
-            const idx = Array.from({ length: g.k + g.m }, (_, i) => g.start + i);
-            for (let i = idx.length - 1; i > 0; i--) { const j = rndInt(0, i); [idx[i], idx[j]] = [idx[j], idx[i]]; }
-            for (let e = 0; e < g.m; e++) slots[idx[e]] = null;
+    for (const eraseMode of modes) {
+        // Erasures (assembleShardsRS does not mutate input shard buffers)
+        const slots = shards.slice();
+        if (eraseMode === 'max-per-gen') {
+            // erase exactly m shards in every generation (worst recoverable case)
+            for (const g of plan.generations) {
+                const idx = Array.from({ length: g.k + g.m }, (_, i) => g.start + i);
+                for (let i = idx.length - 1; i > 0; i--) { const j = rndInt(0, i); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+                for (let e = 0; e < g.m; e++) slots[idx[e]] = null;
+            }
+        } else if (eraseMode === 'burst') {
+            // erase a contiguous burst of frames in EMISSION order (what a
+            // corrupted GOP does). Guaranteed burst tolerance of the round-robin
+            // interleave = min(m_g) × (gens active in the sparsest region, i.e.
+            // the count of longest generations) — the tail region cycles over
+            // fewer generations once short ones are exhausted.
+            const maxLen = plan.generations.reduce((mx, g) => Math.max(mx, g.k + g.m), 0);
+            const minActive = plan.generations.filter((g) => g.k + g.m === maxLen).length;
+            const minM = plan.generations.reduce((mn, g) => Math.min(mn, g.m), Infinity);
+            const burst = Math.min(minM * minActive, plan.totalShards - 1);
+            const startAt = rndInt(0, plan.totalShards - burst);
+            for (let i = 0; i < burst; i++) slots[order[startAt + i]] = null;
         }
-    } else if (eraseMode === 'burst') {
-        // erase a contiguous burst of frames in EMISSION order (what a
-        // corrupted GOP does). Guaranteed burst tolerance of the round-robin
-        // interleave = min(m_g) × (gens active in the sparsest region, i.e.
-        // the count of longest generations) — the tail region cycles over
-        // fewer generations once short ones are exhausted.
-        const maxLen = plan.generations.reduce((mx, g) => Math.max(mx, g.k + g.m), 0);
-        const minActive = plan.generations.filter((g) => g.k + g.m === maxLen).length;
-        const minM = plan.generations.reduce((mn, g) => Math.min(mn, g.m), Infinity);
-        const burst = Math.min(minM * minActive, plan.totalShards - 1);
-        const startAt = rndInt(0, plan.totalShards - burst);
-        for (let i = 0; i < burst; i++) slots[order[startAt + i]] = null;
-    }
 
-    const got = assembleShardsRS(slots, plan, payload.length);
-    let ok = got.length === payload.length;
-    for (let i = 0; i < payload.length && ok; i++) if (got[i] !== payload[i]) ok = false;
-    check(`${label} erase=${eraseMode}: byte-perfect`, ok);
+        const got = assembleShardsRS(slots, plan, payload.length);
+        let ok = got.length === payload.length;
+        for (let i = 0; i < payload.length && ok; i++) if (got[i] !== payload[i]) ok = false;
+        check(`${label} erase=${eraseMode}: byte-perfect`, ok);
+    }
 }
 
 // Sizes: sub-shard, exact shard, one gen exactly, multi-gen, sim size, ragged tails
@@ -72,9 +74,7 @@ const SIZES = [
     777_777, 2_000_000,
 ];
 for (const bytes of SIZES) {
-    for (const mode of ['none', 'max-per-gen', 'burst']) {
-        run(bytes, `${bytes}B`, mode);
-    }
+    run(bytes, `${bytes}B`, ['none', 'max-per-gen', 'burst']);
 }
 
 // Over-limit erasure must throw a clear error

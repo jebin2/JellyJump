@@ -14,10 +14,20 @@ on:
   # The desktop release runs this first (desktop-release.yml).
   workflow_call:
 
+# The suites take about twelve minutes one after another, nearly all of it
+# spent in a dozen browser suites, so they run in four parts on four machines
+# at once (run-tests.mjs --shard, balanced by how long each suite takes).
+# The job named `test` is the required check: it passes only when every part
+# did, and it merges the parts' coverage and checks it against the baseline.
 jobs:
-  test:
+  suites:
+    name: suites (${{ matrix.part }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
 
     steps:
       - name: Checkout repository
@@ -28,6 +38,7 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
+          cache: 'npm'
 
       - name: Install dependencies
         run: npm ci
@@ -41,11 +52,18 @@ jobs:
       # What ships, and what the desktop app installs, may not carry a known
       # high or critical vulnerability. Dev tools are left out: they run on
       # the build machine, not in anything a user gets. The desktop audit
-      # reads its lockfile; nothing needs installing for it.
+      # reads its lockfile; nothing needs installing for it. Once, in part 1.
       - name: Audit dependencies
+        if: matrix.part == 1
         run: |
           npm audit --omit=dev --audit-level=high
           (cd desktop && npm audit --omit=dev --audit-level=high)
+
+      # The checks `npm test` runs before the suites, once, in part 1 (in parallel).
+      - name: Quality, types and library hashes
+        if: matrix.part == 1
+        run: node scripts/run-checks.mjs --ci-checks
+
       # Playwright's own Chromium, the browser the suites are run with
       # locally. Left to themselves they take the first browser on the
       # runner, and the one they found there could neither decode nor encode
@@ -55,8 +73,71 @@ jobs:
           npx playwright-core install --with-deps chromium
           echo "CHROMIUM_PATH=$(node --input-type=module -e "import { chromium } from 'playwright-core'; console.log(chromium.executablePath())")" >> "$GITHUB_ENV"
 
-      # Quality check, library hashes, build, then every suite. The one
-      # needing Electron is skipped, as the desktop app's own dependencies
-      # are not installed here.
-      - name: Run tests
-        run: npm test
+      - name: Build
+        run: npm run build
+
+      - name: Size report
+        if: matrix.part == 1
+        run: node scripts/size-report.mjs
+
+      # The one suite needing Electron is skipped, as the desktop app's own
+      # dependencies are not installed here.
+      - name: Run this part's suites
+        run: node scripts/run-tests.mjs --shard=${{ matrix.part }}/4 --jobs=2
+
+      # Named by part, so files from two machines cannot overwrite each other.
+      - name: Keep the coverage
+        run: for f in .coverage/*; do mv "$f" ".coverage/part${{ matrix.part }}-$(basename "$f")"; done
+      - name: Upload the coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.part }}
+          path: .coverage/
+          # .coverage starts with a dot, and hidden files are left out unless asked for.
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    needs: suites
+    # Runs even when a part failed, so the required check fails rather than
+    # being skipped (a skipped required check counts as passed).
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Every part passed
+        run: |
+          if [ "${{ needs.suites.result }}" != "success" ]; then
+            echo "A part of the suites did not pass (${{ needs.suites.result }}); see the suites jobs."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+
+      # Coverage of the built app is carried back to the source through the
+      # build's source maps. The build is the same byte for byte from the same
+      # commit, so this one matches the parts'.
+      - name: Build
+        run: npm run build
+
+      - name: Download the coverage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: .coverage
+          merge-multiple: true
+
+      - name: Coverage against the baseline
+        run: node scripts/coverage-report.mjs .coverage

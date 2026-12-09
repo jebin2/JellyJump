@@ -131,9 +131,12 @@ function findBrowser() {
     return candidates.find(p => existsSync(p));
 }
 
-// --- the checks -------------------------------------------------------------
+// --- shared page setup ------------------------------------------------------
 
-async function run(page, origin) {
+async function openSmokePage(browser, origin, coverageName, permissions = []) {
+    const context = await browser.newContext({ permissions, viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    await startCoverage(page);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => {
@@ -182,8 +185,23 @@ async function run(page, origin) {
 
     await page.goto(`${origin}/player.html`);
     await page.waitForFunction(() => !!window.player && !!window.playlist, null, { timeout: 60000 });
+    const log = [];
+    const rec = (ok, label) => log.push({ type: 'check', ok, label });
+    const heading = (text) => log.push({ type: 'heading', text });
+    const close = async () => {
+        await saveCoverage(page, coverageName);
+        await context.close();
+    };
+    return { page, errors, log, rec, heading, close };
+}
 
-    console.log('\nit boots');
+// --- the checks (three parallel contexts) -----------------------------------
+
+async function runCoreSmoke(browser, origin) {
+    const s = await openSmokePage(browser, origin, 'smoke-test-core', ['clipboard-read', 'clipboard-write']);
+    const { page, rec: check, heading } = s;
+    try {
+    heading('it boots');
     check(true, 'player.html loads and exposes the player');
 
     const opened = await page.evaluate(async (url) => {
@@ -195,7 +213,7 @@ async function run(page, origin) {
         return { duration: p.duration, canvas: `${p.canvas.width}x${p.canvas.height}`, frameRate: p.frameRate };
     }, FIXTURE_URL);
 
-    console.log('\nit opens a file');
+    heading('it opens a file');
     check(Math.abs(opened.duration - 2) < 0.2, `duration is 2s (${opened.duration})`);
     check(opened.canvas === '320x180', `canvas matches the file (${opened.canvas})`);
     check(opened.frameRate === 15, `frame rate is exactly 15 (${opened.frameRate})`);
@@ -220,7 +238,7 @@ async function run(page, origin) {
         return { a, b, again, advanced };
     });
 
-    console.log('\nit seeks and plays');
+    heading('it seeks and plays');
     check(seeks.a !== seeks.b, 'different timestamps draw different frames');
     check(seeks.a === seeks.again, 'seeking back to a timestamp reproduces the frame exactly');
     check(seeks.advanced, 'playback advances the clock');
@@ -293,7 +311,7 @@ async function run(page, origin) {
         return results;
     });
 
-    console.log('\nthe button never disagrees with the player');
+    heading('the button never disagrees with the player');
     check(button.every(ok => ok === true),
         `play, pause, seek, resume and reaching the end all agree (${button.filter(Boolean).length}/${button.length})`);
 
@@ -317,7 +335,7 @@ async function run(page, origin) {
     });
     const metric = (name) => Number(new RegExp(`${name}: (\\d+) ms`).exec(diag.text)?.[1]);
 
-    console.log('\nDiagnostics');
+    heading('Diagnostics');
     check(/^JellyJump \S+ \(build \S+\)/.test(diag.text), `opens with the version and build (${diag.text.split('\n')[0]})`);
     check(/H\.264: yes \/ (yes|no)/.test(diag.text), 'lists the codecs this browser decodes');
     check(/Storage: .* of /.test(diag.text), 'shows storage use');
@@ -335,7 +353,7 @@ async function run(page, origin) {
 
     // The embed with only a mute button (the dashboard's demo): no control
     // bar, one button over the picture, playing muted and looping.
-    console.log('\nthe embed, controls=mute');
+    heading('the embed, controls=mute');
     const embedPage = await page.context().newPage();
     await embedPage.goto(`${origin}/embed.html?video_url=${encodeURIComponent(FIXTURE_URL)}&autoplay=1&muted=1&loop=1&controls=mute`);
     await embedPage.waitForFunction(() => window.player?.isPlaying, null, { timeout: 30000 }).catch(() => {});
@@ -392,7 +410,7 @@ async function run(page, origin) {
         };
     });
 
-    console.log('\nthe player\'s events');
+    heading('the player\'s events');
     check(events.order === 'play,pause', `play then pause, once each (${events.order})`);
     check(events.counts.timeupdate > 0, `timeupdate while playing and seeking (${events.counts.timeupdate})`);
     check(events.loading.includes('true,false'), `loadingchange around the seek (${events.loading})`);
@@ -530,12 +548,28 @@ async function run(page, origin) {
         return { endedAt, resumed, looped };
     });
 
-    console.log('\nit keeps drawing after the end');
+    heading('it keeps drawing after the end');
     check(afterEnd.resumed.draws > 8,
         `pressing play on a finished video draws again `
         + `(${afterEnd.resumed.draws} frames in 1.6s, ended at ${afterEnd.endedAt})`);
     check(afterEnd.looped.draws > 8,
         `and loop-one keeps drawing past the loop (${afterEnd.looped.draws} frames in 1.5s)`);
+
+    heading('it composites overlays and screenshots');
+    check(overlays.colourOnly === false, 'a colour effect alone does not bake into the frame');
+    check(overlays.withSticker === true, 'a sticker switches baking on, so it keeps its own colour');
+    check(overlays.cleared === false, 'and removing it switches baking back off');
+    check(overlays.shot === true, 'a screenshot of a filtered, stickered frame is produced');
+    return { log: s.log, errors: s.errors };
+    } finally {
+        await s.close();
+    }
+}
+
+async function runMediaAndBroadcastSmoke(browser, origin) {
+    const s = await openSmokePage(browser, origin, 'smoke-test-media', ['camera']);
+    const { page, rec: check, heading } = s;
+    try {
 
     // Replaying a finished video, on a file that has audio.
     //
@@ -581,7 +615,7 @@ async function run(page, origin) {
         return { duration: +p.duration.toFixed(2), ended, after };
     }, AV_FIXTURE_URL);
 
-    console.log('\nit replays a finished video that has audio');
+    heading('it replays a finished video that has audio');
     check(replay.ended.anchored,
         `the anchor is set while playing, as only an audio track causes `
         + `(content ${replay.ended.anchorContent})`);
@@ -722,7 +756,7 @@ async function run(page, origin) {
         return out;
     });
 
-    console.log('\nit broadcasts the player to a viewer');
+    heading('it broadcasts the player to a viewer');
     check(broadcast.videoAtOpen === 1, 'opening the capture yields the canvas as a video track');
     check(broadcast.audioAttached && broadcast.tracks.audio === 1,
         'audio attaches off the gain node once playback has started');
@@ -744,12 +778,6 @@ async function run(page, origin) {
         `and they reach the viewer (${broadcast.framesDecodedGrewBy} decoded)`);
     check(broadcast.clockAdvanced, `the host kept playing throughout (clock ${JSON.stringify(broadcast.clock)})`);
     check(broadcast.closedCleanly, 'closing releases the capture');
-
-    console.log('\nit composites overlays and screenshots');
-    check(overlays.colourOnly === false, 'a colour effect alone does not bake into the frame');
-    check(overlays.withSticker === true, 'a sticker switches baking on, so it keeps its own colour');
-    check(overlays.cleared === false, 'and removing it switches baking back off');
-    check(overlays.shot === true, 'a screenshot of a filtered, stickered frame is produced');
 
     const camera = await page.evaluate(async () => {
         const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -777,12 +805,22 @@ async function run(page, origin) {
         return out;
     });
 
-    console.log('\nit records the camera, and a pause stays out of the file');
+    heading('it records the camera, and a pause stays out of the file');
     check(camera.cameraBakes === true, 'the camera bakes effects so the recorder can see them');
     check(camera.bytes > 1000, `a recording comes back with content (${camera.bytes} bytes)`);
     check(camera.wall > 2.2, `wall time across the run was ${camera.wall.toFixed(2)}s`);
     check(camera.played < camera.wall - 0.5,
         `recorded time follows played time, not wall time (${camera.played.toFixed(2)}s)`);
+    return { log: s.log, errors: s.errors };
+    } finally {
+        await s.close();
+    }
+}
+
+async function runStreamingSmoke(browser, origin) {
+    const s = await openSmokePage(browser, origin, 'smoke-test-streaming');
+    const { page, rec: check, heading } = s;
+    try {
 
     const hls = await page.evaluate(async (url) => {
         const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -806,7 +844,7 @@ async function run(page, origin) {
         return o;
     }, HLS_URL);
 
-    console.log('\nit plays an HLS playlist');
+    heading('it plays an HLS playlist');
     // Every one of these was wrong before the DTS codec read was fixed: setup
     // aborted, so the duration stayed 0 and the audio track never existed,
     // while frames still reached the canvas and made it look half-working.
@@ -861,7 +899,7 @@ async function run(page, origin) {
         };
     }, `${origin}${LIVE_URL}`);
 
-    console.log('\nit plays a live stream');
+    heading('it plays a live stream');
     check(liveResult.isLive, `a playlist with no #EXT-X-ENDLIST is live (isLive=${liveResult.isLive})`);
     check(liveResult.loopRan, 'the live loop runs, rather than the VOD render loop');
     check(liveResult.distinctFrames > 1,
@@ -904,7 +942,7 @@ async function run(page, origin) {
         return { reported, stalls: stalls.length, responsive: true };
     });
 
-    console.log('\na live stream that stops sending video gives up');
+    heading('a live stream that stops sending video gives up');
     // The resync count is what this pins. Whether the chain runs all the way to
     // the give-up message depends on whether a newer epoch cancels a pending
     // restart, which the suite cannot hold still -- an earlier live loop may
@@ -915,9 +953,10 @@ async function run(page, origin) {
     check(deadStream.reported === null || /stopped sending video/.test(deadStream.reported),
         `and when the chain completes it says so (${JSON.stringify(deadStream.reported)})`);
     check(deadStream.responsive, 'the page is still answering afterwards');
-
-    console.log('\nnothing failed quietly');
-    check(errors.length === 0, `no page errors or bad responses${errors.length ? `: ${errors.slice(0, 3).join('; ')}` : ''}`);
+    return { log: s.log, errors: s.errors };
+    } finally {
+        await s.close();
+    }
 }
 
 // --- harness ----------------------------------------------------------------
@@ -951,17 +990,26 @@ const browser = await chromium.launch({
     args: ['--no-sandbox', '--no-proxy-server',
         '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
 });
-let page = null;
 try {
-    const context = await browser.newContext({ permissions: ['camera', 'clipboard-read', 'clipboard-write'], viewport: { width: 1280, height: 800 } });
-    page = await context.newPage();
-    await startCoverage(page);
-    await run(page, origin);
+    const groups = await Promise.all([
+        runCoreSmoke(browser, origin),
+        runMediaAndBroadcastSmoke(browser, origin),
+        runStreamingSmoke(browser, origin),
+    ]);
+    const allErrors = [];
+    for (const g of groups) {
+        for (const entry of g.log) {
+            if (entry.type === 'heading') console.log(`\n${entry.text}`);
+            else check(entry.ok, entry.label);
+        }
+        allErrors.push(...g.errors);
+    }
+    console.log('\nnothing failed quietly');
+    check(allErrors.length === 0, `no page errors or bad responses${allErrors.length ? `: ${allErrors.slice(0, 3).join('; ')}` : ''}`);
 } catch (error) {
     fail++;
     console.log(`  FAIL  the run itself threw: ${error.message}`);
 } finally {
-    if (page) await saveCoverage(page, 'smoke-test');
     await browser.close();
     server.close();
 }

@@ -13,6 +13,11 @@
  */
 
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
+
+// Advance setTimeout deterministically so the 1.5s autoplay watchdog and 500ms
+// unmute verification run in milliseconds instead of sleeping ~21s per run.
+mock.timers.enable({ apis: ['setTimeout'] });
 
 // ─── Stub DOM ────────────────────────────────────────────────────────────────
 
@@ -168,7 +173,16 @@ async function loadModules() {
     };
 }
 
-const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+const wait = async (ms) => {
+    mock.timers.tick(0);
+    await Promise.resolve();
+    const step = 50;
+    for (let left = ms; left > 0; left -= step) {
+        mock.timers.tick(Math.min(step, left));
+        await Promise.resolve();
+        await Promise.resolve();
+    }
+};
 
 check('a second video reuses the same embed rather than building a new one', async () => {
     installDom();
