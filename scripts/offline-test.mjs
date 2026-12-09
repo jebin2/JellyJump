@@ -50,6 +50,12 @@ check('the precache holds the player page, the root (the player too) and the lan
 check('the site\'s root is the player page, byte for byte; the landing page is dashboard.html',
     readFileSync(join(DIST, 'index.html'), 'utf8') === readFileSync(join(DIST, 'player.html'), 'utf8')
     && readFileSync(join(DIST, 'dashboard.html'), 'utf8').includes('Open the player'));
+{
+    // The installed app opens the site's root, which is the player (index.html):
+    // jellyjump.voidall.com/, not /player.html.
+    const app = JSON.parse(readFileSync(join(DIST, 'manifest.json'), 'utf8'));
+    check(`the installed app starts at the root (${app.start_url})`, /^\.\/(\?|$)/.test(app.start_url));
+}
 check('every precached file is in the build', manifest.precache.every((file) => existsSync(join(DIST, file))),
     manifest.precache.filter((file) => !existsSync(join(DIST, file))).join(', '));
 check('no media, source maps, version.json or sw.js precached',
