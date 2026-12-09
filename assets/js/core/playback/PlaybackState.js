@@ -191,7 +191,11 @@ export async function seekPlayerTo(player, time) {
 
     player.setLoading(true);
 
+    const target = Math.max(0, Math.min(player.duration, time));
     const wasPlaying = player.isPlaying;
+    // Move currentTime before pausing so NowPlaying's 'pause' sync never snaps
+    // the lock-screen scrubber back to the old position mid-seek.
+    player.currentTime = target;
     // Keeping the AudioContext running while repositioning avoids a suspend/resume
     // round trip that iOS can block when looping or seeking from the lock screen.
     if (wasPlaying) player.pause(false, { keepAudioAlive: true });
@@ -208,8 +212,8 @@ export async function seekPlayerTo(player, time) {
     // scheduled buffers, so this can't make a paused player audible.
     player.audio.resume().catch(() => { });
 
-    player.playback.startPosition = Math.max(0, Math.min(player.duration, time));
-    player.currentTime = player.playback.startPosition;
+    player.playback.startPosition = target;
+    player.currentTime = target;
     player.announce.progress();
 
     player.playback.anchor.clear();

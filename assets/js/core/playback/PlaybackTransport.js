@@ -19,24 +19,27 @@ const pausedAtWall = new WeakMap();
 export async function playPlayer(player) {
     player.stream.onPlay();
 
-    const streamHandled = await player.stream.playStream();
-    if (streamHandled) return;
+    if (player.isStreamMode && player.streamVideo) {
+        const streamHandled = await player.stream.playStream();
+        if (streamHandled) return;
+    }
 
     player.announce.volume();
 
     if (player.isPlaying) return;
     if (!player.media.videoTrack && !player.media.audioTrack) return;
     clearPlayerStall(player);   // the context is resumed below
-    // Prime the iOS silent <audio> anchor synchronously before any await so
-    // Safari counts the Play tap as a user gesture.
+    // Prime the iOS silent <audio> anchor and resume AudioContext synchronously
+    // (before any await) so Safari honors the user-gesture / Media Session activation.
     player.nowPlaying?.prime();
 
     Logger.log(`[Play] Starting playback - isAudioMode: ${player.isAudioMode}, playbackTimeAtStart: ${player.playback.startPosition}`);
 
     try {
-        initPlayerAudio(player);
+        if (!player.audio.isOpen) initPlayerAudio(player);
 
-        if (player.audio.state === 'suspended') {
+        // Resume both 'suspended' and iOS's 'interrupted' AudioContext states.
+        if (player.audio.state && player.audio.state !== 'running') {
             const resumePromise = player.audio.resume();
             const timeoutPromise = new Promise((_, reject) =>
                 setTimeout(() => reject(new Error('AudioContext resume timed out')), 3000)
@@ -236,12 +239,14 @@ export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false
         player.animationFrameId = null;
     }
 
+    // Silence queued Web Audio nodes immediately before pausing the anchor or
+    // suspending the context, so no buffered tail leaks out on Pause.
+    stopPlayerQueuedAudio(player);
+
     if (!keepAudioAlive) {
         player.nowPlaying?.stopAnchor();
         suspendPlayerAudioContext(player);
     }
-
-    stopPlayerQueuedAudio(player);
 
     savePlayerPlaybackState(player);
 

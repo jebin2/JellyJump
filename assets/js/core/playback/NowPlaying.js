@@ -16,6 +16,7 @@
  * every method does nothing.
  */
 
+import { Logger } from '../../shared/utils/Logger.js';
 import { SilentAudioAnchor, isIOSDevice } from './SilentAudioAnchor.js';
 
 /** Seconds a skip button moves when the system does not say. */
@@ -111,10 +112,19 @@ export class NowPlaying {
         this._nav = { canPrevious: Boolean(canPrevious), canNext: Boolean(canNext) };
         if (!this.session) return;
         const hasTracks = this._nav.canPrevious || this._nav.canNext;
+        Logger.log(`[NowPlaying] setNavigation prev=${this._nav.canPrevious} next=${this._nav.canNext}`);
         if (hasTracks) {
             this._setSkipHandlers(false);
-            this._handle('previoustrack', this._nav.canPrevious ? () => this.player.onPrevious?.() : null);
-            this._handle('nexttrack', this._nav.canNext ? () => this.player.onNext?.() : null);
+            this._handle('previoustrack', this._nav.canPrevious ? () => {
+                Logger.log('[NowPlaying] action=previoustrack');
+                this._wakeAudio();
+                this.player.onPrevious?.();
+            } : null);
+            this._handle('nexttrack', this._nav.canNext ? () => {
+                Logger.log('[NowPlaying] action=nexttrack');
+                this._wakeAudio();
+                this.player.onNext?.();
+            } : null);
         } else {
             this._handle('previoustrack', null);
             this._handle('nexttrack', null);
@@ -166,16 +176,41 @@ export class NowPlaying {
     }
 
     /** @private */
+    _wakeAudio() {
+        this.prime();
+        const audio = this.player.audio;
+        if (audio?.isOpen && audio.state !== 'running') {
+            audio.resume?.().catch?.(() => { });
+        }
+    }
+
+    /** @private */
     _registerCoreHandlers() {
         const player = this.player;
-        this._handle('play', () => player.play());
-        this._handle('pause', () => player.pause());
-        this._handle('stop', () => player.pause());
+        this._handle('play', () => {
+            Logger.log(`[NowPlaying] action=play audioState=${player.audio?.state ?? 'none'}`);
+            this._wakeAudio();
+            player.restoreAutoplayAudio?.('Lock screen play');
+            player.play();
+        });
+        this._handle('pause', () => {
+            Logger.log('[NowPlaying] action=pause');
+            player.pause();
+        });
+        this._handle('stop', () => {
+            Logger.log('[NowPlaying] action=stop');
+            player.pause();
+        });
         this._handle('seekto', (d) => {
+            Logger.log(`[NowPlaying] action=seekto seekTime=${d?.seekTime} fastSeek=${!!d?.fastSeek}`);
             if (typeof d?.seekTime !== 'number') return;
-            // A dragged scrubber sends a burst of fastSeeks: coalesce them.
-            if (d.fastSeek) player.requestSeek(d.seekTime);
-            else player.seek(d.seekTime);
+            const duration = Number(player.duration) || 0;
+            const target = Math.max(0, duration > 0 ? Math.min(d.seekTime, duration) : d.seekTime);
+            // Update reported position synchronously so iOS does not snap the
+            // scrubber back to the old position while decode catches up.
+            player.currentTime = target;
+            this._sync();
+            player.requestSeek(target);
         });
     }
 

@@ -170,10 +170,26 @@ console.log('\nloop-one background seek keeps AudioContext running');
     player.playback.anchor.set(5, 10);
     // Avoid real play() after seek; inspect the pause step inside seekPlayerTo.
     let playedAfterSeek = false;
+    let timeAtPause = null;
+    const origPause = player.pause.bind(player);
+    player.pause = (showOverlay, opts) => { timeAtPause = player.currentTime; return origPause(showOverlay, opts); };
     player.play = async () => { playedAfterSeek = true; player.isPlaying = true; };
     await seekPlayerTo(player, 0);
     check(ctx.state === 'running' && ctx.suspendCalls === 0, 'loop-one seek to 0 does not suspend AudioContext');
+    check(timeAtPause === 0, 'seekPlayerTo updates currentTime before pausing (no lock-screen snap-back)');
     check(playedAfterSeek && player.currentTime === 0, 'resumes from 0');
+}
+
+console.log('\nplayPlayer resumes interrupted iOS AudioContext synchronously');
+{
+    const ctx = makeAudioContext(0);
+    ctx.state = 'interrupted';
+    const player = makePlayer(ctx, { duration: 10 });
+    player.media.audioTrack = {};
+    player.play(); // do NOT await: resume() must be called synchronously before any await
+    check(ctx.resumeCalls === 1 && ctx.state === 'running', 'resumes interrupted AudioContext synchronously without yielding first');
+    clearPlayerEndCheck(player);
+    player.isPlaying = false;
 }
 
 console.log('\naudio EOF + last source onended advances with zero rAF ticks');

@@ -134,8 +134,10 @@ console.log('\nthe buttons drive the player');
     session.handlers.seekto({ seekTime: 30 }); session.handlers.seekto({ seekTime: 31, fastSeek: true });
     player.currentTime = 95; session.handlers.seekforward({});
     const c = JSON.stringify(player.calls);
-    check(c === JSON.stringify([['play'], ['pause'], ['requestSeek', 60], ['requestSeek', 35], ['seek', 30], ['requestSeek', 31], ['requestSeek', 100]]),
-        'play, pause, ±skips, seekto (a drag coalesced), clamped to the end');
+    check(c === JSON.stringify([['play'], ['pause'], ['requestSeek', 60], ['requestSeek', 35], ['requestSeek', 30], ['requestSeek', 31], ['requestSeek', 100]]),
+        'play, pause, ±skips, seekto (coalesced), clamped to the end');
+    check(session.positions.some(p => p?.position === 30) && session.positions.some(p => p?.position === 31),
+        'seekto immediately reports the target position so iOS does not snap back');
     check(!('stop' in session.handlers), 'an action the browser refuses does not stop the others');
 }
 
