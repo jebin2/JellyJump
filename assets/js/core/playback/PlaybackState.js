@@ -180,6 +180,7 @@ export function completePlayerMedia(player) {
 
     const startedNext = player.onEnded();
     if (!startedNext && !player.isLoading && !player.isPlaying) {
+        player.nowPlaying?.stopAnchor();
         player.audio?.suspend?.().catch?.(() => { });
     }
 }

@@ -9,6 +9,7 @@
  *   node scripts/now-playing-test.mjs
  */
 import { NowPlaying } from '../assets/js/core/playback/NowPlaying.js';
+import { SilentAudioAnchor, isIOSDevice, createSilentWavUrl } from '../assets/js/core/playback/SilentAudioAnchor.js';
 
 let pass = 0, fail = 0;
 const check = (ok, label) => {
@@ -163,8 +164,75 @@ console.log('\nreset and no API');
 
     const bare = new NowPlaying(fakePlayer(), { mediaSession: null });
     let threw = false;
-    try { bare.setMetadata({ title: 'x' }); bare.setNavigation(true, true); bare.clear(); bare.destroy(); } catch { threw = true; }
+    try { bare.setMetadata({ title: 'x' }); bare.setNavigation(true, true); bare.prime(); bare.stopAnchor(); bare.clear(); bare.destroy(); } catch { threw = true; }
     check(!threw, 'without Media Session every call is a no-op');
+}
+
+console.log('\niOS silent audio anchor');
+{
+    check(isIOSDevice({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }), 'detects iPhone');
+    check(isIOSDevice({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', platform: 'MacIntel', maxTouchPoints: 5 }), 'detects iPad desktop mode');
+    check(!isIOSDevice({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', platform: 'Linux', maxTouchPoints: 0 }), 'does not activate on desktop');
+
+    const wavUrl = createSilentWavUrl(1);
+    check(typeof wavUrl === 'string' && wavUrl.startsWith('blob:'), 'mints a silent WAV blob URL');
+    if (wavUrl) URL.revokeObjectURL(wavUrl);
+
+    const listeners = {};
+    const audio = {
+        src: '', loop: false, preload: '', paused: true, attrs: {},
+        playCalls: 0, pauseCalls: 0,
+        setAttribute(k, v) { this.attrs[k] = v; },
+        addEventListener(e, fn) { (listeners[e] ??= []).push(fn); },
+        removeEventListener(e, fn) { listeners[e] = (listeners[e] ?? []).filter(f => f !== fn); },
+        emit(e) { for (const fn of listeners[e] ?? []) fn(); },
+        play() { this.playCalls++; this.paused = false; return Promise.resolve(); },
+        pause() { this.pauseCalls++; this.paused = true; this.emit('pause'); },
+    };
+    let revokedUrl = null;
+    const session = fakeSession();
+    const player = fakePlayer();
+    player.duration = 90;
+    player.currentTime = 12;
+    const anchor = new SilentAudioAnchor({
+        onActive: () => np._reapplySession(),
+        onExternalPause: () => { if (player.isPlaying) player.pause(); },
+        createAudio: () => audio,
+        createUrl: () => 'blob:silent-test',
+        revokeUrl: (u) => { revokedUrl = u; },
+    });
+    const np = new NowPlaying(player, { mediaSession: session, MediaMetadata: FakeMetadata, anchor });
+
+    np.setMetadata({ title: 'Track 1', artist: 'JellyJump' });
+    np.setNavigation(true, true);
+    np.prime();
+    check(audio.playCalls === 1 && audio.loop === true && audio.attrs.playsinline === '', 'prime starts looping inline silent audio');
+
+    player.isPlaying = true;
+    player.trigger('play');
+    await Promise.resolve(); // flush audio.play().then()
+    check(session.metadata?.title === 'Track 1' && typeof session.handlers.nexttrack === 'function', 're-applies metadata and track handlers when anchor activates');
+    check(session.positions.at(-1)?.duration === 90 && session.positions.at(-1)?.position === 12, 're-applies real duration and position (not the 30s silent loop)');
+
+    // External OS pause (phone call / another app) pauses the player cleanly.
+    audio.paused = true;
+    audio.emit('pause');
+    check(player.calls.at(-1)?.[0] === 'pause', 'OS pause on anchor pauses the player');
+
+    // Stopping anchor explicitly does NOT trigger external pause callback.
+    const callsBeforeStop = player.calls.length;
+    np.prime();
+    np.stopAnchor();
+    check(audio.pauseCalls === 1 && player.calls.length === callsBeforeStop, 'stopAnchor pauses silent audio without recursing into player.pause()');
+
+    // YouTube / stream mode stops the anchor so we don't fight their own media element.
+    np.prime();
+    player.backend = {};
+    np.sync();
+    check(audio.paused === true, 'stops anchor when another backend (YouTube) is active');
+
+    np.destroy();
+    check(revokedUrl === 'blob:silent-test' && audio.src === '', 'destroy releases the silent audio element and revokes its blob URL');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

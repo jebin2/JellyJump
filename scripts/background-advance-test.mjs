@@ -143,21 +143,23 @@ console.log('\npaused clock holds startPosition even when AudioContext stays run
 console.log('\ncompletePlayerMedia keeps AudioContext alive when advancing, suspends at playlist end');
 {
     const ctx1 = makeAudioContext(20);
-    const p1 = makePlayer(ctx1, { isPlaying: true, duration: 10, currentTime: 10 });
+    let stopped1 = 0;
+    const p1 = makePlayer(ctx1, { isPlaying: true, duration: 10, currentTime: 10, nowPlaying: { stopAnchor() { stopped1++; } } });
     p1.onEnded = () => {
         // Simulates Playlist.playNext() -> selectItem() starting the next load.
         p1.setLoading(true);
         return true;
     };
     completePlayerMedia(p1);
-    check(ctx1.state === 'running' && ctx1.suspendCalls === 0, 'keeps AudioContext running while next item loads');
+    check(ctx1.state === 'running' && ctx1.suspendCalls === 0 && stopped1 === 0, 'keeps AudioContext and silent anchor running while next item loads');
 
     const ctx2 = makeAudioContext(20);
-    const p2 = makePlayer(ctx2, { isPlaying: true, duration: 10, currentTime: 10 });
+    let stopped2 = 0;
+    const p2 = makePlayer(ctx2, { isPlaying: true, duration: 10, currentTime: 10, nowPlaying: { stopAnchor() { stopped2++; } } });
     p2.playback.anchor.set(10, 0);
     p2.onEnded = () => false; // last item in playlist
     completePlayerMedia(p2);
-    check(ctx2.state === 'suspended' && ctx2.suspendCalls === 1, 'suspends AudioContext when nothing comes next');
+    check(ctx2.state === 'suspended' && ctx2.suspendCalls === 1 && stopped2 === 1, 'suspends AudioContext and stops silent anchor when nothing comes next');
     check(p2.playback.anchor.isAnchored, 'preserves anchor after ending (smoke-test invariant)');
 }
 
@@ -257,14 +259,15 @@ console.log('\nhidden play skips video decode while audio starts, and resumes vi
     };
 
     let syncCalls = 0;
-    player.nowPlaying = { sync() { syncCalls++; } };
+    let primeCalls = 0;
+    player.nowPlaying = { sync() { syncCalls++; }, prime() { primeCalls++; } };
 
     const origDocument = globalThis.document;
     globalThis.document = /** @type {any} */ ({ hidden: true });
     try {
         await playPlayer(player);
         check(audioOpened && videoOpens === 0, 'while hidden, audio starts without waiting on video decoder');
-        check(syncCalls >= 1, 'playPlayer syncs NowPlaying after audio starts');
+        check(primeCalls === 1 && syncCalls >= 1, 'playPlayer primes anchor and syncs NowPlaying after audio starts');
 
         // Screen turns back on: visibilitychange resyncs the video decoder.
         globalThis.document.hidden = false;

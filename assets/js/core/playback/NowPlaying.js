@@ -16,6 +16,8 @@
  * every method does nothing.
  */
 
+import { SilentAudioAnchor, isIOSDevice } from './SilentAudioAnchor.js';
+
 /** Seconds a skip button moves when the system does not say. */
 const DEFAULT_SKIP = 10;
 /**
@@ -29,8 +31,8 @@ const DRIFT = 0.5;
 export class NowPlaying {
     /**
      * @param {any} player the CorePlayer (on, play, pause, seek, ...)
-     * @param {{ mediaSession?: any, MediaMetadata?: any, now?: () => number }} [env]
-     *   for tests: the API and the clock; the browser's by default
+     * @param {{ mediaSession?: any, MediaMetadata?: any, now?: () => number, anchor?: any, useAnchor?: boolean }} [env]
+     *   for tests: the API, clock and silent-audio anchor; the browser's by default
      */
     constructor(player, env = {}) {
         this.player = player;
@@ -42,20 +44,25 @@ export class NowPlaying {
         this.reported = null;
         /** Object URL minted from a data: thumbnail, revoked when replaced or cleared. @type {string | null} */
         this._artworkBlobUrl = null;
+        /** Last MediaMetadata object, re-applied when the iOS anchor activates. @type {any} */
+        this._metadataObj = null;
+        /** Last playlist navigation flags, re-applied when the iOS anchor activates. */
+        this._nav = { canPrevious: false, canNext: false };
+        /** Silent <audio> anchor used on iOS so WebKit wires full Media Session controls. @type {any} */
+        this.anchor = env.anchor !== undefined
+            ? env.anchor
+            : (this.session && (env.useAnchor ?? isIOSDevice(nav))
+                ? new SilentAudioAnchor({
+                    onActive: () => this._reapplySession(),
+                    onExternalPause: () => { if (this.player.isPlaying) this.player.pause(); },
+                })
+                : null);
         if (!this.session) return;
 
-        this._handle('play', () => player.play());
-        this._handle('pause', () => player.pause());
-        this._handle('stop', () => player.pause());
+        this._registerCoreHandlers();
         this._setSkipHandlers(true);
-        this._handle('seekto', (d) => {
-            if (typeof d?.seekTime !== 'number') return;
-            // A dragged scrubber sends a burst of fastSeeks: coalesce them.
-            if (d.fastSeek) player.requestSeek(d.seekTime);
-            else player.seek(d.seekTime);
-        });
 
-        player.on('play', () => this._sync());
+        player.on('play', () => this._onPlay());
         player.on('pause', () => this._sync());
         player.on('ended', () => this._sync());
         player.on('durationchange', () => this._sync());
@@ -79,10 +86,12 @@ export class NowPlaying {
         const src = nextBlobUrl || rawSrc;
         const entry = src ? (isFallback ? { src, sizes: '512x512', type } : { src, type }) : null;
         try {
-            this.session.metadata = new this.Metadata({
+            const meta = new this.Metadata({
                 title, artist, album,
                 artwork: entry ? [entry] : [],
             });
+            this.session.metadata = meta;
+            this._metadataObj = meta;
             this._revokeArtwork();
             this._artworkBlobUrl = nextBlobUrl;
         } catch {
@@ -99,17 +108,32 @@ export class NowPlaying {
      * @param {boolean} canPrevious @param {boolean} canNext
      */
     setNavigation(canPrevious, canNext) {
+        this._nav = { canPrevious: Boolean(canPrevious), canNext: Boolean(canNext) };
         if (!this.session) return;
-        const hasTracks = Boolean(canPrevious || canNext);
+        const hasTracks = this._nav.canPrevious || this._nav.canNext;
         if (hasTracks) {
             this._setSkipHandlers(false);
-            this._handle('previoustrack', canPrevious ? () => this.player.onPrevious?.() : null);
-            this._handle('nexttrack', canNext ? () => this.player.onNext?.() : null);
+            this._handle('previoustrack', this._nav.canPrevious ? () => this.player.onPrevious?.() : null);
+            this._handle('nexttrack', this._nav.canNext ? () => this.player.onNext?.() : null);
         } else {
             this._handle('previoustrack', null);
             this._handle('nexttrack', null);
             this._setSkipHandlers(true);
         }
+    }
+
+    /**
+     * Start the iOS silent <audio> anchor synchronously inside a user tap
+     * before async media loading/decoding runs, so Safari grants gesture unlock.
+     */
+    prime() {
+        if (!this.anchor || this.player.backend || this.player.isStreamMode) return;
+        this.anchor.start();
+    }
+
+    /** Pause the iOS silent <audio> anchor when playback truly stops or pauses. */
+    stopAnchor() {
+        this.anchor?.stop();
     }
 
     /** Force-report current playback state and position (after seeks, audio anchor, stalls). */
@@ -119,8 +143,10 @@ export class NowPlaying {
 
     /** Nothing is playing: the card goes. */
     clear() {
+        this.anchor?.stop();
         if (!this.session) return;
         this.reported = null;
+        this._metadataObj = null;
         this._revokeArtwork();
         try { this.session.metadata = null; } catch { /* ignore */ }
         try { this.session.playbackState = 'none'; } catch { /* ignore */ }
@@ -129,6 +155,8 @@ export class NowPlaying {
 
     /** The handlers off and the card gone, for good. */
     destroy() {
+        this.anchor?.destroy();
+        this.anchor = null;
         if (!this.session) return;
         this.clear();
         for (const action of ['play', 'pause', 'stop', 'seekbackward', 'seekforward', 'seekto', 'previoustrack', 'nexttrack']) {
@@ -137,10 +165,48 @@ export class NowPlaying {
         this.session = null;
     }
 
+    /** @private */
+    _registerCoreHandlers() {
+        const player = this.player;
+        this._handle('play', () => player.play());
+        this._handle('pause', () => player.pause());
+        this._handle('stop', () => player.pause());
+        this._handle('seekto', (d) => {
+            if (typeof d?.seekTime !== 'number') return;
+            // A dragged scrubber sends a burst of fastSeeks: coalesce them.
+            if (d.fastSeek) player.requestSeek(d.seekTime);
+            else player.seek(d.seekTime);
+        });
+    }
+
+    /** @private */
+    _onPlay() {
+        if (this.player.backend || this.player.isStreamMode) this.anchor?.stop();
+        else this.anchor?.start();
+        this._sync();
+    }
+
+    /**
+     * Re-apply metadata, handlers and position once the iOS silent <audio>
+     * element starts or wraps, so WebKit's Now Playing info reflects JellyJump
+     * instead of the silent loop.
+     * @private
+     */
+    _reapplySession() {
+        if (!this.session) return;
+        if (this._metadataObj) {
+            try { this.session.metadata = this._metadataObj; } catch { /* ignore */ }
+        }
+        this._registerCoreHandlers();
+        this.setNavigation(this._nav.canPrevious, this._nav.canNext);
+        this._sync();
+    }
+
     /** Report the play state and the position as they are now. */
     _sync() {
         const p = this.player;
         if (!this.session) return;
+        if (p.backend || p.isStreamMode) this.anchor?.stop();
         const playing = !!p.isPlaying;
         try { this.session.playbackState = playing ? 'playing' : 'paused'; } catch { /* ignore */ }
 

@@ -365,7 +365,10 @@ export async function loadPlayerMedia(player, url, autoplay = false, videoId = n
         }
         Logger.error('Error loading media:', error);
         player.setLoading(false);
-        if (!player.isPlaying) suspendPlayerAudioContext(player);
+        if (!player.isPlaying) {
+            player.nowPlaying?.stopAnchor();
+            suspendPlayerAudioContext(player);
+        }
         // Put up before it was known whether the stream would open.
         if (player.isLive) {
             player.isLive = false;

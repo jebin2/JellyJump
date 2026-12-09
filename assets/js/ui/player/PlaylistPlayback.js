@@ -281,7 +281,12 @@ export const PlaylistPlayback = {
 
             this.activeIndex = index;
             window.dispatchEvent(new CustomEvent(ITEM_SELECTED_EVENT, { detail: { index, item: video } }));
-            if (itemKind !== 'image') this._showNowPlaying(video);
+            if (itemKind !== 'image') {
+                this._showNowPlaying(video);
+                if (autoplay && itemKind !== 'youtube' && itemKind !== 'webcam') {
+                    this.player?.nowPlaying?.prime?.();
+                }
+            }
 
             // INSTANT FEEDBACK: Update UI immediately
             this._updateUI();

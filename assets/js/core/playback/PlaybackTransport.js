@@ -27,6 +27,9 @@ export async function playPlayer(player) {
     if (player.isPlaying) return;
     if (!player.media.videoTrack && !player.media.audioTrack) return;
     clearPlayerStall(player);   // the context is resumed below
+    // Prime the iOS silent <audio> anchor synchronously before any await so
+    // Safari counts the Play tap as a user gesture.
+    player.nowPlaying?.prime();
 
     Logger.log(`[Play] Starting playback - isAudioMode: ${player.isAudioMode}, playbackTimeAtStart: ${player.playback.startPosition}`);
 
@@ -234,6 +237,7 @@ export function pausePlayer(player, showOverlay = true, { keepAudioAlive = false
     }
 
     if (!keepAudioAlive) {
+        player.nowPlaying?.stopAnchor();
         suspendPlayerAudioContext(player);
     }
 
