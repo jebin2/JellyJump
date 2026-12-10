@@ -85,6 +85,121 @@ const SVG_DEFS = `
       </feComponentTransfer>
     </filter>
 
+    <!-- Cartoon / Cel-Ink: smooth flat cel colours multiplied with crisp ink outlines -->
+    <filter id="jj-fx-cartoon" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="1.3" result="celBlur"/>
+      <feColorMatrix in="celBlur" type="saturate" values="1.34" result="celSat"/>
+      <feComponentTransfer in="celSat" result="celColor">
+        <feFuncR type="table" tableValues="0.04 0.08 0.25 0.28 0.49 0.52 0.74 0.78 0.96 0.99"/>
+        <feFuncG type="table" tableValues="0.04 0.08 0.25 0.28 0.49 0.52 0.74 0.78 0.96 0.99"/>
+        <feFuncB type="table" tableValues="0.04 0.08 0.25 0.28 0.49 0.52 0.74 0.78 0.96 0.99"/>
+      </feComponentTransfer>
+      <feColorMatrix in="SourceGraphic" type="saturate" values="0" result="cGray"/>
+      <feGaussianBlur in="cGray" stdDeviation="0.6" result="cSoft"/>
+      <feConvolveMatrix in="cSoft" order="3" preserveAlpha="true"
+        kernelMatrix="-1 -1 -1  -1 8 -1  -1 -1 -1" result="cEdge"/>
+      <feComponentTransfer in="cEdge" result="cInk">
+        <feFuncR type="linear" slope="-2.4" intercept="1.14"/>
+        <feFuncG type="linear" slope="-2.4" intercept="1.14"/>
+        <feFuncB type="linear" slope="-2.4" intercept="1.14"/>
+      </feComponentTransfer>
+      <feBlend in="celColor" in2="cInk" mode="multiply"/>
+    </filter>
+
+    <!-- Oil Paint / Impasto: morphological pigment blobs with directional brushstroke smear -->
+    <filter id="jj-fx-oilpaint" x="-3%" y="-3%" width="106%" height="106%" color-interpolation-filters="sRGB">
+      <feMorphology in="SourceGraphic" operator="dilate" radius="2" result="oDil"/>
+      <feMorphology in="oDil" operator="erode" radius="1.4" result="oBlob"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.055 0.16" numOctaves="2" seed="7" result="oTex"/>
+      <feDisplacementMap in="oBlob" in2="oTex" scale="5" xChannelSelector="R" yChannelSelector="G" result="oPaint"/>
+      <feColorMatrix in="oPaint" type="saturate" values="1.28" result="oRich"/>
+      <feComponentTransfer in="oRich">
+        <feFuncR type="table" tableValues="0.02 0.12 0.27 0.43 0.58 0.73 0.86 0.96 1.00"/>
+        <feFuncG type="table" tableValues="0.02 0.11 0.25 0.41 0.56 0.71 0.84 0.95 0.99"/>
+        <feFuncB type="table" tableValues="0.03 0.12 0.24 0.39 0.53 0.67 0.81 0.92 0.98"/>
+      </feComponentTransfer>
+    </filter>
+
+    <!-- Watercolor Wash: soft bleeding pigment edges on airy lifted cold-press paper -->
+    <filter id="jj-fx-watercolor" x="-3%" y="-3%" width="106%" height="106%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="1.8" result="wBlur"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" result="wNoise"/>
+      <feDisplacementMap in="wBlur" in2="wNoise" scale="5.5" xChannelSelector="R" yChannelSelector="G" result="wBleed"/>
+      <feColorMatrix in="wBleed" type="saturate" values="1.18" result="wSat"/>
+      <feComponentTransfer in="wSat" result="wWash">
+        <feFuncR type="table" tableValues="0.11 0.24 0.38 0.52 0.66 0.79 0.89 0.96 1.00"/>
+        <feFuncG type="table" tableValues="0.10 0.23 0.37 0.51 0.65 0.78 0.88 0.96 0.99"/>
+        <feFuncB type="table" tableValues="0.13 0.26 0.40 0.54 0.67 0.79 0.89 0.96 1.00"/>
+      </feComponentTransfer>
+      <feColorMatrix in="SourceGraphic" type="saturate" values="0" result="wGray"/>
+      <feGaussianBlur in="wGray" stdDeviation="0.8" result="wSoft"/>
+      <feConvolveMatrix in="wSoft" order="3" preserveAlpha="true"
+        kernelMatrix="-1 -1 -1  -1 8 -1  -1 -1 -1" result="wEdge"/>
+      <feComponentTransfer in="wEdge" result="wPool">
+        <feFuncR type="linear" slope="-1.1" intercept="1.05"/>
+        <feFuncG type="linear" slope="-1.2" intercept="1.05"/>
+        <feFuncB type="linear" slope="-0.95" intercept="1.05"/>
+      </feComponentTransfer>
+      <feBlend in="wWash" in2="wPool" mode="multiply"/>
+    </filter>
+
+    <!-- Pencil Sketch: Color-Dodge graphite shading on warm cream sketch paper -->
+    <filter id="jj-fx-sketch" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" type="saturate" values="0" result="sGray"/>
+      <feComponentTransfer in="sGray" result="sInv">
+        <feFuncR type="linear" slope="-1" intercept="1"/>
+        <feFuncG type="linear" slope="-1" intercept="1"/>
+        <feFuncB type="linear" slope="-1" intercept="1"/>
+      </feComponentTransfer>
+      <feGaussianBlur in="sInv" stdDeviation="4.5" result="sBlur"/>
+      <feBlend in="sGray" in2="sBlur" mode="color-dodge" result="sDodge"/>
+      <feComponentTransfer in="sDodge" result="sLead">
+        <feFuncR type="table" tableValues="0.13 0.19 0.31 0.47 0.64 0.80 0.92 0.97 0.98"/>
+        <feFuncG type="table" tableValues="0.12 0.18 0.30 0.46 0.63 0.78 0.90 0.95 0.96"/>
+        <feFuncB type="table" tableValues="0.11 0.16 0.27 0.42 0.58 0.73 0.85 0.91 0.92"/>
+      </feComponentTransfer>
+    </filter>
+
+    <!-- Manga Ink: crisp B&W 3-tone screen values with bold Japanese ink linework -->
+    <filter id="jj-fx-manga" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" type="saturate" values="0" result="mGray"/>
+      <feGaussianBlur in="mGray" stdDeviation="0.7" result="mSoft"/>
+      <feComponentTransfer in="mSoft" result="mTone">
+        <feFuncR type="discrete" tableValues="0.06 0.56 0.97"/>
+        <feFuncG type="discrete" tableValues="0.06 0.57 0.97"/>
+        <feFuncB type="discrete" tableValues="0.08 0.60 0.98"/>
+      </feComponentTransfer>
+      <feConvolveMatrix in="mSoft" order="3" preserveAlpha="true"
+        kernelMatrix="-1 -1 -1  -1 8 -1  -1 -1 -1" result="mEdge"/>
+      <feComponentTransfer in="mEdge" result="mInk">
+        <feFuncR type="linear" slope="-3.0" intercept="1.16"/>
+        <feFuncG type="linear" slope="-3.0" intercept="1.16"/>
+        <feFuncB type="linear" slope="-3.0" intercept="1.16"/>
+      </feComponentTransfer>
+      <feBlend in="mTone" in2="mInk" mode="multiply"/>
+    </filter>
+
+    <!-- Pop-Art Comic: vivid Warhol/Lichtenstein screen-print blocks with heavy ink outlines -->
+    <filter id="jj-fx-popart" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="0.9" result="pBlur"/>
+      <feColorMatrix in="pBlur" type="saturate" values="1.85" result="pSat"/>
+      <feComponentTransfer in="pSat" result="pColor">
+        <feFuncR type="discrete" tableValues="0.06 0.38 0.74 0.99"/>
+        <feFuncG type="discrete" tableValues="0.05 0.36 0.72 0.98"/>
+        <feFuncB type="discrete" tableValues="0.10 0.42 0.76 0.99"/>
+      </feComponentTransfer>
+      <feColorMatrix in="SourceGraphic" type="saturate" values="0" result="pGray"/>
+      <feGaussianBlur in="pGray" stdDeviation="0.6" result="pSoft"/>
+      <feConvolveMatrix in="pSoft" order="3" preserveAlpha="true"
+        kernelMatrix="-1 -1 -1  -1 8 -1  -1 -1 -1" result="pEdge"/>
+      <feComponentTransfer in="pEdge" result="pInk">
+        <feFuncR type="linear" slope="-2.8" intercept="1.16"/>
+        <feFuncG type="linear" slope="-2.8" intercept="1.16"/>
+        <feFuncB type="linear" slope="-2.8" intercept="1.16"/>
+      </feComponentTransfer>
+      <feBlend in="pColor" in2="pInk" mode="multiply"/>
+    </filter>
+
     <!-- Risograph editorial print: crisp 5-step ink quantization -->
     <filter id="jj-fx-risograph" color-interpolation-filters="sRGB">
       <feComponentTransfer>
@@ -138,12 +253,20 @@ const SVG_DEFS = `
  * the curated 12 displayed in Magic Studio.
  */
 const EFFECTS = {
+    // Art & Paint styles
+    cartoon:        { label: 'Cartoon',      icon: '💥', css: ['url(#jj-fx-cartoon)', 'contrast(1.04)'] },
+    oilpaint:       { label: 'Oil Paint',    icon: '🖌️', css: ['url(#jj-fx-oilpaint)'] },
+    watercolor:     { label: 'Watercolor',   icon: '🎨', css: ['url(#jj-fx-watercolor)'] },
+    sketch:         { label: 'Pencil Sketch',icon: '✏️', css: ['url(#jj-fx-sketch)'] },
+    manga:          { label: 'Manga Ink',    icon: '🇯🇵', css: ['url(#jj-fx-manga)'] },
+    popart:         { label: 'Pop-Art',      icon: '⚡', css: ['url(#jj-fx-popart)', 'contrast(1.06)'] },
+    // Cinema, Optics & Retro FX
     halation:       { label: 'Pro-Mist',    icon: '✨', css: ['url(#jj-fx-halation)', 'contrast(1.03)'] },
     chromatic:      { label: 'RGB Split',   icon: '🌈', css: ['url(#jj-fx-chromatic)', 'saturate(1.12)'] },
     vhs:            { label: 'Retro VHS',   icon: '📼', css: ['url(#jj-fx-vhs)', 'saturate(0.92)'], overlay: 'scanlines' },
     duotone_sunset: { label: 'Sunset Duo',  icon: '🌇', css: ['url(#jj-fx-duo-sunset)', 'contrast(1.08)'] },
     duotone_cyber:  { label: 'Cyber Duo',   icon: '🧊', css: ['url(#jj-fx-duo-cyber)', 'contrast(1.1)'] },
-    risograph:      { label: 'Risograph',   icon: '🎨', css: ['url(#jj-fx-risograph)', 'saturate(1.35)', 'contrast(1.08)'] },
+    risograph:      { label: 'Risograph',   icon: '🖨️', css: ['url(#jj-fx-risograph)', 'saturate(1.35)', 'contrast(1.08)'] },
     noir:           { label: 'Film Noir',   icon: '🎬', css: ['grayscale(1)', 'contrast(1.42)', 'brightness(0.96)'], overlay: 'vignette' },
     crt:            { label: 'CRT Arcade',  icon: '📺', css: ['contrast(1.18)', 'saturate(1.28)'], overlay: 'scanlines' },
     pixelate:       { label: '8-Bit Pixel', icon: '🟦', css: [], pixelate: 14 },
@@ -159,12 +282,15 @@ const EFFECTS = {
     negative:       { label: 'Negative',    icon: '🔀', css: ['invert(1)'] },
 };
 
-/** The 12 curated Creative FX displayed in Magic Studio's Looks tab. */
-export const CREATIVE_FX_ORDER = [
-    'halation', 'chromatic', 'vhs', 'duotone_sunset',
-    'duotone_cyber', 'risograph', 'noir', 'crt',
-    'pixelate', 'thermal', 'matrix', 'psychedelic',
-];
+/** Style-grouped Creative FX packs shown in Magic Studio's Looks tab. */
+export const CREATIVE_FX_PACKS = {
+    art:    { label: '🎨 Art & Paint',     items: ['cartoon', 'oilpaint', 'watercolor', 'sketch', 'manga', 'popart'] },
+    optics: { label: '✨ Cinema & Optics', items: ['halation', 'chromatic', 'duotone_sunset', 'duotone_cyber', 'risograph', 'noir'] },
+    retro:  { label: '⚡ Retro & Glitch',  items: ['vhs', 'crt', 'pixelate', 'thermal', 'matrix', 'psychedelic'] },
+};
+
+/** All 18 curated Creative FX displayed across the Looks tab packs. */
+export const CREATIVE_FX_ORDER = Object.values(CREATIVE_FX_PACKS).flatMap(p => p.items);
 
 /**
  * Film-stock & trending Colour Grades: each combines a 3x5 colour matrix `m`
@@ -307,14 +433,28 @@ const LEGACY_GRADE_ALIASES = {
  * finishes and/or a subtle Creative FX for instant editorial results.
  */
 export const SIGNATURE_LOOKS = {
-    portra400:    { label: '🎞️ Portra 400',    grade: 'portra',     intensity: 100, effect: null,        finishes: ['grain', 'vignette'] },
-    cinestill800: { label: '🌃 CineStill 800T', grade: 'cinestill',  intensity: 100, effect: 'halation',  finishes: ['grain'] },
-    tape90s:      { label: '📼 90s Tape',       grade: 'disposable', intensity: 95,  effect: 'vhs',       finishes: ['dust'] },
-    goldenDream:  { label: '☀️ Golden Dream',   grade: 'golden',     intensity: 95,  effect: 'halation',  finishes: ['flare'] },
-    leicaNoir:    { label: '🖤 Leica Noir',     grade: 'leica',      intensity: 100, effect: null,        finishes: ['grain', 'vignette'] },
-    tokyoNight:   { label: '🪩 Tokyo Night',    grade: 'tokyo',      intensity: 100, effect: 'chromatic', finishes: ['leak'] },
-    oldMoney:     { label: '🥂 Old Money',      grade: 'oldmoney',   intensity: 100, effect: null,        finishes: ['promist', 'vignette'] },
-    dreamcore:    { label: '🌸 Dreamcore',      grade: 'dreamcore',  intensity: 95,  effect: 'halation',  finishes: ['promist', 'leak'] },
+    // Art & Paint 1-tap recipes
+    studioCartoon:  { label: '💥 Studio Cartoon', grade: 'mediterranean', intensity: 65,  effect: 'cartoon',    finishes: [] },
+    oilCanvas:      { label: '🖌️ Oil Canvas',     grade: 'oldmoney',      intensity: 70,  effect: 'oilpaint',   finishes: ['canvas'] },
+    watercolorWash: { label: '🎨 Watercolor',     grade: 'dreamcore',     intensity: 65,  effect: 'watercolor', finishes: ['paper'] },
+    sketchbook:     { label: '✏️ Sketchbook',     grade: null,            intensity: 100, effect: 'sketch',     finishes: ['paper'] },
+    mangaPanel:     { label: '🇯🇵 Manga Panel',   grade: null,            intensity: 100, effect: 'manga',      finishes: ['halftone'] },
+    popComic:       { label: '⚡ Pop Comic',      grade: 'mediterranean', intensity: 80,  effect: 'popart',     finishes: ['halftone'] },
+    // Film & Cinema 1-tap recipes
+    portra400:      { label: '🎞️ Portra 400',     grade: 'portra',        intensity: 100, effect: null,         finishes: ['grain', 'vignette'] },
+    cinestill800:   { label: '🌃 CineStill 800T', grade: 'cinestill',     intensity: 100, effect: 'halation',   finishes: ['grain'] },
+    tape90s:        { label: '📼 90s Tape',       grade: 'disposable',    intensity: 95,  effect: 'vhs',        finishes: ['dust'] },
+    goldenDream:    { label: '☀️ Golden Dream',   grade: 'golden',        intensity: 95,  effect: 'halation',   finishes: ['flare'] },
+    leicaNoir:      { label: '🖤 Leica Noir',     grade: 'leica',         intensity: 100, effect: null,         finishes: ['grain', 'vignette'] },
+    tokyoNight:     { label: '🪩 Tokyo Night',    grade: 'tokyo',         intensity: 100, effect: 'chromatic',  finishes: ['leak'] },
+    oldMoney:       { label: '🥂 Old Money',      grade: 'oldmoney',      intensity: 100, effect: null,         finishes: ['promist', 'vignette'] },
+    dreamcore:      { label: '🌸 Dreamcore',      grade: 'dreamcore',     intensity: 95,  effect: 'halation',   finishes: ['promist', 'leak'] },
+};
+
+/** Style-grouped Signature Look packs shown in Magic Studio's Looks tab. */
+export const SIGNATURE_LOOK_PACKS = {
+    art:  { label: '🎨 Art & Paint',   items: ['studioCartoon', 'oilCanvas', 'watercolorWash', 'sketchbook', 'mangaPanel', 'popComic'] },
+    film: { label: '🎞️ Film & Cinema', items: ['portra400', 'cinestill800', 'tape90s', 'goldenDream', 'leicaNoir', 'tokyoNight', 'oldMoney', 'dreamcore'] },
 };
 
 const IDENTITY_ROWS = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0];
@@ -376,13 +516,16 @@ export function temperatureMatrix(temp) {
 /**
  * Effects built on a per-pixel convolution that can stall software renderers.
  */
-const HEAVY_EFFECTS = new Set(['robot', 'emboss']);
+const HEAVY_EFFECTS = new Set(['robot', 'emboss', 'cartoon', 'oilpaint', 'watercolor', 'sketch', 'manga', 'popart']);
 
 /** A baked effect may take this much of a frame before it is judged too slow. */
 const BAKE_BUDGET_MS = 8;
 const BAKE_PROBE_FRAMES = 24;
 const BAKE_PROBE_WARMUP = 6;
 const SCANLINE_CYCLE = 4;
+const DEFAULT_PIXELATE_SIZE = 14;
+const MIN_PIXELATE_SIZE = 4;
+const MAX_PIXELATE_SIZE = 80;
 
 export class VideoFilters {
     /**
@@ -407,6 +550,7 @@ export class VideoFilters {
         this.blur = 0;      // px
         this.invert = 0;    // 0-100
         this.effect = null; // key of EFFECTS or null
+        this.pixelateSize = DEFAULT_PIXELATE_SIZE; // block size in px for 8-Bit Pixel
         this.grade = null;  // key of GRADES or null
         this.gradeIntensity = 100;
         /** Temporarily bypasses rendering for hold-to-compare without altering state. */
@@ -511,11 +655,19 @@ export class VideoFilters {
     /** @param {number} v - 0-100 */
     setGradeIntensity(v) { this.gradeIntensity = this._clamp(v, 0, 100); this._apply(); }
 
+    /** Block size (px) for the 8-Bit Pixel effect. @param {number} v */
+    setPixelateSize(v) {
+        this.pixelateSize = Math.round(this._clamp(v, MIN_PIXELATE_SIZE, MAX_PIXELATE_SIZE));
+        this._apply();
+        this.player?.redraw?.();
+    }
+
     reset() {
         this.brightness = 100; this.contrast = 100; this.saturation = 100;
         this.temperature = 0;
         this.sepia = 0; this.grayscale = 0; this.hueRotate = 0;
         this.blur = 0; this.invert = 0; this.effect = null;
+        this.pixelateSize = DEFAULT_PIXELATE_SIZE;
         this.grade = null; this.gradeIntensity = 100; this.bypass = false;
         this._apply();
     }
@@ -526,6 +678,7 @@ export class VideoFilters {
             temperature: this.temperature,
             sepia: this.sepia, grayscale: this.grayscale, hueRotate: this.hueRotate,
             blur: this.blur, invert: this.invert, effect: this.effect,
+            pixelateSize: this.pixelateSize,
             grade: this.grade, gradeIntensity: this.gradeIntensity,
         };
     }
@@ -542,6 +695,7 @@ export class VideoFilters {
         this.blur = state.blur ?? 0;
         this.invert = state.invert ?? 0;
         this.effect = (state.effect && this.effects[state.effect]) ? state.effect : null;
+        this.pixelateSize = Math.round(this._clamp(state.pixelateSize ?? DEFAULT_PIXELATE_SIZE, MIN_PIXELATE_SIZE, MAX_PIXELATE_SIZE));
         this.grade = resolveGradeKey(state.grade);
         this.gradeIntensity = state.gradeIntensity ?? 100;
         this._apply();
@@ -593,7 +747,7 @@ export class VideoFilters {
         if (this._overlay) {
             this._overlay.className = 'jellyjump-fx-overlay' + (cssEff?.overlay ? ` fx-${cssEff.overlay}` : '');
         }
-        this._setPixelate(cssEff?.pixelate || 0);
+        this._setPixelate(cssEff?.pixelate ? this.pixelateSize : 0);
 
         if (cssEff?.psychedelic) {
             this.canvas.classList.add('jj-fx-psychedelic');
@@ -636,7 +790,7 @@ export class VideoFilters {
         const filter = this._canvasFilter(eff);
 
         if (eff?.pixelate) {
-            this._drawPixelated(ctx, source, w, h, eff.pixelate, filter);
+            this._drawPixelated(ctx, source, w, h, this.pixelateSize, filter);
         } else {
             ctx.filter = filter;
             ctx.drawImage(source, 0, 0, w, h);
@@ -661,8 +815,8 @@ export class VideoFilters {
 
     /** @private */
     _drawPixelated(ctx, source, w, h, level, filter) {
-        const bw = Math.max(8, Math.round(w / level));
-        const bh = Math.max(8, Math.round(h / level));
+        const bw = Math.max(4, Math.round(w / level));
+        const bh = Math.max(4, Math.round(h / level));
         if (!this._pixelBuffer) {
             this._pixelBuffer = document.createElement('canvas');
             this._pixelBufferCtx = this._pixelBuffer.getContext('2d');
@@ -823,9 +977,9 @@ export class VideoFilters {
     _renderPixelate() {
         const src = this.canvas, fx = this._pixelCanvas, fctx = this._pixelCtx;
         if (!src || !fx || !fctx || !src.width || !src.height) return;
-        const level = this._pixelateLevel || 14;
-        const w = Math.max(8, Math.round(src.width / level));
-        const h = Math.max(8, Math.round(src.height / level));
+        const level = this._pixelateLevel || this.pixelateSize;
+        const w = Math.max(4, Math.round(src.width / level));
+        const h = Math.max(4, Math.round(src.height / level));
         if (fx.width !== w) fx.width = w;
         if (fx.height !== h) fx.height = h;
         fctx.imageSmoothingEnabled = false;

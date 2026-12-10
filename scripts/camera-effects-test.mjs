@@ -14,7 +14,7 @@
  *
  *   node scripts/camera-effects-test.mjs
  */
-import { VideoFilters, GRADES, SIGNATURE_LOOKS, CREATIVE_FX_ORDER, gradeCurve, temperatureMatrix } from '../assets/js/ui/player/VideoFilters.js';
+import { VideoFilters, GRADES, SIGNATURE_LOOKS, SIGNATURE_LOOK_PACKS, CREATIVE_FX_ORDER, CREATIVE_FX_PACKS, gradeCurve, temperatureMatrix } from '../assets/js/ui/player/VideoFilters.js';
 
 let pass = 0, fail = 0;
 const check = (ok, label) => {
@@ -130,17 +130,28 @@ console.log('\nthe three effects that are not a filter string');
     check(drawn(a)[0].filter !== drawn(b)[0].filter, 'that moves between frames');
 }
 {
-    // Pixelate: the low-res overlay element, done as down-then-up.
+    // Pixelate: the low-res overlay element, done as down-then-up, with configurable block size.
     const canvas = makeCanvas(), ctx = makeCtx();
     const f = filtersOn(canvas);
     f.setCanvasMode(true);
     f.applyEffect('pixelate');
     f.drawFrame(ctx, SOURCE, 1280, 720);
     const up = drawn(ctx)[0];
+    const defaultBufW = f._pixelBuffer.width;
     check(drawn(ctx).length === 1 && up.args[3] === 1280 && up.args[4] === 720,
         'the frame is drawn back up to full size');
     check(ctx.imageSmoothingEnabled === true,
         'and smoothing is restored afterwards, so nothing else renders blocky');
+    f.setPixelateSize(56);
+    const coarseCtx = makeCtx();
+    f.drawFrame(coarseCtx, SOURCE, 1280, 720);
+    check(f._pixelBuffer.width < defaultBufW && f.getState().pixelateSize === 56,
+        `increasing pixelateSize (${defaultBufW}px -> ${f._pixelBuffer.width}px buffer) makes blocks coarser`);
+    const saved = f.getState();
+    f.reset();
+    check(f.getState().pixelateSize === 14, 'reset restores default pixel block size (14px)');
+    f.setState(saved);
+    check(f.getState().pixelateSize === 56, 'setState restores saved pixel block size');
 }
 {
     // Scanlines: the overlay div.
@@ -260,11 +271,30 @@ console.log('\nfilm-stock LUT curves, warmth, signature looks and hold-to-compar
     f.drawFrame(after, SOURCE, 1280, 720);
     check(drawn(after)[0].filter.includes('url(#jj-grade-portra-100)'), 'releasing compare restores the look immediately');
 
-    check(CREATIVE_FX_ORDER.length === 12 && CREATIVE_FX_ORDER.every(k => !!f.effects[k]),
-        'all 12 curated Creative FX exist in VideoFilters.effects');
-    const looksOk = Object.values(SIGNATURE_LOOKS).every(l => !!GRADES[l.grade] && (!l.effect || !!f.effects[l.effect]));
-    check(looksOk && Object.keys(SIGNATURE_LOOKS).length === 8,
-        'all 8 one-tap Signature Looks reference valid grades and effects');
+    check(CREATIVE_FX_ORDER.length === 18 && CREATIVE_FX_ORDER.every(k => !!f.effects[k]),
+        'all 18 curated Creative FX (Art & Paint + Optics + Retro) exist in VideoFilters.effects');
+    const fxPacksOk = Object.keys(CREATIVE_FX_PACKS).length === 3
+        && Object.values(CREATIVE_FX_PACKS).every(p => p.items.length === 6 && p.items.every(k => !!f.effects[k]));
+    check(fxPacksOk, 'all 3 Creative FX style packs contain 6 valid effects each');
+
+    const looksOk = Object.values(SIGNATURE_LOOKS).every(l => (!l.grade || !!GRADES[l.grade]) && (!l.effect || !!f.effects[l.effect]));
+    check(looksOk && Object.keys(SIGNATURE_LOOKS).length === 14,
+        'all 14 one-tap Signature Looks reference valid grades and effects');
+    const lookPacksOk = Object.keys(SIGNATURE_LOOK_PACKS).length === 2
+        && Object.values(SIGNATURE_LOOK_PACKS).every(p => p.items.length > 0 && p.items.every(k => !!SIGNATURE_LOOKS[k]));
+    check(lookPacksOk, 'all Signature Look style packs reference valid recipes');
+
+    // New Art & Paint styles apply their SVG filter url() in both CSS and canvas bake modes.
+    for (const artKey of ['cartoon', 'oilpaint', 'watercolor', 'sketch', 'manga', 'popart']) {
+        const ac = makeCanvas(), actx = makeCtx();
+        const af = filtersOn(ac);
+        af.applyEffect(artKey);
+        const cssOk = ac.style.filter.includes(`url(#jj-fx-${artKey})`);
+        af.setCanvasMode(true);
+        af.bakeInto(actx, SOURCE, 1280, 720);
+        const bakeOk = drawn(actx)[0].filter.includes(`url(#jj-fx-${artKey})`);
+        check(cssOk && bakeOk, `Art & Paint FX "${artKey}" applies SVG filter in CSS and canvas bake mode`);
+    }
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

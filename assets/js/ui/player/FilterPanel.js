@@ -15,12 +15,12 @@
  * StickerLayer. It holds no effect state of its own beyond what is selected
  * in the UI, so the panel can be closed, reopened or rebuilt at any time.
  */
-import { DecorationLayer, RAIN_STYLES, SPRINKLE_VIBES, BORDER_PRESETS, FINISHES, CAPTION_STYLES, MAX_CUSTOM_GLYPHS,
+import { DecorationLayer, RAIN_STYLES, SPRINKLE_VIBES, BORDER_PRESETS, BORDER_PACKS, FINISHES, CAPTION_STYLES, MAX_CUSTOM_GLYPHS,
     autoRainStyle, glyphName } from './DecorationLayer.js';
 import { STICKER_MOTIONS } from './StickerLayer.js';
 import { DESIGNER_PACKS, STICKER_ART, ART, artPreviewUrl } from './DecorationArt.js';
 import { onEffectImage } from '../../shared/utils/EffectImages.js';
-import { GRADES, SIGNATURE_LOOKS, CREATIVE_FX_ORDER, ensureGradeFilter, gradeMatrix, gradeCurve } from './VideoFilters.js';
+import { GRADES, SIGNATURE_LOOKS, SIGNATURE_LOOK_PACKS, CREATIVE_FX_PACKS, ensureGradeFilter, gradeMatrix, gradeCurve } from './VideoFilters.js';
 import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
 import { emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
 import { FACE_PROPS, FACE_PRESETS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
@@ -62,6 +62,7 @@ export function setupFilterPanel(player) {
 
     const ui = {
         tabs: panel.querySelector('.fx-tabs'),
+        signatureTabs: $('#mb-signature-tabs'),
         signatureGrid: $('#mb-signature-grid'),
         compareBtn: $('#mb-look-compare'),
         gradeGrid: $('#mb-grade-grid'),
@@ -70,7 +71,11 @@ export function setupFilterPanel(player) {
         temperature: $('#mb-filter-temperature'),
         temperatureValue: $('#mb-temperature-value'),
         finishGrid: $('#mb-finish-grid'),
+        fxTabs: $('#mb-fx-tabs'),
         fxGrid: $('#mb-fx-grid'),
+        pixelateGroup: $('#mb-pixelate-group'),
+        pixelateSize: $('#mb-pixelate-size'),
+        pixelateSizeValue: $('#mb-pixelate-size-value'),
         designerTabs: $('#mb-designer-tabs'),
         artGrid: $('#mb-art-grid'),
         packTabs: $('#mb-pack-tabs'),
@@ -97,6 +102,7 @@ export function setupFilterPanel(player) {
         sizeValue: $('#mb-rain-size-value'),
         wind: $('#mb-rain-wind'),
         windValue: $('#mb-rain-wind-value'),
+        borderTabs: $('#mb-border-tabs'),
         borderGrid: $('#mb-border-grid'),
         caption: $('#mb-caption'),
         captionStyle: $('#mb-caption-style'),
@@ -111,7 +117,10 @@ export function setupFilterPanel(player) {
         stickerOpacityValue: $('#mb-sticker-opacity-value'),
     };
 
-    const view = { tab: 'rain', designerPack: 'y2k', pack: 'love', userCaption: '', activeVibe: null, activeLook: null };
+    const view = {
+        tab: 'rain', signaturePack: 'art', fxPack: 'art', borderPack: 'art',
+        designerPack: 'y2k', pack: 'love', userCaption: '', activeVibe: null, activeLook: null,
+    };
 
     // --- building ----------------------------------------------------------
 
@@ -125,10 +134,17 @@ export function setupFilterPanel(player) {
         html`<button type="button" class="fx-tile fx-tile-none" ${trusted(attr)}="none" title="${label}">`
         + html`<span class="fx-thumb fx-none-thumb" aria-hidden="true">∅</span><span class="fx-tile-label">${label}</span></button>`;
 
-    if (ui.signatureGrid) {
-        ui.signatureGrid.innerHTML = Object.entries(SIGNATURE_LOOKS).map(([k, look]) =>
-            html`<button type="button" class="filter-preset-btn" data-signature-look="${k}">${look.label}</button>`).join('');
+    if (ui.signatureTabs) {
+        ui.signatureTabs.innerHTML = Object.entries(SIGNATURE_LOOK_PACKS).map(([k, p]) =>
+            html`<button type="button" class="fx-pack-tab" data-signature-pack="${k}">${p.label}</button>`).join('');
     }
+    const renderSignaturePack = () => {
+        if (!ui.signatureGrid) return;
+        const items = SIGNATURE_LOOK_PACKS[view.signaturePack]?.items || Object.keys(SIGNATURE_LOOKS);
+        ui.signatureGrid.innerHTML = items.filter(k => SIGNATURE_LOOKS[k]).map(k =>
+            html`<button type="button" class="filter-preset-btn" data-signature-look="${k}">${SIGNATURE_LOOKS[k].label}</button>`).join('');
+    };
+    renderSignaturePack();
     if (ui.gradeGrid) {
         ui.gradeGrid.innerHTML = noneTile('data-grade', 'Original')
             + Object.entries(GRADES).map(([k, g]) => tile('data-grade', k, g.label)).join('');
@@ -137,10 +153,17 @@ export function setupFilterPanel(player) {
             ensureGradeFilter(`jj-grade-${k}-100`, gradeMatrix(k, 100), gradeCurve(k, 100));
         }
     }
-    if (ui.fxGrid) {
-        ui.fxGrid.innerHTML = noneTile('data-effect') + CREATIVE_FX_ORDER.filter(k => vf.effects[k]).map(k =>
-            tile('data-effect', k, `${vf.effects[k].icon || ''} ${vf.effects[k].label}`, ' filter-fx-btn')).join('');
+    if (ui.fxTabs) {
+        ui.fxTabs.innerHTML = Object.entries(CREATIVE_FX_PACKS).map(([k, p]) =>
+            html`<button type="button" class="fx-pack-tab" data-fx-pack="${k}">${p.label}</button>`).join('');
     }
+    const renderFxPack = () => {
+        if (!ui.fxGrid) return;
+        const items = CREATIVE_FX_PACKS[view.fxPack]?.items || [];
+        ui.fxGrid.innerHTML = noneTile('data-effect') + items.filter(k => vf.effects[k]).map(k =>
+            tile('data-effect', k, `${vf.effects[k].icon || ''} ${vf.effects[k].label}`, ' filter-fx-btn')).join('');
+    };
+    renderFxPack();
     if (ui.finishGrid) {
         ui.finishGrid.innerHTML = '<button type="button" class="filter-preset-btn" data-finish="none">∅ None</button>'
             + Object.entries(FINISHES).map(([k, f]) =>
@@ -206,10 +229,17 @@ export function setupFilterPanel(player) {
             + Object.entries(RAIN_STYLES).map(([k, s]) =>
                 html`<button type="button" class="filter-preset-btn" data-rain-style="${k}">${s.label}</button>`).join('');
     }
-    if (ui.borderGrid) {
-        ui.borderGrid.innerHTML = noneTile('data-border')
-            + Object.entries(BORDER_PRESETS).map(([k, b]) => tile('data-border', k, b.label)).join('');
+    if (ui.borderTabs) {
+        ui.borderTabs.innerHTML = Object.entries(BORDER_PACKS).map(([k, p]) =>
+            html`<button type="button" class="fx-pack-tab" data-border-pack="${k}">${p.label}</button>`).join('');
     }
+    const renderBorderPack = () => {
+        if (!ui.borderGrid) return;
+        const items = BORDER_PACKS[view.borderPack]?.items || Object.keys(BORDER_PRESETS);
+        ui.borderGrid.innerHTML = noneTile('data-border')
+            + items.filter(k => BORDER_PRESETS[k]).map(k => tile('data-border', k, BORDER_PRESETS[k].label)).join('');
+    };
+    renderBorderPack();
     if (ui.captionStyle) {
         ui.captionStyle.innerHTML = Object.entries(CAPTION_STYLES).map(([k, c]) =>
             html`<button type="button" class="filter-preset-btn" data-caption-style="${k}">${c.label}</button>`).join('');
@@ -507,6 +537,21 @@ export function setupFilterPanel(player) {
             el.classList.toggle('active', el.dataset.faceProp === 'none' ? !current : el.dataset.faceProp === current);
         }
         toggleAll('[data-caption-style]', 'captionStyle', k => k === deco.captionStyle);
+        toggleAll('[data-signature-pack]', 'signaturePack', k => k === view.signaturePack);
+        toggleAll('[data-fx-pack]', 'fxPack', k => k === view.fxPack);
+        toggleAll('[data-border-pack]', 'borderPack', k => k === view.borderPack);
+        for (const el of panel.querySelectorAll('[data-signature-pack]')) {
+            const items = SIGNATURE_LOOK_PACKS[el.dataset.signaturePack]?.items || [];
+            el.classList.toggle('has-effect', !!(lookActive && view.activeLook && items.includes(view.activeLook)));
+        }
+        for (const el of panel.querySelectorAll('[data-fx-pack]')) {
+            const items = CREATIVE_FX_PACKS[el.dataset.fxPack]?.items || [];
+            el.classList.toggle('has-effect', !!(st.effect && items.includes(st.effect)));
+        }
+        for (const el of panel.querySelectorAll('[data-border-pack]')) {
+            const items = BORDER_PACKS[el.dataset.borderPack]?.items || [];
+            el.classList.toggle('has-effect', !!(deco.border && items.includes(deco.border)));
+        }
         toggleAll('[data-designer-pack]', 'designerPack', k => k === view.designerPack);
         toggleAll('[data-pack]', 'pack', k => k === view.pack);
         const selected = player.stickers?.selected?.() ?? null;
@@ -517,6 +562,13 @@ export function setupFilterPanel(player) {
             ui.gradeIntensity.value = String(st.gradeIntensity);
             ui.gradeIntensity.disabled = !st.grade;
             ui.gradeIntensityValue.textContent = `${st.gradeIntensity}%`;
+        }
+        if (ui.pixelateGroup) {
+            ui.pixelateGroup.hidden = st.effect !== 'pixelate';
+        }
+        if (ui.pixelateSize) {
+            ui.pixelateSize.value = String(st.pixelateSize);
+            ui.pixelateSizeValue.textContent = `${st.pixelateSize}px`;
         }
         if (ui.temperature) {
             ui.temperature.value = String(st.temperature);
@@ -671,6 +723,12 @@ export function setupFilterPanel(player) {
             view.activeLook = null;
             if (d.finish === 'none') for (const f of [...deco.finishes]) deco.setFinish(f, false);
             else deco.setFinish(d.finish);
+        } else if (d.signaturePack) {
+            view.signaturePack = d.signaturePack; renderSignaturePack();
+        } else if (d.fxPack) {
+            view.fxPack = d.fxPack; renderFxPack(); drawLookTiles();
+        } else if (d.borderPack) {
+            view.borderPack = d.borderPack; renderBorderPack(); drawFrameTiles(performance.now());
         } else if (d.designerPack) {
             view.designerPack = d.designerPack; renderDesignerPack();
         } else if (d.art) {
@@ -746,6 +804,7 @@ export function setupFilterPanel(player) {
 
     const slider = (el, apply) => el?.addEventListener('input', () => { apply(Number(el.value)); refresh(); });
     slider(ui.gradeIntensity, v => vf.setGradeIntensity(v));
+    slider(ui.pixelateSize, v => vf.setPixelateSize(v));
     slider(ui.temperature, v => vf.setTemperature(Math.abs(v) < 3 ? 0 : v));
     slider(ui.density, v => deco.setDensity(v));
     slider(ui.speed, v => deco.setRainSpeed(v / 100));

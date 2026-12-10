@@ -114,14 +114,23 @@ export function glyphName(glyph) {
     return glyph.startsWith('@') ? artLabel(glyph) : splitEmoji(glyph).char;
 }
 
-/** Curated editorial, cinema, luxury and Y2K frames (zero childish emoji rings). */
+/** Curated art, cinema, editorial, luxury and Y2K frames (zero childish emoji rings). */
 export const BORDER_PRESETS = {
+    // Art & Trend frames
+    comic: { label: '💥 Comic Panel', kind: 'comic' },
+    manga: { label: '🇯🇵 Manga Speed', kind: 'manga' },
+    watercolor: { label: '🎨 Paint Wash', kind: 'watercolor' },
+    sketchbook: { label: '✏️ Sketchbook', kind: 'sketchbook' },
+    arcade: { label: '👾 8-Bit Arcade', kind: 'arcade' },
+    scrapbook: { label: '✂️ Torn Paper', kind: 'scrapbook' },
+    // Cinema & Analog frames
     camcorder: { label: '📹 DV Camcorder', kind: 'camcorder' },
     film: { label: '🎞️ 35mm Kodak', kind: 'film' },
     super8: { label: '📽️ Super 8', kind: 'super8' },
     cinema: { label: '🎬 Cinema Scope', kind: 'cinema' },
     polaroid: { label: '📸 Instant Film', kind: 'polaroid' },
     magazine: { label: '📰 Editorial', kind: 'magazine' },
+    // Luxury & Glow frames
     frosted: { label: '🧊 Frosted Glass', kind: 'frosted' },
     gold: { label: '👑 Art Deco Gold', kind: 'cornerArt', corner: 'deco', rim: 'gold', sizeShare: 0.28 },
     rosecorner: { label: '🌹 Velvet Roses', kind: 'cornerArt', corner: 'roses', sway: true, sizeShare: 0.30 },
@@ -132,7 +141,14 @@ export const BORDER_PRESETS = {
     neon: { label: '⚡ Neon Pulse', kind: 'neon', palette: [190, 315, 265] },
 };
 
-/** Finishing light & optical film textures, laid over the picture beneath stickers/frames. */
+/** Style-grouped frame packs shown in Magic Studio's Frame tab. */
+export const BORDER_PACKS = {
+    art:    { label: '🎨 Art & Comic',   items: ['comic', 'manga', 'watercolor', 'sketchbook', 'arcade', 'scrapbook'] },
+    cinema: { label: '🎬 Cinema & Film', items: ['camcorder', 'film', 'super8', 'cinema', 'polaroid', 'magazine'] },
+    luxury: { label: '👑 Luxury & Glow', items: ['frosted', 'gold', 'rosecorner', 'sakuracorner', 'chrome', 'lightburn', 'prism', 'neon'] },
+};
+
+/** Finishing light, optical film & artist textures, laid over the picture beneath stickers/frames. */
 export const FINISHES = {
     promist:  { label: '✨ Pro-Mist' },
     flare:    { label: '☀️ Sun Flare' },
@@ -142,6 +158,9 @@ export const FINISHES = {
     grain:    { label: '🎞️ 35mm Grain' },
     vignette: { label: '🌑 Vignette' },
     glow:     { label: '💗 Rosy Bloom' },
+    paper:    { label: '📄 Sketch Paper' },
+    canvas:   { label: '🖼️ Oil Canvas' },
+    halftone: { label: '⚫ Comic Dots' },
 };
 
 export const CAPTION_STYLES = {
@@ -585,6 +604,9 @@ export class DecorationLayer {
         if (this.finishes.has('dust')) this._finishDust(ctx, W, H, t);
         if (this.finishes.has('vignette')) this._finishVignette(ctx, W, H);
         if (this.finishes.has('grain')) this._finishGrain(ctx, W, H, t);
+        if (this.finishes.has('paper')) this._finishPaper(ctx, W, H);
+        if (this.finishes.has('canvas')) this._finishCanvas(ctx, W, H);
+        if (this.finishes.has('halftone')) this._finishHalftone(ctx, W, H);
         ctx.restore();
     }
 
@@ -764,6 +786,125 @@ export class DecorationLayer {
         return tile;
     }
 
+    /** Warm cold-press watercolour / sketch paper tooth overlay. @private */
+    _finishPaper(ctx, W, H) {
+        const tile = this._paperTile();
+        if (!tile) return;
+        const pattern = ctx.createPattern(tile, 'repeat');
+        if (!pattern) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+    }
+
+    /** Cold-press paper fiber tile, seeded once. @private */
+    _paperTile() {
+        if (this._paper) return this._paper;
+        if (typeof document === 'undefined') return null;
+        const size = 192;
+        const tile = document.createElement('canvas');
+        tile.width = size; tile.height = size;
+        const tctx = tile.getContext('2d');
+        if (!tctx?.createImageData) return null;
+        const img = tctx.createImageData(size, size);
+        for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+                const p = y * size + x;
+                const grain = hash01(p, 81) * 26;
+                const fiber = Math.sin(x * 0.45 + hash01(y, 82) * 3) * 6 + Math.cos(y * 0.35 + hash01(x, 83) * 3) * 6;
+                const base = Math.max(200, Math.min(255, Math.round(234 + fiber - grain)));
+                img.data[p * 4] = base;
+                img.data[p * 4 + 1] = Math.max(0, base - 4);
+                img.data[p * 4 + 2] = Math.max(0, base - 13);
+                img.data[p * 4 + 3] = 255;
+            }
+        }
+        tctx.putImageData(img, 0, 0);
+        this._paper = tile;
+        return tile;
+    }
+
+    /** Tactile woven linen oil-painting canvas cross-hatch texture. @private */
+    _finishCanvas(ctx, W, H) {
+        const tile = this._canvasTile();
+        if (!tile) return;
+        const pattern = ctx.createPattern(tile, 'repeat');
+        if (!pattern) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.globalAlpha = 0.24;
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+    }
+
+    /** Woven linen canvas tile, seeded once. @private */
+    _canvasTile() {
+        if (this._canvas) return this._canvas;
+        if (typeof document === 'undefined') return null;
+        const size = 64;
+        const tile = document.createElement('canvas');
+        tile.width = size; tile.height = size;
+        const tctx = tile.getContext('2d');
+        if (!tctx?.createImageData) return null;
+        const img = tctx.createImageData(size, size);
+        for (let y = 0; y < size; y++) {
+            for (let x = 0; x < size; x++) {
+                const p = y * size + x;
+                const warp = Math.sin((x / 4) * Math.PI) * 24;
+                const weft = Math.sin((y / 4) * Math.PI) * 24;
+                const weave = (((x >> 2) + (y >> 2)) & 1) ? warp * 0.7 + weft * 0.3 : warp * 0.3 + weft * 0.7;
+                const jitter = (hash01(p, 91) - 0.5) * 16;
+                const v = Math.max(60, Math.min(220, Math.round(128 + weave + jitter)));
+                img.data[p * 4] = v;
+                img.data[p * 4 + 1] = Math.max(0, v - 3);
+                img.data[p * 4 + 2] = Math.max(0, v - 8);
+                img.data[p * 4 + 3] = 255;
+            }
+        }
+        tctx.putImageData(img, 0, 0);
+        this._canvas = tile;
+        return tile;
+    }
+
+    /** Angled Ben-Day comic halftone dot screen overlay. @private */
+    _finishHalftone(ctx, W, H) {
+        const tile = this._halftoneTile();
+        if (!tile) return;
+        const pattern = ctx.createPattern(tile, 'repeat');
+        if (!pattern) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+    }
+
+    /** Staggered halftone dot pattern tile, created once. @private */
+    _halftoneTile() {
+        if (this._halftone) return this._halftone;
+        if (typeof document === 'undefined') return null;
+        const size = 12;
+        const tile = document.createElement('canvas');
+        tile.width = size; tile.height = size;
+        const tctx = tile.getContext('2d');
+        if (!tctx?.arc) return null;
+        tctx.fillStyle = '#808080';
+        tctx.fillRect(0, 0, size, size);
+        tctx.fillStyle = '#242428';
+        for (const [cx, cy] of [[3, 3], [9, 9]]) {
+            tctx.beginPath();
+            tctx.arc(cx, cy, 1.9, 0, TAU);
+            tctx.fill();
+        }
+        this._halftone = tile;
+        return tile;
+    }
+
     // --- border ----------------------------------------------------------
 
     /** @private */
@@ -777,6 +918,12 @@ export class DecorationLayer {
 
         ctx.save();
         switch (preset.kind) {
+            case 'comic': this._comic(ctx, W, H); break;
+            case 'manga': this._manga(ctx, W, H, t); break;
+            case 'watercolor': this._watercolor(ctx, W, H); break;
+            case 'sketchbook': this._sketchbook(ctx, W, H, t); break;
+            case 'arcade': this._arcade(ctx, W, H, t); break;
+            case 'scrapbook': this._scrapbook(ctx, W, H); break;
             case 'camcorder': this._camcorder(ctx, W, H, t); break;
             case 'film': this._film(ctx, W, H, t); break;
             case 'super8': this._super8(ctx, W, H, t); break;
@@ -814,6 +961,301 @@ export class DecorationLayer {
             const glyph = preset.glyphs[i % preset.glyphs.length];
             const s = size * scale;
             ctx.drawImage(emojiSprites.get(glyph), x - s / 2, y - s / 2, s, s);
+        }
+    }
+
+    /** Graphic-novel comic panel with bold ink border, white gutter and Ben-Day corner dots. @private */
+    _comic(ctx, W, H) {
+        const m = Math.min(W, H);
+        const gutter = m * 0.036;
+        const ink = Math.max(3, m * 0.011);
+
+        // White comic page gutter around the outside.
+        ctx.beginPath();
+        ctx.rect(0, 0, W, H);
+        ctx.rect(gutter, gutter, W - gutter * 2, H - gutter * 2);
+        ctx.fillStyle = '#fdfaf1';
+        ctx.fill('evenodd');
+
+        // Ben-Day halftone corner triangles tucked inside the panel.
+        const step = Math.max(6, m * 0.016);
+        const span = m * 0.16;
+        const corners = [
+            [gutter + ink, gutter + ink, 1, 1, '#ff3b5c'],
+            [W - gutter - ink, gutter + ink, -1, 1, '#ffd426'],
+            [W - gutter - ink, H - gutter - ink, -1, -1, '#00c8ff'],
+            [gutter + ink, H - gutter - ink, 1, -1, '#ffd426'],
+        ];
+        for (const [ox, oy, dx, dy, colour] of corners) {
+            ctx.fillStyle = colour;
+            for (let row = 0; row * step < span; row++) {
+                for (let col = 0; (row + col) * step < span; col++) {
+                    const dist = (row + col) * step / span;
+                    const r = step * 0.34 * (1 - dist * 0.72);
+                    if (r < 0.8) continue;
+                    ctx.beginPath();
+                    ctx.arc(ox + dx * (col + 0.5) * step, oy + dy * (row + 0.5) * step, r, 0, TAU);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // Crisp heavy comic ink frame + subtle inner shadow line.
+        ctx.strokeStyle = '#111114';
+        ctx.lineWidth = ink;
+        ctx.strokeRect(gutter, gutter, W - gutter * 2, H - gutter * 2);
+        ctx.strokeStyle = 'rgba(17,17,20,0.22)';
+        ctx.lineWidth = Math.max(1, ink * 0.32);
+        ctx.strokeRect(gutter + ink * 0.9, gutter + ink * 0.9, W - (gutter + ink * 0.9) * 2, H - (gutter + ink * 0.9) * 2);
+    }
+
+    /** Dynamic animated anime/manga radial action speed-lines around the perimeter. @private */
+    _manga(ctx, W, H, t) {
+        const cx = W / 2, cy = H / 2;
+        const rx = W * 0.52, ry = H * 0.52;
+        const diag = Math.hypot(W, H) * 0.58;
+        const tick = Math.floor(t * 12);
+        const count = 96;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        for (let i = 0; i < count; i++) {
+            const seed = i * 17 + (tick % 3) * 101;
+            const angle = (i / count) * TAU + (hash01(seed, 11) - 0.5) * 0.045;
+            const cos = Math.cos(angle), sin = Math.sin(angle);
+            const innerScale = 0.64 + hash01(seed, 12) * 0.24;
+            const rIn = Math.hypot(cos * rx, sin * ry) * innerScale;
+            const spread = 0.004 + hash01(seed, 13) * 0.011;
+            const dark = hash01(seed, 14) > 0.22;
+
+            ctx.fillStyle = dark
+                ? `rgba(12,12,16,${0.48 + hash01(seed, 15) * 0.44})`
+                : `rgba(255,255,255,${0.32 + hash01(seed, 15) * 0.4})`;
+            ctx.beginPath();
+            ctx.moveTo(cos * rIn, sin * rIn);
+            ctx.lineTo(Math.cos(angle - spread) * diag, Math.sin(angle - spread) * diag);
+            ctx.lineTo(Math.cos(angle + spread) * diag, Math.sin(angle + spread) * diag);
+            ctx.closePath();
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    /** Soft layered translucent watercolour brushstroke frame around all four edges. @private */
+    _watercolor(ctx, W, H) {
+        const m = Math.min(W, H);
+        const palette = [
+            '255,154,162', '255,204,153', '165,216,255',
+            '205,180,255', '255,183,213', '168,230,207',
+        ];
+        const perimeter = 2 * (W + H);
+        const dabs = 56;
+        for (let i = 0; i < dabs; i++) {
+            const along = ((i + hash01(i, 61) * 0.55) / dabs) * perimeter;
+            let x, y;
+            if (along < W) { x = along; y = 0; }
+            else if (along < W + H) { x = W; y = along - W; }
+            else if (along < 2 * W + H) { x = W - (along - W - H); y = H; }
+            else { x = 0; y = H - (along - 2 * W - H); }
+
+            const r = m * (0.075 + hash01(i, 62) * 0.085);
+            const jx = (hash01(i, 63) - 0.5) * m * 0.03;
+            const jy = (hash01(i, 64) - 0.5) * m * 0.03;
+            const c = palette[i % palette.length];
+            const g = ctx.createRadialGradient(x + jx, y + jy, r * 0.08, x + jx, y + jy, r);
+            g.addColorStop(0, `rgba(${c},0.42)`);
+            g.addColorStop(0.62, `rgba(${c},0.20)`);
+            g.addColorStop(0.86, `rgba(${c},0.10)`);
+            g.addColorStop(1, `rgba(${c},0)`);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x + jx, y + jy, r, 0, TAU);
+            ctx.fill();
+        }
+        // Delicate cream cold-press paper margin hairline.
+        const pad = m * 0.03;
+        ctx.strokeStyle = 'rgba(255,250,242,0.72)';
+        ctx.lineWidth = Math.max(1.5, m * 0.004);
+        ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+    }
+
+    /** Hand-drawn artist sketchbook border with subtle 6fps animated line boil. @private */
+    _sketchbook(ctx, W, H, t) {
+        const m = Math.min(W, H);
+        const pad = m * 0.042;
+        const boil = Math.floor(t * 6);
+        const wobbleLine = (x1, y1, x2, y2, seed) => {
+            const steps = 16;
+            ctx.beginPath();
+            for (let s = 0; s <= steps; s++) {
+                const f = s / steps;
+                const j = (hash01(seed * 31 + s + boil * 7, 22) - 0.5) * m * 0.008;
+                const px = x1 + (x2 - x1) * f + (y1 === y2 ? 0 : j);
+                const py = y1 + (y2 - y1) * f + (x1 === x2 ? 0 : j);
+                if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        };
+
+        // Two offset charcoal/ink sketch passes for authentic hand-drawn weight.
+        const passes = [
+            { off: 0, width: Math.max(2, m * 0.006), colour: 'rgba(26,24,22,0.88)', seed: 1 },
+            { off: m * 0.008, width: Math.max(1.2, m * 0.003), colour: 'rgba(255,250,240,0.78)', seed: 5 },
+            { off: -m * 0.007, width: Math.max(1.2, m * 0.003), colour: 'rgba(26,24,22,0.52)', seed: 9 },
+        ];
+        for (const p of passes) {
+            const x0 = pad + p.off, y0 = pad + p.off;
+            const x1 = W - pad - p.off, y1 = H - pad - p.off;
+            ctx.strokeStyle = p.colour;
+            ctx.lineWidth = p.width;
+            wobbleLine(x0 - m * 0.015, y0, x1 + m * 0.015, y0, p.seed);
+            wobbleLine(x1, y0 - m * 0.015, x1, y1 + m * 0.015, p.seed + 1);
+            wobbleLine(x1 + m * 0.015, y1, x0 - m * 0.015, y1, p.seed + 2);
+            wobbleLine(x0, y1 + m * 0.015, x0, y0 - m * 0.015, p.seed + 3);
+        }
+
+        // Tiny hand-drawn 4-point registration stars at the 4 corners.
+        const starR = m * 0.018;
+        const cornerPts = [[pad, pad], [W - pad, pad], [W - pad, H - pad], [pad, H - pad]];
+        ctx.strokeStyle = 'rgba(255,250,240,0.92)';
+        ctx.lineWidth = Math.max(1.4, m * 0.0035);
+        for (const [cx, cy] of cornerPts) {
+            ctx.beginPath();
+            ctx.moveTo(cx - starR, cy); ctx.lineTo(cx + starR, cy);
+            ctx.moveTo(cx, cy - starR); ctx.lineTo(cx, cy + starR);
+            ctx.stroke();
+        }
+    }
+
+    /** Retro 8-bit arcade pixel bezel with heart lives and live ticking score HUD. @private */
+    _arcade(ctx, W, H, t) {
+        const m = Math.min(W, H);
+        const px = Math.max(4, Math.round(m * 0.012));
+        const pad = px * 3;
+
+        // Stepped crisp pixel frame (outer magenta glow, inner electric cyan).
+        const drawPixelBox = (inset, colour) => {
+            ctx.fillStyle = colour;
+            ctx.fillRect(inset + px, inset, W - (inset + px) * 2, px);
+            ctx.fillRect(inset + px, H - inset - px, W - (inset + px) * 2, px);
+            ctx.fillRect(inset, inset + px, px, H - (inset + px) * 2);
+            ctx.fillRect(W - inset - px, inset + px, px, H - (inset + px) * 2);
+            // Stepped inner corner pixels.
+            ctx.fillRect(inset + px, inset + px, px, px);
+            ctx.fillRect(W - inset - px * 2, inset + px, px, px);
+            ctx.fillRect(inset + px, H - inset - px * 2, px, px);
+            ctx.fillRect(W - inset - px * 2, H - inset - px * 2, px, px);
+        };
+        drawPixelBox(pad - px, '#ff2e93');
+        drawPixelBox(pad, '#00f5ff');
+
+        // Top-left 3 crisp 8-bit pixel hearts.
+        const heart = [
+            '0110110',
+            '1111111',
+            '1111111',
+            '0111110',
+            '0011100',
+            '0001000',
+        ];
+        const hp = Math.max(2, Math.round(px * 0.55));
+        const hx0 = pad + px * 2.5, hy0 = pad + px * 2.2;
+        for (let i = 0; i < 3; i++) {
+            const ox = hx0 + i * hp * 9;
+            ctx.fillStyle = i < 2 || Math.sin(t * 6) > -0.3 ? '#ff2e63' : 'rgba(255,46,99,0.35)';
+            for (let r = 0; r < heart.length; r++) {
+                for (let c = 0; c < heart[r].length; c++) {
+                    if (heart[r][c] === '1') ctx.fillRect(ox + c * hp, hy0 + r * hp, hp, hp);
+                }
+            }
+        }
+
+        // Top-right ticking arcade score & bottom-left 1P PLAY indicator.
+        const fontPx = Math.max(10, Math.round(m * 0.032));
+        ctx.font = `700 ${fontPx}px "Space Mono", "Courier New", monospace`;
+        ctx.textBaseline = 'top';
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur = 0;
+        const score = String((Math.floor(t * 100) * 10) % 1000000).padStart(6, '0');
+        ctx.fillStyle = '#ffe600';
+        ctx.textAlign = 'right';
+        ctx.fillText(`HI ${score}`, W - pad - px * 2.2, hy0);
+
+        ctx.textBaseline = 'bottom';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#00f5ff';
+        const blink = Math.floor(t * 2) % 2 === 0 ? '▶ ' : '  ';
+        ctx.fillText(`${blink}1P · READY`, hx0, H - pad - px * 2);
+    }
+
+    /** Indie zine torn kraft-paper deckled edge with translucent corner masking tape. @private */
+    _scrapbook(ctx, W, H) {
+        const m = Math.min(W, H);
+        const edge = m * 0.048;
+        const seg = Math.max(10, m * 0.025);
+
+        // Outer torn paper cutout with seeded jagged deckled edge.
+        ctx.beginPath();
+        ctx.rect(0, 0, W, H);
+        const pts = [];
+        const stepsX = Math.max(12, Math.round((W - edge * 2) / seg));
+        const stepsY = Math.max(8, Math.round((H - edge * 2) / seg));
+        for (let i = 0; i <= stepsX; i++) {
+            const x = edge + ((W - edge * 2) * i) / stepsX;
+            const y = edge + (hash01(i, 101) - 0.5) * m * 0.018;
+            pts.push([x, y]);
+        }
+        for (let i = 1; i <= stepsY; i++) {
+            const x = W - edge + (hash01(i, 102) - 0.5) * m * 0.018;
+            const y = edge + ((H - edge * 2) * i) / stepsY;
+            pts.push([x, y]);
+        }
+        for (let i = 1; i <= stepsX; i++) {
+            const x = W - edge - ((W - edge * 2) * i) / stepsX;
+            const y = H - edge + (hash01(i, 103) - 0.5) * m * 0.018;
+            pts.push([x, y]);
+        }
+        for (let i = 1; i < stepsY; i++) {
+            const x = edge + (hash01(i, 104) - 0.5) * m * 0.018;
+            const y = H - edge - ((H - edge * 2) * i) / stepsY;
+            pts.push([x, y]);
+        }
+        pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.closePath();
+
+        const kraft = ctx.createLinearGradient(0, 0, W, H);
+        kraft.addColorStop(0, '#f4ebd9');
+        kraft.addColorStop(0.5, '#ede0c8');
+        kraft.addColorStop(1, '#e3d2b4');
+        ctx.fillStyle = kraft;
+        ctx.fill('evenodd');
+
+        // Soft inner torn-edge drop shadow.
+        ctx.strokeStyle = 'rgba(55,40,25,0.28)';
+        ctx.lineWidth = Math.max(1.5, m * 0.004);
+        ctx.beginPath();
+        pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.closePath();
+        ctx.stroke();
+
+        // Translucent angled masking-tape strips across the four corners.
+        const tapeW = m * 0.17, tapeH = m * 0.042;
+        const tapes = [
+            [edge * 1.35, edge * 1.35, -0.68],
+            [W - edge * 1.35, edge * 1.35, 0.72],
+            [W - edge * 1.35, H - edge * 1.35, -0.74],
+            [edge * 1.35, H - edge * 1.35, 0.66],
+        ];
+        for (const [tx, ty, rot] of tapes) {
+            ctx.save();
+            ctx.translate(tx, ty);
+            ctx.rotate(rot);
+            ctx.fillStyle = 'rgba(255,244,210,0.68)';
+            ctx.fillRect(-tapeW / 2, -tapeH / 2, tapeW, tapeH);
+            ctx.strokeStyle = 'rgba(180,155,115,0.42)';
+            ctx.lineWidth = Math.max(1, m * 0.002);
+            ctx.strokeRect(-tapeW / 2, -tapeH / 2, tapeW, tapeH);
+            ctx.restore();
         }
     }
 
@@ -1217,13 +1659,24 @@ export class DecorationLayer {
         else if (kind === 'cinema') { y = H - Math.max(H * 0.105, (H - W / 2.39) / 2) / 2; size = H * 0.05; }
         else if (kind === 'film') { y = H * 0.82; }
         else if (kind === 'magazine') { y = H * 0.87; size = H * 0.068; }
-        else if (kind === 'camcorder') { y = H * 0.80; size = H * 0.062; }
+        else if (kind === 'camcorder' || kind === 'arcade') { y = H * 0.80; size = H * 0.062; }
+        else if (kind === 'comic') { y = H * 0.86; ink = '#111114'; shadow = false; size = H * 0.064; }
+        else if (kind === 'scrapbook') { y = H * 0.86; ink = '#2d241b'; shadow = false; size = H * 0.068; }
 
         ctx.save();
         ctx.font = `${style.weight}${Math.round(size)}px ${style.font}`;
         const max = W * 0.86;
         const measured = ctx.measureText?.(text).width || 0;
         if (measured > max) ctx.font = `${style.weight}${Math.round(size * max / measured)}px ${style.font}`;
+        if (kind === 'comic') {
+            const boxW = Math.min(max, measured || size * text.length * 0.55) + size * 0.8;
+            const boxH = size * 1.38;
+            ctx.fillStyle = '#ffe135';
+            ctx.fillRect(W / 2 - boxW / 2, y - boxH / 2, boxW, boxH);
+            ctx.strokeStyle = '#111114';
+            ctx.lineWidth = Math.max(2, H * 0.005);
+            ctx.strokeRect(W / 2 - boxW / 2, y - boxH / 2, boxW, boxH);
+        }
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         if (shadow) {

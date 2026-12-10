@@ -903,6 +903,10 @@ button:focus-visible {
     gap: 4px;
 }
 
+.filter-slider-group[hidden] {
+    display: none;
+}
+
 .filter-slider-group label {
     display: flex;
     justify-content: space-between;
@@ -3122,7 +3126,28 @@ body.fullscreen-active {
 .fx-pack-tab.active {
     background: var(--accent-primary);
     border-color: var(--accent-primary);
-    color: #000;
+    color: var(--bg-primary);
+}
+
+.fx-pack-tab.has-effect {
+    position: relative;
+    padding-right: 16px;
+}
+
+.fx-pack-tab.has-effect::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 6px;
+    width: 5px;
+    height: 5px;
+    margin-top: -2.5px;
+    border-radius: 50%;
+    background: var(--accent-primary);
+}
+
+.fx-pack-tab.active.has-effect::after {
+    background: var(--bg-primary);
 }
 
 .jellyjump-filter-panel .fx-emoji-row {
