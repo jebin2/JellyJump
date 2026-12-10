@@ -22,8 +22,8 @@ import { DESIGNER_PACKS, STICKER_ART, ART, artPreviewUrl } from './DecorationArt
 import { onEffectImage } from '../../shared/utils/EffectImages.js';
 import { GRADES, SIGNATURE_LOOKS, CREATIVE_FX_ORDER, ensureGradeFilter, gradeMatrix, gradeCurve } from './VideoFilters.js';
 import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
-import { emojiImageUrl, emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
-import { FACE_PROPS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
+import { emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
+import { FACE_PROPS, FACE_PRESETS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
 import { syncPlayerFilterSliders, updatePlayerFiltersButtonState } from './PlayerPanels.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { html, trusted } from '../../shared/utils/html.js';
@@ -78,8 +78,15 @@ export function setupFilterPanel(player) {
         motionGrid: $('#mb-motion-grid'),
         rainVibeGrid: $('#mb-rain-vibe-grid'),
         rainArtGrid: $('#mb-rain-art-grid'),
+        facePresets: $('#mb-face-presets'),
         faceSlots: $('#mb-face-slots'),
         faceStatus: $('#mb-face-status'),
+        faceOffsetY: $('#mb-face-offset-y'),
+        faceOffsetYValue: $('#mb-face-offset-y-value'),
+        faceScale: $('#mb-face-scale'),
+        faceScaleValue: $('#mb-face-scale-value'),
+        faceEyeY: $('#mb-face-eye-y'),
+        faceEyeYValue: $('#mb-face-eye-y-value'),
         rainCustom: $('#mb-rain-custom'),
         rainStyleGrid: $('#mb-rain-style-grid'),
         density: $('#mb-rain-density'),
@@ -177,7 +184,11 @@ export function setupFilterPanel(player) {
             html`<button type="button" class="fx-art-btn" data-rain-glyph="${k}" title="${ART[k].label}">
                 <img alt="${ART[k].label}" src="${artPreviewUrl(k)}" loading="lazy" draggable="false"></button>`).join('');
     }
-    /** The face props by slot. An emoji prop shows the emoji's picture in the chosen look. */
+    if (ui.facePresets) {
+        ui.facePresets.innerHTML = Object.entries(FACE_PRESETS).map(([k, p]) =>
+            html`<button type="button" class="filter-preset-btn" data-face-preset="${k}">${p.label}</button>`).join('');
+    }
+    /** The studio AR face props by slot. */
     const renderFaceGrid = () => {
         if (!ui.faceSlots) return;
         ui.faceSlots.innerHTML = Object.entries(FACE_SLOTS).map(([slot, s]) => {
@@ -185,7 +196,7 @@ export function setupFilterPanel(player) {
                 <span class="fx-face-none" aria-hidden="true">∅</span><span>None</span></button>`;
             const props = Object.entries(FACE_PROPS).filter(([, p]) => p.slot === slot).map(([k, p]) =>
                 html`<button type="button" class="fx-face-btn" data-face-slot="${slot}" data-face-prop="${k}" title="${p.label}">
-                    <img alt="" src="${emojiImageUrl(p.icon, 96) || propPreviewUrl(p.icon, 96)}" draggable="false"><span>${p.label}</span></button>`);
+                    <img alt="" src="${propPreviewUrl(p.icon)}" loading="lazy" draggable="false"><span>${p.label}</span></button>`);
             return String(html`<span class="filter-presets-label">${s.label}</span><div class="fx-face-grid">${none}${props}</div>`);
         }).join('');
     };
@@ -438,18 +449,18 @@ export function setupFilterPanel(player) {
     };
     if (player.stickers) player.stickers.onChange = () => refresh();
 
-    /** One line under the Face tab: loading, nothing found, or how many faces. */
+    /** One steady status slot under the Face tab: loading, looking, or how many faces. */
     const renderFaceStatus = () => {
         const faces = player.faces;
         if (!ui.faceStatus || !faces) return;
-        let text = 'Pick a prop and it follows every face in the video. Best when faces are big and facing the camera.';
+        let text = 'Pick a preset or mix props below — they follow every face in the video.';
         let tone = '';
         if (player.capabilities && !player.capabilities.canvasFrames) {
-            text = 'Face props cannot see inside an embedded video like YouTube. They work on files, links and the camera.';
+            text = 'Face props cannot see inside an embedded video like YouTube.';
             tone = 'is-warn';
         } else if (faces.isActive()) {
             if (faces.status === 'loading') {
-                text = 'Getting the face finder ready… (about 15 MB, first time only)';
+                text = 'Getting the face finder ready… (first time only)';
                 tone = 'is-busy';
             } else if (faces.status === 'failed') {
                 text = 'Face finding could not start on this device.';
@@ -458,7 +469,7 @@ export function setupFilterPanel(player) {
                 text = `✓ Following ${faces.facesFound} face${faces.facesFound === 1 ? '' : 's'}`;
                 tone = 'is-busy';
             } else if (faces.status === 'ready') {
-                text = 'No face in this frame yet. Faces need to be fairly big and facing the camera.';
+                text = 'Looking for a face in this frame…';
             }
         }
         ui.faceStatus.textContent = text;
@@ -486,6 +497,11 @@ export function setupFilterPanel(player) {
             el.classList.toggle('fx-auto-pick', el.dataset.rainStyle === autoPick);
         }
         toggleAll('[data-border]', 'border', is(deco.border));
+        toggleAll('[data-face-preset]', 'facePreset', k => {
+            const fp = FACE_PRESETS[k];
+            const cur = player.faces?.props;
+            return !!(fp && cur && cur.head === fp.head && cur.eyes === fp.eyes && cur.face === fp.face);
+        });
         for (const el of panel.querySelectorAll('[data-face-prop]')) {
             const current = player.faces?.props[/** @type {'head'|'eyes'|'face'} */ (el.dataset.faceSlot)] ?? null;
             el.classList.toggle('active', el.dataset.faceProp === 'none' ? !current : el.dataset.faceProp === current);
@@ -514,6 +530,21 @@ export function setupFilterPanel(player) {
             ui.wind.value = String(Math.round(deco.wind * 100));
             const pct = Math.round(Math.abs(deco.wind) * 100);
             ui.windValue.textContent = pct < 3 ? 'calm' : `${deco.wind < 0 ? '←' : '→'} ${pct}%`;
+        }
+        if (ui.faceOffsetY && player.faces) {
+            const fy = Math.round(player.faces.fitY || 0);
+            ui.faceOffsetY.value = String(fy);
+            ui.faceOffsetYValue.textContent = fy === 0 ? '0' : `${fy < 0 ? '↑' : '↓'} ${Math.abs(fy)}`;
+        }
+        if (ui.faceScale && player.faces) {
+            const fs = Math.round((player.faces.fitScale || 1) * 100);
+            ui.faceScale.value = String(fs);
+            ui.faceScaleValue.textContent = `${fs}%`;
+        }
+        if (ui.faceEyeY && player.faces) {
+            const ey = Math.round(player.faces.eyeOffsetY || 0);
+            ui.faceEyeY.value = String(ey);
+            ui.faceEyeYValue.textContent = ey === 0 ? '0' : `${ey < 0 ? '↑' : '↓'} ${Math.abs(ey)}`;
         }
         if (ui.caption && document.activeElement !== ui.caption) ui.caption.value = deco.caption;
 
@@ -650,6 +681,13 @@ export function setupFilterPanel(player) {
             player.stickers?.addEmoji(d.sticker);
         } else if (d.motion) {
             player.stickers?.setMotion(d.motion);
+        } else if (d.facePreset) {
+            const faces = player.faces;
+            const fp = FACE_PRESETS[d.facePreset];
+            const cur = faces?.props;
+            const same = !!(fp && cur && cur.head === fp.head && cur.eyes === fp.eyes && cur.face === fp.face);
+            if (same) faces?.clear();
+            else faces?.applyPreset(d.facePreset);
         } else if (d.faceProp && d.faceSlot) {
             const faces = player.faces;
             const current = faces?.props[/** @type {'head'|'eyes'|'face'} */ (d.faceSlot)];
@@ -715,6 +753,9 @@ export function setupFilterPanel(player) {
     slider(ui.wind, v => deco.setWind(Math.abs(v) < 4 ? 0 : v / 100));
     slider(ui.stickerSize, v => player.stickers?.updateSelected({ w: v / 100 }));
     slider(ui.stickerOpacity, v => player.stickers?.updateSelected({ opacity: v / 100 }));
+    slider(ui.faceOffsetY, v => player.faces?.setFit({ offsetY: Math.abs(v) < 2 ? 0 : v }));
+    slider(ui.faceScale, v => player.faces?.setFit({ scale: v / 100 }));
+    slider(ui.faceEyeY, v => player.faces?.setFit({ eyeOffsetY: Math.abs(v) < 2 ? 0 : v }));
     for (const el of panel.querySelectorAll('input[type="range"]')) {
         el.addEventListener('pointerup', () => el.blur());
     }

@@ -3,35 +3,36 @@
  * FaceTracker - where the faces are in a picture, for the face props (a
  * crown on a head, glasses on the eyes).
  *
- * MediaPipe's face detector (BlazeFace, short range): a box and six points
- * per face -- both eyes, the nose tip, the mouth and both ears -- which is
- * all a prop needs to sit on a head, tilt with it and scale with it. It runs
- * on this device; no picture leaves it.
+ * MediaPipe's FaceLandmarker (478 3D landmarks): extracts exact eye centers,
+ * nose bridge, nose tip, mouth, temples, forehead hairline, chin and
+ * cheekbones per face so props sit accurately and foreshorten with head turn.
+ * It runs on this device; no picture leaves it.
  *
  * The detector itself lives in a worker (FaceWorker.js), so however slow it
  * is on a given device, the picture never waits for it. This side only makes
- * a small copy of the frame -- DETECT_PX on the long side; the model looks at
- * 128x128 anyway -- and hands it over.
+ * a compact copy of the frame -- DETECT_PX on the long side -- and hands it
+ * over.
  *
- * Everything is served from our own origin: the model (230 KB, in
- * assets/models) and the engine (about 15 MB of WebAssembly from the npm
- * package, 4 MB compressed). Nothing loads until someone first picks a face
- * prop, and the service worker never precaches it (vite.config.js).
+ * Everything is served from our own origin: the model (~3.6 MB, in
+ * assets/models) and the engine (WebAssembly from the npm package). Nothing
+ * loads until someone first picks a face prop, and the service worker never
+ * precaches it (vite.config.js).
  *
- * Model: blaze_face_short_range.tflite, float16, version 1, from
+ * Model: face_landmarker.task, float16, version 1, from
  * storage.googleapis.com/mediapipe-models; sha256
- * b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f.
+ * 64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff.
  */
 
 /** Long side of the copy the detector sees. */
-const DETECT_PX = 480;
+const DETECT_PX = 640;
 
 /**
  * One face, in fractions of the picture's width and height (0..1).
  * @typedef {Object} DetectedFace
  * @property {{x: number, y: number, w: number, h: number}} box
  * @property {{x: number, y: number}[]} points - right eye, left eye, nose
- *   tip, mouth, right ear, left ear (the person's own right and left)
+ *   tip, mouth, right temple, left temple, forehead top, chin, nose bridge,
+ *   right cheek, left cheek
  * @property {number} score
  */
 

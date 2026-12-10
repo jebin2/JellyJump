@@ -19,8 +19,9 @@
  * The detector (FaceTracker, processing/vision) is loaded the first time a
  * prop is picked: about 15 MB, once, then cached by the browser.
  */
-import { FACE_PROPS, FACE_SLOTS, sprite } from './FaceArt.js';
+import { FACE_PROPS, FACE_PRESETS, FACE_SLOTS, preloadFaceProps, sprite } from './FaceArt.js';
 import { FaceTracks, poseFromFace } from './FaceGeometry.js';
+import { onEffectImage } from '../../shared/utils/EffectImages.js';
 import { Logger } from '../../shared/utils/Logger.js';
 
 /** Drawn back to front: cheeks and noses, then eyes, then hats. */
@@ -35,6 +36,10 @@ export class FaceLayer {
         this.player = player;
         /** @type {Record<FaceSlot, string|null>} */
         this.props = { head: null, eyes: null, face: null };
+        /** Optional user fit adjustments: head-only height/size + eyewear height. */
+        this.fitY = 0;
+        this.fitScale = 1;
+        this.eyeOffsetY = 0;
         /** @type {FaceStatus} */
         this.status = 'idle';
         /** @type {import('../../processing/vision/FaceTracker.js').FaceTracker|null} */
@@ -54,6 +59,9 @@ export class FaceLayer {
         this._loading = null;
         this._draw = (/** @type {any} */ canvas, /** @type {CanvasRenderingContext2D} */ ctx) => this.drawLive(canvas, ctx);
         this._tap = (/** @type {CanvasImageSource} */ source) => this.observe(source);
+        this._unsubArt = onEffectImage(() => {
+            if (this.isActive()) this.player.redraw?.();
+        });
         player.addRenderCallback?.(this._draw);
     }
 
@@ -67,12 +75,35 @@ export class FaceLayer {
         this._sync();
     }
 
-    clear() {
-        this.props = { head: null, eyes: null, face: null };
+    /** Apply one of the curated 1-tap Face AR presets cleanly. @param {string} key */
+    applyPreset(key) {
+        const preset = FACE_PRESETS[/** @type {keyof typeof FACE_PRESETS} */ (key)];
+        if (!preset) return;
+        this.props = {
+            head: preset.head && FACE_PROPS[preset.head] ? preset.head : null,
+            eyes: preset.eyes && FACE_PROPS[preset.eyes] ? preset.eyes : null,
+            face: preset.face && FACE_PROPS[preset.face] ? preset.face : null,
+        };
         this._sync();
     }
 
-    getState() { return { ...this.props }; }
+    clear() {
+        this.props = { head: null, eyes: null, face: null };
+        this.fitY = 0;
+        this.fitScale = 1;
+        this.eyeOffsetY = 0;
+        this._sync();
+    }
+
+    /** Optional fine-tune fit: head height/size (for hair) and eyewear height. @param {{offsetY?: number, scale?: number, eyeOffsetY?: number}} fit */
+    setFit({ offsetY, scale, eyeOffsetY }) {
+        if (offsetY !== undefined) this.fitY = Math.max(-60, Math.min(60, Number(offsetY) || 0));
+        if (scale !== undefined) this.fitScale = Math.max(0.75, Math.min(1.35, Number(scale) || 1));
+        if (eyeOffsetY !== undefined) this.eyeOffsetY = Math.max(-25, Math.min(25, Number(eyeOffsetY) || 0));
+        this.player.redraw?.();
+    }
+
+    getState() { return { ...this.props, fitY: this.fitY, fitScale: this.fitScale, eyeOffsetY: this.eyeOffsetY }; }
 
     /** What the viewer will get, in words. For the export summary. */
     describe() {
@@ -148,9 +179,13 @@ export class FaceLayer {
         }
         tracker.detect(source).then((faces) => {
             if (!this.isActive()) return;
-            this.live.update(faces, performance.now());
-            if (faces.length !== this.facesFound) {
-                this.facesFound = faces.length;
+            const now = performance.now();
+            this.live.update(faces, now);
+            // Report tracked (held) faces rather than raw per-frame hits so a
+            // single blurred frame never flickers the status between 1 and 0.
+            const count = this.live.current(now).length;
+            if (count !== this.facesFound) {
+                this.facesFound = count;
                 this.onStatus?.();
             }
             // Paused, nothing else will draw them.
@@ -168,7 +203,10 @@ export class FaceLayer {
      */
     async prepare(source, timeMs) {
         if (!this.isActive()) return;
+        const activeKeys = /** @type {string[]} */ (Object.values(this.props).filter(Boolean));
+        const assetsWait = preloadFaceProps(activeKeys);
         const tracker = this.tracker || await this.ensureTracker();
+        if (assetsWait) await assetsWait;
         if (!tracker) return;
         const faces = await tracker.detect(source);
         this.still.update(faces, timeMs);
@@ -222,20 +260,36 @@ export class FaceLayer {
             ctx.translate(pose.x, pose.y);
             ctx.rotate(pose.roll);
             ctx.scale(pose.scale, pose.scale);
+            let currentSlot = /** @type {FaceSlot} */ ('head');
             /** @type {import('./FaceArt.js').PropKit['put']} */
-            const put = (key, x, y, w, { rot = 0, alpha: a = 1, flip = false, h = w } = {}) => {
-                const img = sprite(key, Math.max(w, h) * pose.scale);
+            const put = (key, x, y, w, { rot = 0, alpha: a = 1, flip = false, h, sx = 1, blend } = {}) => {
+                const img = sprite(key);
                 if (!img) return;
+                const sc = currentSlot === 'head' ? this.fitScale : 1;
+                const dy = currentSlot === 'head' ? this.fitY : currentSlot === 'eyes' ? this.eyeOffsetY : 0;
+                const sw = w * sc;
+                const drawH = (h ?? (img.naturalWidth ? w * (img.naturalHeight / img.naturalWidth) : w)) * sc;
                 ctx.save();
-                ctx.translate(x, y);
+                ctx.translate(x, y + dy);
                 if (rot) ctx.rotate(rot);
-                if (flip) ctx.scale(-1, 1);
+                if (flip || sx !== 1) ctx.scale((flip ? -1 : 1) * sx, 1);
+                if (blend) ctx.globalCompositeOperation = blend;
                 ctx.globalAlpha = alpha * a;
-                ctx.drawImage(img, -w / 2, -h / 2, w, h);
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, -sw / 2, -drawH / 2, sw, drawH);
                 ctx.restore();
             };
-            const kit = { put, t, nose: pose.nose, mouth: pose.mouth, seed: id * 1.37 };
+            const kit = {
+                put, t, seed: id * 1.37,
+                nose: pose.nose, mouth: pose.mouth, bridge: pose.bridge,
+                forehead: pose.forehead, templeMid: pose.templeMid, templeSpan: pose.templeSpan,
+                upperTempleSpan: pose.upperTempleSpan, earSpan: pose.earSpan,
+                earY: pose.earY, skullTopY: pose.skullTopY,
+                cheekMid: pose.cheekMid, cheekSpan: pose.cheekSpan,
+                headHeight: pose.headHeight, yawScale: pose.yawScale,
+            };
             for (const prop of props) {
+                currentSlot = prop.slot;
                 try { prop.draw(kit); } catch (error) { Logger.warn('Face prop failed to draw:', error); }
             }
             ctx.restore();
@@ -243,6 +297,7 @@ export class FaceLayer {
     }
 
     destroy() {
+        this._unsubArt?.();
         this.player.removeRenderCallback?.(this._draw);
         const taps = this.player.frameTaps || [];
         const at = taps.indexOf(this._tap);

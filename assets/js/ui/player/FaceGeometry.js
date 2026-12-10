@@ -1,21 +1,13 @@
 // @ts-check
 /**
- * FaceGeometry - from the detector's six points to where a prop goes, and
- * steady from one detection to the next.
+ * FaceGeometry - from 478-point facial landmarks (FaceWorker) to an accurate
+ * anatomical coordinate frame per face, smoothed with a 1-Euro adaptive filter.
  *
- * A prop is drawn in the face's own frame of reference: the origin between
- * the eyes, x along the line from one eye to the other, y down the face,
- * and one hundred units from eye to eye. In that frame a crown is "about
- * 190 up, 230 wide" for every face, near or far, tilted or not, which is
- * what lets each prop be written once (FaceArt).
- *
- * The detector is run a dozen-odd times a second and its answers jitter by a
- * few pixels each time, which on a crown reads as shaking. FaceTracks
- * follows each face from one answer to the next and eases towards the new
- * position at a rate set by the time between answers, not the number of
- * them, so it settles the same at 10 detections a second as at 30. A face
- * that is not found for a moment (a blink of motion blur) keeps its props
- * for HOLD_MS before they fade, rather than flicker.
+ * Origin (0, 0) is midway between the eyes, x runs eye-to-eye (100 units),
+ * y runs down the face. Real landmarks from FaceLandmarker supply the exact
+ * hairline (#10), temples (#234/#454), nasal bridge (#6), cheekbones
+ * (#118/#347), chin (#152) and 3D yaw foreshortening -- eliminating blind
+ * offsets so crowns, headbands, eyewear and cheek glam lock cleanly to any face.
  */
 
 /** Eye-to-eye distance in the face's frame. */
@@ -24,8 +16,10 @@ export const UNIT = 100;
 const HOLD_MS = 450;
 const FADE_OUT_MS = 250;
 const FADE_IN_MS = 160;
-/** Easing time constant: about 63% of the way to a new answer in this long. */
-const TAU_MS = 70;
+/** 1-Euro adaptive smoothing: rock-steady when still, snappy when moving fast. */
+const TAU_STILL_MS = 80;
+const TAU_FAST_MS = 16;
+const SPEED_BETA = 1.6;
 /** Two answers more than this far apart in time are not one movement. */
 const GAP_MS = 600;
 
@@ -35,15 +29,33 @@ const GAP_MS = 600;
  */
 
 /**
- * Where a face is on a frame of `W` x `H` pixels.
+ * Anatomical anchors of one face in its own local frame (eye-to-eye = 100).
  * @typedef {Object} FacePose
- * @property {number} x - between the eyes
+ * @property {number} x - between the eyes (canvas pixels)
  * @property {number} y
- * @property {number} scale - pixels per unit
+ * @property {number} scale - pixels per local unit
  * @property {number} roll - radians; 0 is upright
- * @property {Pt} nose - in the face's frame (units)
- * @property {Pt} mouth - in the face's frame (units)
+ * @property {number} yaw - approximate 3D head turn in radians (-left .. +right)
+ * @property {number} pitch - approximate 3D head nod (-up .. +down)
+ * @property {number} yawScale - horizontal foreshortening cos(yaw) in [0.58..1]
+ * @property {Pt} nose - nose tip
+ * @property {Pt} mouth - mouth center
+ * @property {Pt} bridge - nasal bridge (exact resting point for eyewear)
+ * @property {Pt} forehead - top of forehead / hairline (#10)
+ * @property {Pt} chin - chin bottom (#152)
+ * @property {Pt} templeMid - midpoint between cheek-ear edges (#234/#454)
+ * @property {number} templeSpan - ear-to-ear face width in local units
+ * @property {number} upperTempleSpan - upper temple width (#127/#356) for eyewear/tiaras
+ * @property {number} earSpan - outer ear-to-ear head width for headphones/headbands
+ * @property {number} earY - vertical ear center in local units
+ * @property {number} skullTopY - estimated top of skull above forehead hairline
+ * @property {Pt} cheekMid - midpoint between upper cheekbones (#118/#347)
+ * @property {number} cheekSpan - cheekbone-to-cheekbone width in local units
+ * @property {number} headHeight - chin.y - forehead.y in local units
  */
+
+/** @param {number} v @param {number} lo @param {number} hi */
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /**
  * @param {DetectedFace} face - fractions of the picture
@@ -53,24 +65,72 @@ const GAP_MS = 600;
  */
 export function poseFromFace(face, W, H) {
     const px = face.points.map(p => ({ x: p.x * W, y: p.y * H }));
-    // The person's right eye is on the picture's left, mostly; take the
-    // pair left to right on the picture so "upright" is roll 0.
     let a = px[0], b = px[1];
     if (a.x > b.x) [a, b] = [b, a];
     const dx = b.x - a.x, dy = b.y - a.y;
     const eyes = Math.hypot(dx, dy);
-    // Turned away, the eyes close up while the head does not shrink: the
-    // box's width keeps the size honest.
+
+    const templePx = (px[4] && px[5]) ? Math.hypot(px[5].x - px[4].x, px[5].y - px[4].y) : 0;
     const width = face.box.w * W;
-    const span = Math.max(eyes, width * 0.42, 1);
+    // Temple width stays reliable even when the face turns sideways.
+    const span = Math.max(eyes, templePx * 0.44, width * 0.42, 1);
     const roll = Math.atan2(dy, dx);
     const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
     const scale = span / UNIT;
-    const local = (/** @type {Pt} */ p) => toLocal({ x, y, scale, roll }, p);
+    const frame = { x, y, scale, roll };
+    const local = (/** @type {Pt} */ p) => toLocal(frame, p);
+
+    const nose = px[2] ? local(px[2]) : { x: 0, y: 55 };
+    const mouth = px[3] ? local(px[3]) : { x: 0, y: 105 };
+    const bridge = px[8] ? local(px[8]) : { x: nose.x * 0.35, y: 2 };
+    const forehead = px[6] ? local(px[6]) : { x: 0, y: -125 };
+    const chin = px[7] ? local(px[7]) : { x: 0, y: 165 };
+
+    let templeMid = { x: 0, y: 12 };
+    let templeSpan = 225;
+    let yaw = clamp((nose.x / 55) * 0.75, -0.9, 0.9);
+    if (px[4] && px[5]) {
+        let tl = local(px[4]), tr = local(px[5]);
+        if (tl.x > tr.x) [tl, tr] = [tr, tl];
+        templeMid = { x: (tl.x + tr.x) / 2, y: (tl.y + tr.y) / 2 };
+        templeSpan = clamp(tr.x - tl.x, 165, 290);
+        const dL = Math.max(1, bridge.x - tl.x);
+        const dR = Math.max(1, tr.x - bridge.x);
+        yaw = clamp(((dL - dR) / (dL + dR)) * 1.35, -0.9, 0.9);
+    }
+
+    let upperTempleSpan = templeSpan * 0.96;
+    if (px[11] && px[12]) {
+        let utl = local(px[11]), utr = local(px[12]);
+        if (utl.x > utr.x) [utl, utr] = [utr, utl];
+        upperTempleSpan = clamp(utr.x - utl.x, 165, 290);
+    }
+
+    let cheekMid = { x: bridge.x * 0.6, y: nose.y * 0.82 };
+    let cheekSpan = 152;
+    if (px[9] && px[10]) {
+        let cl = local(px[9]), cr = local(px[10]);
+        if (cl.x > cr.x) [cl, cr] = [cr, cl];
+        cheekMid = { x: (cl.x + cr.x) / 2, y: (cl.y + cr.y) / 2 };
+        cheekSpan = clamp(cr.x - cl.x, 110, 225);
+    }
+
+    const yawScale = Math.max(0.58, Math.cos(yaw * 0.85));
+    const headHeight = clamp(chin.y - forehead.y, 200, 380);
+    // Estimate pitch (nodding up/down) from upper vs lower face ratio.
+    const upperRatio = clamp((nose.y - forehead.y) / Math.max(1, headHeight), 0.35, 0.85);
+    const pitch = clamp((upperRatio - 0.62) * 2.2, -0.45, 0.45);
+    // Top of the skull sits ~24% of face height above forehead hairline (#10).
+    const skullTopY = forehead.y - headHeight * clamp(0.24 + pitch * 0.14, 0.14, 0.34);
+    // Outer ears sit slightly wider than pre-auricular #234/#454 at eye-to-nose height.
+    const earSpan = Math.max(templeSpan, upperTempleSpan) * 1.08;
+    const earY = templeMid.y * 0.65 + nose.y * 0.35;
+
     return {
-        x, y, scale, roll,
-        nose: px[2] ? local(px[2]) : { x: 0, y: 55 },
-        mouth: px[3] ? local(px[3]) : { x: 0, y: 105 },
+        x, y, scale, roll, yaw, pitch, yawScale,
+        nose, mouth, bridge, forehead, chin,
+        templeMid, templeSpan, upperTempleSpan, earSpan, earY, skullTopY,
+        cheekMid, cheekSpan, headHeight,
     };
 }
 
@@ -126,17 +186,15 @@ export class FaceTracks {
     }
 
     /**
-     * Take a new set of answers from the detector.
+     * Take a new set of answers from the detector, smoothing each tracked face
+     * adaptively (1-Euro style): steady when still, snappy when moving fast.
      * @param {DetectedFace[]} faces
      * @param {number} now - ms, on whatever clock the caller keeps
      */
     update(faces, now) {
         const dt = now - this.last;
-        // Backwards (a seek) or a long gap: start over, and show the faces
-        // found at once rather than fading them in.
         const fresh = !(dt >= 0 && dt <= GAP_MS);
         if (fresh) this.tracks = [];
-        const k = fresh ? 1 : 1 - Math.exp(-Math.max(dt, 1) / TAU_MS);
         this.last = now;
 
         const free = new Set(this.tracks);
@@ -146,11 +204,14 @@ export class FaceTracks {
             for (const t of free) {
                 const tc = centre(t.face);
                 const d = Math.hypot(tc.x - c.x, tc.y - c.y);
-                // The same face moves less than its own width between answers.
                 if (d < Math.max(face.box.w, t.face.box.w) * 0.9 && d < bestD) { best = t; bestD = d; }
             }
             if (best) {
                 free.delete(best);
+                const dtSec = Math.max(dt, 1) / 1000;
+                const normSpeed = (bestD / Math.max(face.box.w, 0.02)) / dtSec;
+                const tau = TAU_FAST_MS + (TAU_STILL_MS - TAU_FAST_MS) / (1 + normSpeed * SPEED_BETA);
+                const k = fresh ? 1 : 1 - Math.exp(-Math.max(dt, 1) / tau);
                 best.face = blend(best.face, face, k);
                 best.seen = now;
             } else {
@@ -179,13 +240,11 @@ export class FaceTracks {
 }
 
 /**
- * Part of the way from `a` to `b`.
  * @param {DetectedFace} a @param {DetectedFace} b @param {number} k
  * @returns {DetectedFace}
  */
 function blend(a, b, k) {
     const mix = (/** @type {number} */ p, /** @type {number} */ q) => p + (q - p) * k;
-    // Eased point by point, so a nod moves the mouth and not just the eyes.
     const points = b.points.map((q, i) => {
         const p = a.points[i] || q;
         return { x: mix(p.x, q.x), y: mix(p.y, q.y) };
@@ -196,4 +255,3 @@ function blend(a, b, k) {
         score: b.score,
     };
 }
-

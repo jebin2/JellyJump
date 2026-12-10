@@ -2862,7 +2862,7 @@ body.fullscreen-active {
 /* --- Preview tiles (looks, FX, frames) ------------------------------ */
 .fx-tile-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
 }
 
@@ -2933,7 +2933,14 @@ body.fullscreen-active {
 }
 
 .fx-chip-grid {
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+
+.fx-chip-grid .filter-preset-btn {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .jellyjump-filter-panel .filter-preset-btn:disabled {
@@ -3023,16 +3030,18 @@ body.fullscreen-active {
 
 .fx-art-grid {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 5px;
 }
 
 .fx-designer-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
 }
 
 .fx-art-btn {
+    min-width: 0;
+    overflow: hidden;
     aspect-ratio: 1;
     padding: 4px;
     border: 1px solid var(--border-dark);
@@ -3404,31 +3413,34 @@ body.fullscreen-active {
 /* --- Face props ------------------------------------------------------ */
 .fx-face-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     margin-bottom: 6px;
 }
 
 .fx-face-btn {
+    min-width: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    padding: 6px 2px 4px;
-    border: 2px solid transparent;
+    gap: 3px;
+    padding: 6px 3px 5px;
+    border: 1px solid var(--border-dark);
     border-radius: 6px;
-    background: var(--bg-tertiary);
+    background: var(--bg-primary);
     color: var(--text-secondary);
     font: inherit;
     font-size: 10px;
     cursor: pointer;
-    transition: border-color var(--transition-normal), background var(--transition-normal);
+    transition: border-color var(--transition-normal), background var(--transition-normal), transform 0.1s ease;
 }
 
 .fx-face-btn img,
 .fx-face-btn .fx-face-none {
-    width: 40px;
-    height: 40px;
+    width: 42px;
+    height: 42px;
+    max-width: 100%;
     object-fit: contain;
     pointer-events: none;
 }
@@ -3462,6 +3474,12 @@ body.fullscreen-active {
 
 .fx-face-btn.active .fx-face-none {
     color: var(--accent-primary);
+}
+
+.jellyjump-filter-panel .fx-face-status {
+    min-height: 2.9em;
+    display: flex;
+    align-items: center;
 }
 
 .jellyjump-filter-panel .fx-face-status.is-busy {
