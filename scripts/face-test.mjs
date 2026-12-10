@@ -16,7 +16,7 @@ const check = (ok, label) => {
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
 const { poseFromFace, toLocal, toPicture, FaceTracks, UNIT } = await import('../assets/js/ui/player/FaceGeometry.js');
-const { FACE_PROPS, FACE_PRESETS, FACE_SLOTS, FACE_ART_URLS } = await import('../assets/js/ui/player/FaceArt.js');
+const { FACE_PROPS, FACE_PRESETS, FACE_STYLE_PACKS, FACE_SLOTS, FACE_ART_URLS } = await import('../assets/js/ui/player/FaceArt.js');
 
 /** A face with its eyes at (x ± d/2, y), turned by `roll`, in fractions of a W x H picture. */
 const W = 1280, H = 720;
@@ -159,18 +159,23 @@ console.log('\nthe props');
 
     const publicDir = resolve(import.meta.dirname, '../public');
     const missing = Object.values(FACE_ART_URLS).filter(u => !existsSync(resolve(publicDir, u)));
-    check(missing.length === 0 && Object.keys(FACE_ART_URLS).length >= 25,
-        `all ${Object.keys(FACE_ART_URLS).length} studio Face AR WebP assets exist under public/ (missing: ${missing.length})`);
+    check(missing.length === 0 && Object.keys(FACE_ART_URLS).length === 43,
+        `all ${Object.keys(FACE_ART_URLS).length} studio & style Face AR WebP assets exist under public/ (missing: ${missing.length})`);
 
     const iconsOk = Object.values(FACE_PROPS).every(p => !!FACE_ART_URLS[p.icon] && p.assets.every(a => !!FACE_ART_URLS[a]));
-    check(iconsOk, `every prop icon and asset resolves to a registered studio WebP (${Object.keys(FACE_PROPS).length} props)`);
+    check(iconsOk, `every prop icon and asset resolves to a registered WebP (${Object.keys(FACE_PROPS).length} props)`);
 
     const presetsOk = Object.values(FACE_PRESETS).every(pr =>
         (!pr.head || FACE_PROPS[pr.head]?.slot === 'head')
         && (!pr.eyes || FACE_PROPS[pr.eyes]?.slot === 'eyes')
         && (!pr.face || FACE_PROPS[pr.face]?.slot === 'face'));
-    check(presetsOk && Object.keys(FACE_PRESETS).length === 6,
+    check(presetsOk && Object.keys(FACE_PRESETS).length === 10,
         `all ${Object.keys(FACE_PRESETS).length} one-tap Face AR presets match their slots`);
+
+    const facePacksOk = Object.keys(FACE_STYLE_PACKS).length === 2 && Object.values(FACE_STYLE_PACKS).every(p =>
+        p.presets.every(k => !!FACE_PRESETS[k])
+        && Object.entries(p.props).every(([slot, keys]) => keys.every(k => FACE_PROPS[k]?.slot === slot)));
+    check(facePacksOk, 'Face AR style packs reference valid presets and slot props');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

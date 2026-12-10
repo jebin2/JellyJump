@@ -15,15 +15,15 @@
  * StickerLayer. It holds no effect state of its own beyond what is selected
  * in the UI, so the panel can be closed, reopened or rebuilt at any time.
  */
-import { DecorationLayer, RAIN_STYLES, SPRINKLE_VIBES, BORDER_PRESETS, BORDER_PACKS, FINISHES, CAPTION_STYLES, MAX_CUSTOM_GLYPHS,
+import { DecorationLayer, RAIN_STYLES, SPRINKLE_VIBES, SPRINKLE_VIBE_PACKS, BORDER_PRESETS, BORDER_PACKS, FINISHES, CAPTION_STYLES, MAX_CUSTOM_GLYPHS,
     autoRainStyle, glyphName } from './DecorationLayer.js';
 import { STICKER_MOTIONS } from './StickerLayer.js';
-import { DESIGNER_PACKS, STICKER_ART, ART, artPreviewUrl } from './DecorationArt.js';
+import { DESIGNER_PACKS, STICKER_ART, ART, SPRINKLE_ART_PACKS, artPreviewUrl } from './DecorationArt.js';
 import { onEffectImage } from '../../shared/utils/EffectImages.js';
 import { GRADES, SIGNATURE_LOOKS, SIGNATURE_LOOK_PACKS, CREATIVE_FX_PACKS, ensureGradeFilter, gradeMatrix, gradeCurve } from './VideoFilters.js';
 import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
 import { emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
-import { FACE_PROPS, FACE_PRESETS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
+import { FACE_PROPS, FACE_PRESETS, FACE_STYLE_PACKS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
 import { syncPlayerFilterSliders, updatePlayerFiltersButtonState } from './PlayerPanels.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { html, trusted } from '../../shared/utils/html.js';
@@ -81,8 +81,11 @@ export function setupFilterPanel(player) {
         packTabs: $('#mb-pack-tabs'),
         packGrid: $('#mb-sticker-grid'),
         motionGrid: $('#mb-motion-grid'),
+        rainVibeTabs: $('#mb-rain-vibe-tabs'),
         rainVibeGrid: $('#mb-rain-vibe-grid'),
+        rainArtTabs: $('#mb-rain-art-tabs'),
         rainArtGrid: $('#mb-rain-art-grid'),
+        faceStyleTabs: $('#mb-face-style-tabs'),
         facePresets: $('#mb-face-presets'),
         faceSlots: $('#mb-face-slots'),
         faceStatus: $('#mb-face-status'),
@@ -119,7 +122,8 @@ export function setupFilterPanel(player) {
 
     const view = {
         tab: 'rain', signaturePack: 'art', fxPack: 'art', borderPack: 'art',
-        designerPack: 'y2k', pack: 'love', userCaption: '', activeVibe: null, activeLook: null,
+        rainVibePack: 'styles', rainArtPack: 'styles', faceStylePack: 'styles',
+        designerPack: 'cartoon', pack: 'love', userCaption: '', activeVibe: null, activeLook: null,
     };
 
     // --- building ----------------------------------------------------------
@@ -182,10 +186,17 @@ export function setupFilterPanel(player) {
                 <span class="fx-designer-label">${STICKER_ART[k].label}</span></button>`).join('');
     };
     renderDesignerPack();
-    if (ui.rainVibeGrid) {
-        ui.rainVibeGrid.innerHTML = Object.entries(SPRINKLE_VIBES).map(([k, v]) =>
-            html`<button type="button" class="filter-preset-btn" data-rain-vibe="${k}">${v.label}</button>`).join('');
+    if (ui.rainVibeTabs) {
+        ui.rainVibeTabs.innerHTML = Object.entries(SPRINKLE_VIBE_PACKS).map(([k, p]) =>
+            html`<button type="button" class="fx-pack-tab" data-rain-vibe-pack="${k}">${p.label}</button>`).join('');
     }
+    const renderRainVibePack = () => {
+        if (!ui.rainVibeGrid) return;
+        const items = SPRINKLE_VIBE_PACKS[view.rainVibePack]?.items || Object.keys(SPRINKLE_VIBES);
+        ui.rainVibeGrid.innerHTML = items.filter(k => SPRINKLE_VIBES[k]).map(k =>
+            html`<button type="button" class="filter-preset-btn" data-rain-vibe="${k}">${SPRINKLE_VIBES[k].label}</button>`).join('');
+    };
+    renderRainVibePack();
     if (ui.packTabs) {
         ui.packTabs.innerHTML = Object.entries(STICKER_PACKS).map(([k, p]) =>
             html`<button type="button" class="fx-pack-tab" data-pack="${k}">${p.label}</button>`).join('');
@@ -202,24 +213,40 @@ export function setupFilterPanel(player) {
             + Object.entries(STICKER_MOTIONS).map(([k, m]) =>
             html`<button type="button" class="filter-preset-btn" data-motion="${k}">${m.label}</button>`).join('');
     }
-    if (ui.rainArtGrid) {
-        ui.rainArtGrid.innerHTML = Object.keys(ART).map(k =>
+    if (ui.rainArtTabs) {
+        ui.rainArtTabs.innerHTML = Object.entries(SPRINKLE_ART_PACKS).map(([k, p]) =>
+            html`<button type="button" class="fx-pack-tab" data-rain-art-pack="${k}">${p.label}</button>`).join('');
+    }
+    const renderRainArtPack = () => {
+        if (!ui.rainArtGrid) return;
+        const items = SPRINKLE_ART_PACKS[view.rainArtPack]?.items || Object.keys(ART);
+        ui.rainArtGrid.innerHTML = items.filter(k => ART[k]).map(k =>
             html`<button type="button" class="fx-art-btn" data-rain-glyph="${k}" title="${ART[k].label}">
                 <img alt="${ART[k].label}" src="${artPreviewUrl(k)}" loading="lazy" draggable="false"></button>`).join('');
+    };
+    renderRainArtPack();
+    if (ui.faceStyleTabs) {
+        ui.faceStyleTabs.innerHTML = Object.entries(FACE_STYLE_PACKS).map(([k, p]) =>
+            html`<button type="button" class="fx-pack-tab" data-face-style-pack="${k}">${p.label}</button>`).join('');
     }
-    if (ui.facePresets) {
-        ui.facePresets.innerHTML = Object.entries(FACE_PRESETS).map(([k, p]) =>
-            html`<button type="button" class="filter-preset-btn" data-face-preset="${k}">${p.label}</button>`).join('');
-    }
-    /** The studio AR face props by slot. */
+    /** The studio & style AR face presets and props for the active style pack. */
     const renderFaceGrid = () => {
+        const pack = FACE_STYLE_PACKS[view.faceStylePack];
+        if (ui.facePresets) {
+            const keys = pack?.presets || Object.keys(FACE_PRESETS);
+            ui.facePresets.innerHTML = keys.filter(k => FACE_PRESETS[k]).map(k =>
+                html`<button type="button" class="filter-preset-btn" data-face-preset="${k}">${FACE_PRESETS[k].label}</button>`).join('');
+        }
         if (!ui.faceSlots) return;
         ui.faceSlots.innerHTML = Object.entries(FACE_SLOTS).map(([slot, s]) => {
             const none = html`<button type="button" class="fx-face-btn" data-face-slot="${slot}" data-face-prop="none" title="None">
                 <span class="fx-face-none" aria-hidden="true">∅</span><span>None</span></button>`;
-            const props = Object.entries(FACE_PROPS).filter(([, p]) => p.slot === slot).map(([k, p]) =>
-                html`<button type="button" class="fx-face-btn" data-face-slot="${slot}" data-face-prop="${k}" title="${p.label}">
-                    <img alt="" src="${propPreviewUrl(p.icon)}" loading="lazy" draggable="false"><span>${p.label}</span></button>`);
+            const keys = pack?.props?.[slot] || Object.keys(FACE_PROPS).filter(k => FACE_PROPS[k].slot === slot);
+            const props = keys.filter(k => FACE_PROPS[k]?.slot === slot).map(k => {
+                const p = FACE_PROPS[k];
+                return html`<button type="button" class="fx-face-btn" data-face-slot="${slot}" data-face-prop="${k}" title="${p.label}">
+                    <img alt="" src="${propPreviewUrl(p.icon)}" loading="lazy" draggable="false"><span>${p.label}</span></button>`;
+            });
             return String(html`<span class="filter-presets-label">${s.label}</span><div class="fx-face-grid">${none}${props}</div>`);
         }).join('');
     };
@@ -540,6 +567,9 @@ export function setupFilterPanel(player) {
         toggleAll('[data-signature-pack]', 'signaturePack', k => k === view.signaturePack);
         toggleAll('[data-fx-pack]', 'fxPack', k => k === view.fxPack);
         toggleAll('[data-border-pack]', 'borderPack', k => k === view.borderPack);
+        toggleAll('[data-rain-vibe-pack]', 'rainVibePack', k => k === view.rainVibePack);
+        toggleAll('[data-rain-art-pack]', 'rainArtPack', k => k === view.rainArtPack);
+        toggleAll('[data-face-style-pack]', 'faceStylePack', k => k === view.faceStylePack);
         for (const el of panel.querySelectorAll('[data-signature-pack]')) {
             const items = SIGNATURE_LOOK_PACKS[el.dataset.signaturePack]?.items || [];
             el.classList.toggle('has-effect', !!(lookActive && view.activeLook && items.includes(view.activeLook)));
@@ -551,6 +581,20 @@ export function setupFilterPanel(player) {
         for (const el of panel.querySelectorAll('[data-border-pack]')) {
             const items = BORDER_PACKS[el.dataset.borderPack]?.items || [];
             el.classList.toggle('has-effect', !!(deco.border && items.includes(deco.border)));
+        }
+        for (const el of panel.querySelectorAll('[data-rain-vibe-pack]')) {
+            const items = SPRINKLE_VIBE_PACKS[el.dataset.rainVibePack]?.items || [];
+            el.classList.toggle('has-effect', !!(deco.rain && view.activeVibe && items.includes(view.activeVibe)));
+        }
+        for (const el of panel.querySelectorAll('[data-rain-art-pack]')) {
+            const items = SPRINKLE_ART_PACKS[el.dataset.rainArtPack]?.items || [];
+            el.classList.toggle('has-effect', !!(deco.rain === 'custom' && deco.customRain.some(g => items.includes(g))));
+        }
+        for (const el of panel.querySelectorAll('[data-face-style-pack]')) {
+            const p = FACE_STYLE_PACKS[el.dataset.faceStylePack]?.props;
+            const cur = player.faces?.props;
+            const has = !!(p && cur && Object.entries(cur).some(([slot, key]) => key && p[slot]?.includes(key)));
+            el.classList.toggle('has-effect', has);
         }
         toggleAll('[data-designer-pack]', 'designerPack', k => k === view.designerPack);
         toggleAll('[data-pack]', 'pack', k => k === view.pack);
@@ -729,6 +773,12 @@ export function setupFilterPanel(player) {
             view.fxPack = d.fxPack; renderFxPack(); drawLookTiles();
         } else if (d.borderPack) {
             view.borderPack = d.borderPack; renderBorderPack(); drawFrameTiles(performance.now());
+        } else if (d.rainVibePack) {
+            view.rainVibePack = d.rainVibePack; renderRainVibePack();
+        } else if (d.rainArtPack) {
+            view.rainArtPack = d.rainArtPack; renderRainArtPack();
+        } else if (d.faceStylePack) {
+            view.faceStylePack = d.faceStylePack; renderFaceGrid();
         } else if (d.designerPack) {
             view.designerPack = d.designerPack; renderDesignerPack();
         } else if (d.art) {

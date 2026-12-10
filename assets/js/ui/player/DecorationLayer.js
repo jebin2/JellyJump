@@ -38,6 +38,12 @@ export const RAIN_STYLES = {
  * look cinematic straight away.
  */
 export const SPRINKLE_VIBES = {
+    // Art & Trend vibes
+    comicpops:   { label: '💥 Comic Pops',    glyphs: ['@comic-star', '@comic-bolt', '@comic-burst'], style: 'burst', size: 1.05, speed: 1.15, density: 44 },
+    paintsplash: { label: '🎨 Paint Splash',  glyphs: ['@paint-rose', '@paint-blue', '@paint-gold'], style: 'flutter', size: 1.25, speed: 0.85, density: 42 },
+    pixelrain:   { label: '👾 Pixel Rain',    glyphs: ['@pixel-heart', '@pixel-star', '@pixel-sparkle'], style: 'fall', size: 0.95, speed: 1.1, density: 52 },
+    claydoodle:  { label: '🧸 Clay & Crayon', glyphs: ['@clay-heart', '@clay-star', '@doodle-heart'], style: 'rise', size: 1.05, speed: 0.9, density: 40 },
+    // Studio & Cinema vibes
     bokeh: { label: '🌅 Golden Bokeh', glyphs: ['@bokeh-gold', '@bokeh-rose', '@firefly'], style: 'twinkle', blend: 'screen', size: 1.65, density: 42 },
     goldleaf: { label: '✨ Gold Leaf', glyphs: ['@foil-gold', '@foil-gold', '@sparkle-gold'], style: 'flutter', size: 0.95, density: 50 },
     roses: { label: '🌹 Velvet Roses', glyphs: ['@petal-rose', '@petal-rose', '@foil-gold'], style: 'flutter', density: 48 },
@@ -50,6 +56,18 @@ export const SPRINKLE_VIBES = {
     snow: { label: '❄️ Crystal Snow', glyphs: ['@snowflake', '@snowflake', '@sparkle'], style: 'snow', density: 75 },
     bubbles: { label: '🫧 Glass Bubbles', glyphs: ['@bubble', '@bokeh-prism'], style: 'rise', size: 1.25, density: 40 },
     rain: { label: '🌧️ Cinema Rain', glyphs: ['@raindrop'], style: 'streak', density: 110 },
+};
+
+/** Style-grouped Quick Vibe packs shown in Magic Studio's Sprinkle tab. */
+export const SPRINKLE_VIBE_PACKS = {
+    styles: {
+        label: '🎨 Art & Trend',
+        items: ['comicpops', 'paintsplash', 'pixelrain', 'claydoodle', 'y2k', 'morpho'],
+    },
+    studio: {
+        label: '✨ Studio & Optics',
+        items: ['bokeh', 'goldleaf', 'roses', 'sakura', 'embers', 'prism', 'feathers', 'snow', 'bubbles', 'rain'],
+    },
 };
 
 /**
@@ -91,10 +109,11 @@ const GLYPH_TRAITS = {
 
 /** The motion that suits a glyph best, for "Auto". */
 const STYLE_HINTS = [
-    ['flutter', /^@(petal|leaf|foil|feather|confetti)|^[🍁🍂🍃🌸🎉🎊💸💵]/u],
-    ['twinkle', /^@(bokeh|sparkle|prism)|^[✨💫🌟]/u],
+    ['flutter', /^@(petal|leaf|foil|feather|confetti|paint)|^[🍁🍂🍃🌸🎉🎊💸💵]/u],
+    ['twinkle', /^@(bokeh|sparkle|prism|pixel-sparkle)|^[✨💫🌟]/u],
+    ['burst', /^@(comic-star|comic-bolt|comic-burst)/u],
     ['wander', /^@(firefly|butterfly)|^🦋/u],
-    ['rise', /^@(bubble|ember|heart-chrome|star-chrome)|^[🎈🫧]/u],
+    ['rise', /^@(bubble|ember|heart-chrome|star-chrome|clay-|doodle-)|^[🎈🫧]/u],
     ['snow', /^@snowflake|^[❄☃]/u],
     ['streak', /^@raindrop|^[💧]/u],
 ];
