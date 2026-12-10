@@ -36,14 +36,19 @@ const GAP_MS = 600;
  * @property {number} scale - pixels per local unit
  * @property {number} roll - radians; 0 is upright
  * @property {number} yaw - approximate 3D head turn in radians (-left .. +right)
+ * @property {number} pitch - approximate 3D head nod (-up .. +down)
  * @property {number} yawScale - horizontal foreshortening cos(yaw) in [0.58..1]
  * @property {Pt} nose - nose tip
  * @property {Pt} mouth - mouth center
  * @property {Pt} bridge - nasal bridge (exact resting point for eyewear)
  * @property {Pt} forehead - top of forehead / hairline (#10)
  * @property {Pt} chin - chin bottom (#152)
- * @property {Pt} templeMid - midpoint between temples (#234/#454)
- * @property {number} templeSpan - ear-to-ear head width in local units
+ * @property {Pt} templeMid - midpoint between cheek-ear edges (#234/#454)
+ * @property {number} templeSpan - ear-to-ear face width in local units
+ * @property {number} upperTempleSpan - upper temple width (#127/#356) for eyewear/tiaras
+ * @property {number} earSpan - outer ear-to-ear head width for headphones/headbands
+ * @property {number} earY - vertical ear center in local units
+ * @property {number} skullTopY - estimated top of skull above forehead hairline
  * @property {Pt} cheekMid - midpoint between upper cheekbones (#118/#347)
  * @property {number} cheekSpan - cheekbone-to-cheekbone width in local units
  * @property {number} headHeight - chin.y - forehead.y in local units
@@ -94,6 +99,13 @@ export function poseFromFace(face, W, H) {
         yaw = clamp(((dL - dR) / (dL + dR)) * 1.35, -0.9, 0.9);
     }
 
+    let upperTempleSpan = templeSpan * 0.96;
+    if (px[11] && px[12]) {
+        let utl = local(px[11]), utr = local(px[12]);
+        if (utl.x > utr.x) [utl, utr] = [utr, utl];
+        upperTempleSpan = clamp(utr.x - utl.x, 165, 290);
+    }
+
     let cheekMid = { x: bridge.x * 0.6, y: nose.y * 0.82 };
     let cheekSpan = 152;
     if (px[9] && px[10]) {
@@ -105,11 +117,20 @@ export function poseFromFace(face, W, H) {
 
     const yawScale = Math.max(0.58, Math.cos(yaw * 0.85));
     const headHeight = clamp(chin.y - forehead.y, 200, 380);
+    // Estimate pitch (nodding up/down) from upper vs lower face ratio.
+    const upperRatio = clamp((nose.y - forehead.y) / Math.max(1, headHeight), 0.35, 0.85);
+    const pitch = clamp((upperRatio - 0.62) * 2.2, -0.45, 0.45);
+    // Top of the skull sits ~24% of face height above forehead hairline (#10).
+    const skullTopY = forehead.y - headHeight * clamp(0.24 + pitch * 0.14, 0.14, 0.34);
+    // Outer ears sit slightly wider than pre-auricular #234/#454 at eye-to-nose height.
+    const earSpan = Math.max(templeSpan, upperTempleSpan) * 1.08;
+    const earY = templeMid.y * 0.65 + nose.y * 0.35;
 
     return {
-        x, y, scale, roll, yaw, yawScale,
+        x, y, scale, roll, yaw, pitch, yawScale,
         nose, mouth, bridge, forehead, chin,
-        templeMid, templeSpan, cheekMid, cheekSpan, headHeight,
+        templeMid, templeSpan, upperTempleSpan, earSpan, earY, skullTopY,
+        cheekMid, cheekSpan, headHeight,
     };
 }
 

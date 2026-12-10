@@ -147,6 +147,16 @@ console.log('\nthe props');
     FACE_PROPS.crown.draw({ put: (k, x, y, w) => head.push({ y, w }), t: 0, nose: { x: 0, y: 55 }, mouth: { x: 0, y: 105 }, seed: 0 });
     check(head[0].y < -150, 'the crown is above the eyes, on the head');
 
+    // Headphones inner earcup gap (0.43W) must clear earSpan so cups sit outside the ears.
+    const hp = [];
+    FACE_PROPS.headphones.draw({
+        put: (k, x, y, w, opts) => hp.push({ y, w, h: opts?.h }),
+        t: 0, nose: { x: 0, y: 55 }, mouth: { x: 0, y: 105 },
+        templeSpan: 220, earSpan: 238, earY: 24, skullTopY: -195, seed: 0,
+    });
+    check(hp[0].w * 0.45 >= 238 && hp[0].h > 200 && hp[0].h < 360,
+        `headphones inner gap clears earSpan (${(hp[0].w * 0.45).toFixed(0)} >= 238) with independent h=${hp[0].h?.toFixed(0)}`);
+
     const publicDir = resolve(import.meta.dirname, '../public');
     const missing = Object.values(FACE_ART_URLS).filter(u => !existsSync(resolve(publicDir, u)));
     check(missing.length === 0 && Object.keys(FACE_ART_URLS).length >= 25,

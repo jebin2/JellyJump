@@ -36,9 +36,10 @@ export class FaceLayer {
         this.player = player;
         /** @type {Record<FaceSlot, string|null>} */
         this.props = { head: null, eyes: null, face: null };
-        /** Optional user fit adjustments (vertical nudge in face units, scale multiplier). */
+        /** Optional user fit adjustments: head-only height/size + eyewear height. */
         this.fitY = 0;
         this.fitScale = 1;
+        this.eyeOffsetY = 0;
         /** @type {FaceStatus} */
         this.status = 'idle';
         /** @type {import('../../processing/vision/FaceTracker.js').FaceTracker|null} */
@@ -90,17 +91,19 @@ export class FaceLayer {
         this.props = { head: null, eyes: null, face: null };
         this.fitY = 0;
         this.fitScale = 1;
+        this.eyeOffsetY = 0;
         this._sync();
     }
 
-    /** Optional fine-tune height nudge (-40..40) and scale (0.75..1.3). @param {{offsetY?: number, scale?: number}} fit */
-    setFit({ offsetY, scale }) {
-        if (offsetY !== undefined) this.fitY = Math.max(-40, Math.min(40, Number(offsetY) || 0));
-        if (scale !== undefined) this.fitScale = Math.max(0.75, Math.min(1.3, Number(scale) || 1));
+    /** Optional fine-tune fit: head height/size (for hair) and eyewear height. @param {{offsetY?: number, scale?: number, eyeOffsetY?: number}} fit */
+    setFit({ offsetY, scale, eyeOffsetY }) {
+        if (offsetY !== undefined) this.fitY = Math.max(-60, Math.min(60, Number(offsetY) || 0));
+        if (scale !== undefined) this.fitScale = Math.max(0.75, Math.min(1.35, Number(scale) || 1));
+        if (eyeOffsetY !== undefined) this.eyeOffsetY = Math.max(-25, Math.min(25, Number(eyeOffsetY) || 0));
         this.player.redraw?.();
     }
 
-    getState() { return { ...this.props, fitY: this.fitY, fitScale: this.fitScale }; }
+    getState() { return { ...this.props, fitY: this.fitY, fitScale: this.fitScale, eyeOffsetY: this.eyeOffsetY }; }
 
     /** What the viewer will get, in words. For the export summary. */
     describe() {
@@ -257,14 +260,17 @@ export class FaceLayer {
             ctx.translate(pose.x, pose.y);
             ctx.rotate(pose.roll);
             ctx.scale(pose.scale, pose.scale);
+            let currentSlot = /** @type {FaceSlot} */ ('head');
             /** @type {import('./FaceArt.js').PropKit['put']} */
             const put = (key, x, y, w, { rot = 0, alpha: a = 1, flip = false, h, sx = 1, blend } = {}) => {
                 const img = sprite(key);
                 if (!img) return;
-                const sw = w * this.fitScale;
-                const drawH = (h ?? (img.naturalWidth ? w * (img.naturalHeight / img.naturalWidth) : w)) * this.fitScale;
+                const sc = currentSlot === 'head' ? this.fitScale : 1;
+                const dy = currentSlot === 'head' ? this.fitY : currentSlot === 'eyes' ? this.eyeOffsetY : 0;
+                const sw = w * sc;
+                const drawH = (h ?? (img.naturalWidth ? w * (img.naturalHeight / img.naturalWidth) : w)) * sc;
                 ctx.save();
-                ctx.translate(x, y + this.fitY);
+                ctx.translate(x, y + dy);
                 if (rot) ctx.rotate(rot);
                 if (flip || sx !== 1) ctx.scale((flip ? -1 : 1) * sx, 1);
                 if (blend) ctx.globalCompositeOperation = blend;
@@ -277,10 +283,13 @@ export class FaceLayer {
                 put, t, seed: id * 1.37,
                 nose: pose.nose, mouth: pose.mouth, bridge: pose.bridge,
                 forehead: pose.forehead, templeMid: pose.templeMid, templeSpan: pose.templeSpan,
+                upperTempleSpan: pose.upperTempleSpan, earSpan: pose.earSpan,
+                earY: pose.earY, skullTopY: pose.skullTopY,
                 cheekMid: pose.cheekMid, cheekSpan: pose.cheekSpan,
                 headHeight: pose.headHeight, yawScale: pose.yawScale,
             };
             for (const prop of props) {
+                currentSlot = prop.slot;
                 try { prop.draw(kit); } catch (error) { Logger.warn('Face prop failed to draw:', error); }
             }
             ctx.restore();

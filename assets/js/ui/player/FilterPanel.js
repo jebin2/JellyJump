@@ -85,6 +85,8 @@ export function setupFilterPanel(player) {
         faceOffsetYValue: $('#mb-face-offset-y-value'),
         faceScale: $('#mb-face-scale'),
         faceScaleValue: $('#mb-face-scale-value'),
+        faceEyeY: $('#mb-face-eye-y'),
+        faceEyeYValue: $('#mb-face-eye-y-value'),
         rainCustom: $('#mb-rain-custom'),
         rainStyleGrid: $('#mb-rain-style-grid'),
         density: $('#mb-rain-density'),
@@ -539,6 +541,11 @@ export function setupFilterPanel(player) {
             ui.faceScale.value = String(fs);
             ui.faceScaleValue.textContent = `${fs}%`;
         }
+        if (ui.faceEyeY && player.faces) {
+            const ey = Math.round(player.faces.eyeOffsetY || 0);
+            ui.faceEyeY.value = String(ey);
+            ui.faceEyeYValue.textContent = ey === 0 ? '0' : `${ey < 0 ? '↑' : '↓'} ${Math.abs(ey)}`;
+        }
         if (ui.caption && document.activeElement !== ui.caption) ui.caption.value = deco.caption;
 
         renderRainMix();
@@ -748,6 +755,7 @@ export function setupFilterPanel(player) {
     slider(ui.stickerOpacity, v => player.stickers?.updateSelected({ opacity: v / 100 }));
     slider(ui.faceOffsetY, v => player.faces?.setFit({ offsetY: Math.abs(v) < 2 ? 0 : v }));
     slider(ui.faceScale, v => player.faces?.setFit({ scale: v / 100 }));
+    slider(ui.faceEyeY, v => player.faces?.setFit({ eyeOffsetY: Math.abs(v) < 2 ? 0 : v }));
     for (const el of panel.querySelectorAll('input[type="range"]')) {
         el.addEventListener('pointerup', () => el.blur());
     }

@@ -112,9 +112,11 @@ function toFace(lm) {
     }
     // Canonical 468/478 MediaPipe Face Mesh indices:
     // 0: right eye center (33/133), 1: left eye center (362/263), 2: nose tip (1),
-    // 3: mouth center (13/14), 4: right temple (234), 5: left temple (454),
+    // 3: mouth center (13/14), 4: right cheek-ear edge (234), 5: left cheek-ear edge (454),
     // 6: forehead hairline (10), 7: chin (152), 8: nose bridge (6),
-    // 9: right cheekbone (118), 10: left cheekbone (347).
+    // 9: right cheekbone (118), 10: left cheekbone (347),
+    // 11: right upper temple (127), 12: left upper temple (356),
+    // 13: right brow arch (105), 14: left brow arch (334).
     return {
         box: { x: minX, y: minY, w: Math.max(0.01, maxX - minX), h: Math.max(0.01, maxY - minY) },
         points: [
@@ -129,6 +131,10 @@ function toFace(lm) {
             { x: lm[6].x, y: lm[6].y },
             { x: lm[118].x, y: lm[118].y },
             { x: lm[347].x, y: lm[347].y },
+            { x: lm[127].x, y: lm[127].y },
+            { x: lm[356].x, y: lm[356].y },
+            { x: lm[105].x, y: lm[105].y },
+            { x: lm[334].x, y: lm[334].y },
         ],
         score: 1,
     };
