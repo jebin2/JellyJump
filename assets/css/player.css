@@ -903,6 +903,10 @@ button:focus-visible {
     gap: 4px;
 }
 
+.filter-slider-group[hidden] {
+    display: none;
+}
+
 .filter-slider-group label {
     display: flex;
     justify-content: space-between;

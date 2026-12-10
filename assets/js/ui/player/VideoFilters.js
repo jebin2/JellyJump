@@ -523,6 +523,9 @@ const BAKE_BUDGET_MS = 8;
 const BAKE_PROBE_FRAMES = 24;
 const BAKE_PROBE_WARMUP = 6;
 const SCANLINE_CYCLE = 4;
+const DEFAULT_PIXELATE_SIZE = 14;
+const MIN_PIXELATE_SIZE = 4;
+const MAX_PIXELATE_SIZE = 80;
 
 export class VideoFilters {
     /**
@@ -547,6 +550,7 @@ export class VideoFilters {
         this.blur = 0;      // px
         this.invert = 0;    // 0-100
         this.effect = null; // key of EFFECTS or null
+        this.pixelateSize = DEFAULT_PIXELATE_SIZE; // block size in px for 8-Bit Pixel
         this.grade = null;  // key of GRADES or null
         this.gradeIntensity = 100;
         /** Temporarily bypasses rendering for hold-to-compare without altering state. */
@@ -651,11 +655,19 @@ export class VideoFilters {
     /** @param {number} v - 0-100 */
     setGradeIntensity(v) { this.gradeIntensity = this._clamp(v, 0, 100); this._apply(); }
 
+    /** Block size (px) for the 8-Bit Pixel effect. @param {number} v */
+    setPixelateSize(v) {
+        this.pixelateSize = Math.round(this._clamp(v, MIN_PIXELATE_SIZE, MAX_PIXELATE_SIZE));
+        this._apply();
+        this.player?.redraw?.();
+    }
+
     reset() {
         this.brightness = 100; this.contrast = 100; this.saturation = 100;
         this.temperature = 0;
         this.sepia = 0; this.grayscale = 0; this.hueRotate = 0;
         this.blur = 0; this.invert = 0; this.effect = null;
+        this.pixelateSize = DEFAULT_PIXELATE_SIZE;
         this.grade = null; this.gradeIntensity = 100; this.bypass = false;
         this._apply();
     }
@@ -666,6 +678,7 @@ export class VideoFilters {
             temperature: this.temperature,
             sepia: this.sepia, grayscale: this.grayscale, hueRotate: this.hueRotate,
             blur: this.blur, invert: this.invert, effect: this.effect,
+            pixelateSize: this.pixelateSize,
             grade: this.grade, gradeIntensity: this.gradeIntensity,
         };
     }
@@ -682,6 +695,7 @@ export class VideoFilters {
         this.blur = state.blur ?? 0;
         this.invert = state.invert ?? 0;
         this.effect = (state.effect && this.effects[state.effect]) ? state.effect : null;
+        this.pixelateSize = Math.round(this._clamp(state.pixelateSize ?? DEFAULT_PIXELATE_SIZE, MIN_PIXELATE_SIZE, MAX_PIXELATE_SIZE));
         this.grade = resolveGradeKey(state.grade);
         this.gradeIntensity = state.gradeIntensity ?? 100;
         this._apply();
@@ -733,7 +747,7 @@ export class VideoFilters {
         if (this._overlay) {
             this._overlay.className = 'jellyjump-fx-overlay' + (cssEff?.overlay ? ` fx-${cssEff.overlay}` : '');
         }
-        this._setPixelate(cssEff?.pixelate || 0);
+        this._setPixelate(cssEff?.pixelate ? this.pixelateSize : 0);
 
         if (cssEff?.psychedelic) {
             this.canvas.classList.add('jj-fx-psychedelic');
@@ -776,7 +790,7 @@ export class VideoFilters {
         const filter = this._canvasFilter(eff);
 
         if (eff?.pixelate) {
-            this._drawPixelated(ctx, source, w, h, eff.pixelate, filter);
+            this._drawPixelated(ctx, source, w, h, this.pixelateSize, filter);
         } else {
             ctx.filter = filter;
             ctx.drawImage(source, 0, 0, w, h);
@@ -801,8 +815,8 @@ export class VideoFilters {
 
     /** @private */
     _drawPixelated(ctx, source, w, h, level, filter) {
-        const bw = Math.max(8, Math.round(w / level));
-        const bh = Math.max(8, Math.round(h / level));
+        const bw = Math.max(4, Math.round(w / level));
+        const bh = Math.max(4, Math.round(h / level));
         if (!this._pixelBuffer) {
             this._pixelBuffer = document.createElement('canvas');
             this._pixelBufferCtx = this._pixelBuffer.getContext('2d');
@@ -963,9 +977,9 @@ export class VideoFilters {
     _renderPixelate() {
         const src = this.canvas, fx = this._pixelCanvas, fctx = this._pixelCtx;
         if (!src || !fx || !fctx || !src.width || !src.height) return;
-        const level = this._pixelateLevel || 14;
-        const w = Math.max(8, Math.round(src.width / level));
-        const h = Math.max(8, Math.round(src.height / level));
+        const level = this._pixelateLevel || this.pixelateSize;
+        const w = Math.max(4, Math.round(src.width / level));
+        const h = Math.max(4, Math.round(src.height / level));
         if (fx.width !== w) fx.width = w;
         if (fx.height !== h) fx.height = h;
         fctx.imageSmoothingEnabled = false;

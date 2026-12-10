@@ -130,17 +130,28 @@ console.log('\nthe three effects that are not a filter string');
     check(drawn(a)[0].filter !== drawn(b)[0].filter, 'that moves between frames');
 }
 {
-    // Pixelate: the low-res overlay element, done as down-then-up.
+    // Pixelate: the low-res overlay element, done as down-then-up, with configurable block size.
     const canvas = makeCanvas(), ctx = makeCtx();
     const f = filtersOn(canvas);
     f.setCanvasMode(true);
     f.applyEffect('pixelate');
     f.drawFrame(ctx, SOURCE, 1280, 720);
     const up = drawn(ctx)[0];
+    const defaultBufW = f._pixelBuffer.width;
     check(drawn(ctx).length === 1 && up.args[3] === 1280 && up.args[4] === 720,
         'the frame is drawn back up to full size');
     check(ctx.imageSmoothingEnabled === true,
         'and smoothing is restored afterwards, so nothing else renders blocky');
+    f.setPixelateSize(56);
+    const coarseCtx = makeCtx();
+    f.drawFrame(coarseCtx, SOURCE, 1280, 720);
+    check(f._pixelBuffer.width < defaultBufW && f.getState().pixelateSize === 56,
+        `increasing pixelateSize (${defaultBufW}px -> ${f._pixelBuffer.width}px buffer) makes blocks coarser`);
+    const saved = f.getState();
+    f.reset();
+    check(f.getState().pixelateSize === 14, 'reset restores default pixel block size (14px)');
+    f.setState(saved);
+    check(f.getState().pixelateSize === 56, 'setState restores saved pixel block size');
 }
 {
     // Scanlines: the overlay div.

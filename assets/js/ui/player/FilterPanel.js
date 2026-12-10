@@ -73,6 +73,9 @@ export function setupFilterPanel(player) {
         finishGrid: $('#mb-finish-grid'),
         fxTabs: $('#mb-fx-tabs'),
         fxGrid: $('#mb-fx-grid'),
+        pixelateGroup: $('#mb-pixelate-group'),
+        pixelateSize: $('#mb-pixelate-size'),
+        pixelateSizeValue: $('#mb-pixelate-size-value'),
         designerTabs: $('#mb-designer-tabs'),
         artGrid: $('#mb-art-grid'),
         packTabs: $('#mb-pack-tabs'),
@@ -560,6 +563,13 @@ export function setupFilterPanel(player) {
             ui.gradeIntensity.disabled = !st.grade;
             ui.gradeIntensityValue.textContent = `${st.gradeIntensity}%`;
         }
+        if (ui.pixelateGroup) {
+            ui.pixelateGroup.hidden = st.effect !== 'pixelate';
+        }
+        if (ui.pixelateSize) {
+            ui.pixelateSize.value = String(st.pixelateSize);
+            ui.pixelateSizeValue.textContent = `${st.pixelateSize}px`;
+        }
         if (ui.temperature) {
             ui.temperature.value = String(st.temperature);
             const tVal = Math.round(st.temperature);
@@ -794,6 +804,7 @@ export function setupFilterPanel(player) {
 
     const slider = (el, apply) => el?.addEventListener('input', () => { apply(Number(el.value)); refresh(); });
     slider(ui.gradeIntensity, v => vf.setGradeIntensity(v));
+    slider(ui.pixelateSize, v => vf.setPixelateSize(v));
     slider(ui.temperature, v => vf.setTemperature(Math.abs(v) < 3 ? 0 : v));
     slider(ui.density, v => deco.setDensity(v));
     slider(ui.speed, v => deco.setRainSpeed(v / 100));
