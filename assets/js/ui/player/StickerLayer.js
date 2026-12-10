@@ -1,6 +1,10 @@
 import { AnimatedImage } from '../../shared/utils/AnimatedImage.js';
 import { decodeVideoSticker } from '../../shared/utils/VideoFrames.js';
 import { Logger } from '../../shared/utils/Logger.js';
+import { renderArt, ART } from './DecorationArt.js';
+
+/** Vector stickers are drawn once at this size: sharp up to a full 1080p frame's width / 2. */
+const ART_STICKER_PX = 640;
 
 /**
  * StickerLayer - flowers, emoji and animated GIFs drawn over the camera.
@@ -54,6 +58,28 @@ export const STICKER_MOTIONS = {
         label: '🎈 Float',
         at: t => ({ dx: Math.sin(t * 0.9) * 0.06, dy: Math.cos(t * 1.3) * 0.05, scale: 1, rotate: Math.sin(t) * 0.1 }),
     },
+    heartbeat: {
+        label: '💗 Heartbeat',
+        // Lub-dub: a strong beat then a softer one, then a rest. A Gaussian
+        // per beat, on a 1.1s cycle -- about a resting heart.
+        at: t => {
+            const c = t % 1.1;
+            const beat = Math.exp(-(((c - 0.1) * 14) ** 2)) + 0.6 * Math.exp(-(((c - 0.36) * 14) ** 2));
+            return { dx: 0, dy: 0, scale: 1 + beat * 0.2, rotate: 0 };
+        },
+    },
+    swing: {
+        label: '🪅 Swing',
+        at: t => ({ dx: Math.sin(t * 2.2) * 0.02, dy: Math.abs(Math.sin(t * 2.2)) * -0.01, scale: 1, rotate: Math.sin(t * 2.2) * 0.35 }),
+    },
+    orbit: {
+        label: '🪐 Orbit',
+        at: t => ({ dx: Math.cos(t * 1.6) * 0.05, dy: Math.sin(t * 1.6) * 0.05, scale: 1, rotate: 0 }),
+    },
+    zoom: {
+        label: '🔍 Breathe',
+        at: t => ({ dx: 0, dy: 0, scale: 1 + (Math.sin(t * 1.4) + 1) * 0.08, rotate: Math.sin(t * 0.7) * 0.05 }),
+    },
 };
 
 /** A new sticker's width, as a fraction of the frame. */
@@ -73,6 +99,12 @@ export class StickerLayer {
 
         this._overlay = null;
         this._boxes = new Map();
+        /**
+         * Called whenever the stickers or the selection change, so a panel
+         * showing the selected sticker can follow a tap on the video.
+         * @type {(() => void)|null}
+         */
+        this.onChange = null;
 
         this._draw = this._draw.bind(this);
         this.player.addRenderCallback?.(this._draw);
@@ -87,6 +119,20 @@ export class StickerLayer {
      */
     addEmoji(char) {
         return this._add({ kind: 'emoji', value: char, aspect: 1 });
+    }
+
+    /**
+     * A hand-drawn piece from DecorationArt -- a glossy heart, a gold star.
+     * Rendered once, large, so it is sharp at any size it is dragged to.
+     * @param {string} key - a key of ART
+     */
+    addArt(key) {
+        if (!ART[key]) return null;
+        const canvas = renderArt(key, ART_STICKER_PX);
+        return this._add({
+            kind: 'art', value: key, aspect: 1,
+            media: { width: ART_STICKER_PX, height: ART_STICKER_PX, frameAt: () => canvas, destroy() {} },
+        });
     }
 
     /**
@@ -262,9 +308,12 @@ export class StickerLayer {
                 // fillText, not a cached sprite: a sticker can be half the
                 // frame wide, where a 96px sprite would be visibly soft, and
                 // there are only ever a handful of them.
-                ctx.font = `${h}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-                ctx.textBaseline = 'top';
-                ctx.fillText(s.value, 0, 0);
+                // Centred in its box at 0.86 of an em: drawn from the top-left
+                // at a full em, some fonts clip the glyph's right and bottom.
+                ctx.font = `${h * 0.86}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(s.value, w / 2, h * 0.54);
             } else if (s.media) {
                 ctx.drawImage(s.media.frameAt(now), 0, 0, w, h);
             }
@@ -272,16 +321,66 @@ export class StickerLayer {
         }
     }
 
+    /** The selected sticker, or null. */
+    selected() {
+        return this.stickers.find(s => s.id === this.selectedId) || null;
+    }
+
+    /** @param {number|null} id */
+    select(id) {
+        this.selectedId = this.stickers.some(s => s.id === id) ? id : null;
+        this._syncBoxes();
+    }
+
     /**
-     * Give the selected sticker a motion, or clear it.
+     * Give the selected sticker a motion, or clear it ("none", or the motion
+     * it already has).
      * @param {string|null} name - a key of STICKER_MOTIONS
      */
     setMotion(name) {
-        const sticker = this.stickers.find(s => s.id === this.selectedId)
-            || this.stickers[this.stickers.length - 1];
+        const sticker = this.selected();
         if (!sticker) return;
         sticker.motion = (sticker.motion === name || !STICKER_MOTIONS[name]) ? null : name;
         this.player.redraw?.();
+        this.onChange?.();
+    }
+
+    /**
+     * Change the selected sticker's size or opacity.
+     * @param {{w?: number, opacity?: number}} props - w as a fraction of the frame
+     */
+    updateSelected({ w, opacity }) {
+        const sticker = this.selected();
+        if (!sticker) return;
+        if (w !== undefined) {
+            // Grown or shrunk about its middle, the way a person expects.
+            const next = Math.max(MIN_WIDTH, Math.min(1, w));
+            const h0 = sticker.w / (sticker.aspect || 1), h1 = next / (sticker.aspect || 1);
+            const frame = this.player.canvas;
+            const ratio = frame?.width && frame?.height ? frame.width / frame.height : 16 / 9;
+            sticker.x -= (next - sticker.w) / 2;
+            sticker.y -= ((h1 - h0) * ratio) / 2;
+            sticker.w = next;
+        }
+        if (opacity !== undefined) sticker.opacity = Math.max(0.1, Math.min(1, opacity));
+        this._positionBoxes();
+        this.player.redraw?.();
+    }
+
+    /** A copy of the selected sticker, a little to the side, and selected. */
+    duplicateSelected() {
+        const sticker = this.selected();
+        if (!sticker) return null;
+        const { id, media, ...rest } = sticker;
+        // An image's decoded frames belong to one sticker; the copy shares
+        // them, so it must not be the one to destroy them.
+        const copy = this._add({ ...rest, media: media ? { ...media, destroy() {} } : media,
+            x: Math.min(0.95 - sticker.w, sticker.x + 0.04), y: Math.min(0.9, sticker.y + 0.04) });
+        return copy;
+    }
+
+    removeSelected() {
+        if (this.selectedId !== null) this.remove(this.selectedId);
     }
 
     // --- placement -------------------------------------------------------
@@ -338,7 +437,9 @@ export class StickerLayer {
     /** @private */
     _syncBoxes() {
         if (!this._overlay) return;
-        this._overlay.classList.toggle('editing', this.editing);
+        // Only takes the pointer while there is a sticker to grab: with none,
+        // a click on the video still plays and pauses it.
+        this._overlay.classList.toggle('editing', this.editing && this.stickers.length > 0);
 
         for (const [id, box] of this._boxes) {
             if (!this.stickers.some(s => s.id === id)) { box.remove(); this._boxes.delete(id); }
@@ -358,6 +459,7 @@ export class StickerLayer {
             box.classList.toggle('selected', this.selectedId === s.id);
         }
         this._positionBoxes();
+        this.onChange?.();
     }
 
     /** @private */
@@ -400,7 +502,9 @@ export class StickerLayer {
         const resizing = handle === 'resize';
 
         event.preventDefault();
-        this._overlay.setPointerCapture(event.pointerId);
+        // Captured on the box: the layer itself takes no pointer (only the
+        // boxes do), and captured events still bubble up to it.
+        box.setPointerCapture?.(event.pointerId);
 
         const move = (e) => {
             const dx = (e.clientX - startX) / rect.width;

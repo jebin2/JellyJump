@@ -81,6 +81,46 @@ const EFFECTS = {
 };
 
 /**
+ * Colour grades: a 3x5 colour matrix each (the R, G and B rows of an SVG
+ * feColorMatrix; alpha is left alone). A matrix rather than a stack of CSS
+ * functions because a grade is about *how channels mix* -- warm highlights
+ * over teal shadows, lifted film blacks -- and brightness() and friends can
+ * only ever scale each channel on its own.
+ *
+ * Applied as an SVG filter, so the same `url(#…)` works on the element (CSS
+ * mode) and in `ctx.filter` (canvas mode, exports, screenshots).
+ */
+export const GRADES = {
+    golden: { label: '🌅 Golden hour', m: [1.12, 0.06, 0, 0, 0.02, 0.03, 1.02, 0, 0, 0.01, 0, 0, 0.82, 0, -0.01] },
+    rose: { label: '🌹 Rosé', m: [1.08, 0.05, 0.02, 0, 0.04, 0, 0.94, 0.03, 0, 0.01, 0.04, 0.02, 1.0, 0, 0.05] },
+    blush: { label: '🍑 Peach blush', m: [1.06, 0.06, 0, 0, 0.06, 0.02, 0.98, 0.02, 0, 0.04, 0.02, 0.04, 0.9, 0, 0.06] },
+    cinematic: { label: '🎬 Cinematic', m: [1.14, -0.04, -0.02, 0, -0.03, -0.02, 1.04, 0, 0, -0.01, -0.06, 0.04, 0.92, 0, 0.07] },
+    film: { label: '🎞️ Film', m: [0.88, 0.09, 0.02, 0, 0.07, 0.04, 0.86, 0.06, 0, 0.06, 0.02, 0.07, 0.78, 0, 0.09] },
+    moonlight: { label: '🌙 Moonlight', m: [0.72, 0.12, 0.05, 0, 0, 0.05, 0.84, 0.1, 0, 0.02, 0.05, 0.16, 1.02, 0, 0.09] },
+    pastel: { label: '🍬 Pastel', m: [0.78, 0.15, 0.07, 0, 0.11, 0.08, 0.8, 0.1, 0, 0.1, 0.07, 0.13, 0.8, 0, 0.13] },
+    lavender: { label: '💜 Lavender', m: [0.96, 0.04, 0.1, 0, 0.04, 0, 0.86, 0.06, 0, 0.01, 0.08, 0.04, 1.06, 0, 0.07] },
+    kodak: { label: '📷 Kodak-ish', m: [1.16, -0.06, -0.02, 0, -0.02, -0.02, 1.08, -0.02, 0, -0.01, -0.06, -0.06, 0.96, 0, 0.02] },
+    vintage: { label: '📻 Vintage', m: [0.62, 0.36, 0.1, 0, 0.06, 0.32, 0.6, 0.08, 0, 0.05, 0.24, 0.3, 0.42, 0, 0.06] },
+    silver: { label: '🤍 Silver B&W', m: [0.36, 0.6, 0.12, 0, -0.03, 0.34, 0.6, 0.12, 0, -0.03, 0.34, 0.6, 0.16, 0, -0.01] },
+    pop: { label: '🍭 Pop', m: [1.38, -0.32, -0.04, 0, 0, -0.1, 1.24, -0.04, 0, 0, -0.1, -0.32, 1.44, 0, 0] },
+};
+
+const IDENTITY_ROWS = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0];
+
+/**
+ * The full matrix for a grade at an intensity, as an feColorMatrix `values`.
+ * Intensity blends from the identity, so 50% is half-way there.
+ * @param {string} key
+ * @param {number} intensity - 0-100
+ */
+export function gradeMatrix(key, intensity = 100) {
+    const m = GRADES[key]?.m || IDENTITY_ROWS;
+    const k = Math.max(0, Math.min(100, intensity)) / 100;
+    const rows = m.map((v, i) => +(IDENTITY_ROWS[i] + (v - IDENTITY_ROWS[i]) * k).toFixed(4));
+    return [...rows, 0, 0, 0, 1, 0].join(' ');
+}
+
+/**
  * Effects built on a per-pixel convolution. Measured at 1280x720: ~2.5ms a
  * frame on a GPU, but 163ms with canvas acceleration off -- a 16.7ms budget
  * blown ten times over, which would drop the camera to a slideshow. So they
@@ -121,6 +161,8 @@ export class VideoFilters {
         this.blur = 0;      // px
         this.invert = 0;    // 0-100
         this.effect = null; // key of EFFECTS or null
+        this.grade = null;  // key of GRADES or null
+        this.gradeIntensity = 100;
 
         this.presets = {
             'reset': { brightness: 100, contrast: 100, saturation: 100, sepia: 0, grayscale: 0, hueRotate: 0 },
@@ -133,6 +175,7 @@ export class VideoFilters {
         };
 
         this.effects = EFFECTS;
+        this.grades = GRADES;
 
         /** Draw effects into the 2D context instead of onto the element. */
         this.canvasMode = false;
@@ -193,10 +236,23 @@ export class VideoFilters {
         this._apply();
     }
 
+    /**
+     * Pick a colour grade, or pass the current one (or null) to clear it.
+     * @param {string|null} name
+     */
+    setGrade(name) {
+        this.grade = (name && this.grades[name] && this.grade !== name) ? name : null;
+        this._apply();
+    }
+
+    /** @param {number} v - 0-100 */
+    setGradeIntensity(v) { this.gradeIntensity = this._clamp(v, 0, 100); this._apply(); }
+
     reset() {
         this.brightness = 100; this.contrast = 100; this.saturation = 100;
         this.sepia = 0; this.grayscale = 0; this.hueRotate = 0;
         this.blur = 0; this.invert = 0; this.effect = null;
+        this.grade = null; this.gradeIntensity = 100;
         this._apply();
     }
 
@@ -204,7 +260,8 @@ export class VideoFilters {
         return {
             brightness: this.brightness, contrast: this.contrast, saturation: this.saturation,
             sepia: this.sepia, grayscale: this.grayscale, hueRotate: this.hueRotate,
-            blur: this.blur, invert: this.invert, effect: this.effect
+            blur: this.blur, invert: this.invert, effect: this.effect,
+            grade: this.grade, gradeIntensity: this.gradeIntensity,
         };
     }
 
@@ -219,13 +276,15 @@ export class VideoFilters {
         this.blur = state.blur ?? 0;
         this.invert = state.invert ?? 0;
         this.effect = (state.effect && this.effects[state.effect]) ? state.effect : null;
+        this.grade = (state.grade && this.grades[state.grade]) ? state.grade : null;
+        this.gradeIntensity = state.gradeIntensity ?? 100;
         this._apply();
     }
 
     isActive() {
         return this.brightness !== 100 || this.contrast !== 100 || this.saturation !== 100 ||
             this.sepia !== 0 || this.grayscale !== 0 || this.hueRotate !== 0 ||
-            this.blur !== 0 || this.invert !== 0 || this.effect !== null;
+            this.blur !== 0 || this.invert !== 0 || this.effect !== null || this.grade !== null;
     }
 
     // --- rendering -------------------------------------------------------
@@ -237,6 +296,9 @@ export class VideoFilters {
      */
     _adjustmentTokens() {
         const tokens = [];
+        // The grade first: it is the look, and the sliders then adjust it.
+        const grade = this._gradeToken();
+        if (grade) tokens.push(grade);
         if (this.brightness !== 100) tokens.push(`brightness(${this.brightness / 100})`);
         if (this.contrast !== 100) tokens.push(`contrast(${this.contrast / 100})`);
         if (this.saturation !== 100) tokens.push(`saturate(${this.saturation / 100})`);
@@ -482,6 +544,25 @@ export class VideoFilters {
         this.onBakeFallback?.(this.effects[probe.key]?.label || probe.key, median);
     }
 
+    /**
+     * `url(#…)` for the current grade, creating its filter if need be. One
+     * element per (grade, intensity), never edited in place and never removed
+     * while the page lives: an export copies this object and goes on
+     * referencing the id after the panel has moved on, and a filter that
+     * changed or vanished under it would change the export. They are a few
+     * hundred bytes each, and only the values someone actually landed on
+     * while dragging get one.
+     * @private
+     */
+    _gradeToken() {
+        if (!this.grade || !this.grades[this.grade] || this.gradeIntensity <= 0) return '';
+        const id = `jj-grade-${this.grade}-${Math.round(this.gradeIntensity)}`;
+        if (typeof document !== 'undefined' && document.getElementById && !document.getElementById(id)) {
+            ensureGradeFilter(id, gradeMatrix(this.grade, this.gradeIntensity));
+        }
+        return `url(#${id})`;
+    }
+
     // --- fun-fx plumbing -------------------------------------------------
     _ensureSvgDefs() {
         if (typeof document === 'undefined' || document.getElementById('jj-fx-svg')) return;
@@ -548,4 +629,24 @@ export class VideoFilters {
         this._pixelBufferCtx = null;
         this._scanlines = null;
     }
+}
+
+/**
+ * Add one colour-matrix filter to the shared SVG defs.
+ * @param {string} id
+ * @param {string} values - feColorMatrix values
+ */
+export function ensureGradeFilter(id, values) {
+    if (typeof document === 'undefined') return;
+    const defs = document.querySelector?.('#jj-fx-svg defs');
+    if (!defs || document.getElementById(id)) return;
+    const NS = defs.namespaceURI; // the SVG namespace, without writing out its address
+    const filter = document.createElementNS(NS, 'filter');
+    filter.setAttribute('id', id);
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+    const matrix = document.createElementNS(NS, 'feColorMatrix');
+    matrix.setAttribute('type', 'matrix');
+    matrix.setAttribute('values', values);
+    filter.appendChild(matrix);
+    defs.appendChild(filter);
 }

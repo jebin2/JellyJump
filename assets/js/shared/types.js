@@ -180,6 +180,7 @@
  *   each video was left, by item id
  * @property {{ ahead?: number, behind?: number }} buffer - the remote buffer's
  *   window, seconds of video ahead of and behind where it plays
+ * @property {string[]} emojiRecent - emoji the effects picker used last, newest first
  */
 
 /** @typedef {keyof SettingsValues} SettingName */

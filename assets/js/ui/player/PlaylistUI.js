@@ -2,6 +2,7 @@ import { Logger } from "../../shared/utils/Logger.js";
 import { ElectronHelper } from '../../shared/platform/ElectronHelper.js';
 import { UrlUploadMenu } from "../menus/features/UrlUploadMenu.js";
 import { JobTray } from './JobTray.js';
+import { EffectsPanel } from './EffectsPanel.js';
 import { EditPanel } from './EditPanel.js';
 import { Toast } from '../../shared/utils/Toast.js';
 
@@ -38,6 +39,15 @@ export class PlaylistUI {
         if (!sidebar) return;
         this.editPanel = new EditPanel(this.playlist, sidebar, this.jobTray?.el ?? null);
         if (this.jobTray) this.jobTray.onEdit = (item) => this.editPanel.openItem(item);
+
+        // Effects take the same place, so only one of the two is open: the
+        // editor shows the video as it will be saved, without the effects.
+        this.effectsPanel = new EffectsPanel(this.playlist, sidebar, this.jobTray?.el ?? null);
+        this.effectsPanel.beforeOpen = () => {
+            if (this.editPanel.isOpen) this.editPanel.close();
+            return !this.editPanel.isOpen;
+        };
+        this.editPanel.beforeOpen = () => { if (this.effectsPanel.isOpen) this.effectsPanel.close(); };
     }
 
     /**
@@ -393,6 +403,7 @@ export class PlaylistUI {
             document.removeEventListener('keydown', this._keydownHandler);
         }
         this.jobTray?.destroy();
+        this.effectsPanel?.destroy();
         this.editPanel?.destroy();
     }
 }

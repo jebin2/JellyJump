@@ -2513,7 +2513,15 @@ body.fullscreen-active {
     z-index: 4;
 }
 
+/* Placing stickers: above the paused-video play overlay (z-index 5), which
+   covers the whole picture and would otherwise take every tap meant for a
+   sticker. Only the boxes take the pointer, so a tap on bare video still
+   plays and pauses it. */
 .jellyjump-sticker-layer.editing {
+    z-index: 6;
+}
+
+.jellyjump-sticker-layer.editing .jellyjump-sticker-box {
     pointer-events: auto;
 }
 
@@ -2662,4 +2670,636 @@ body.fullscreen-active {
     #mb-loop-btn, #mb-mode-toggle-btn),
 .jellyjump-container.jj-editing:not(.jj-export-fx) #mb-filters-btn {
     display: none !important;
+}
+
+/* =====================================================================
+   Effects panel (FilterPanel.js): sets, looks, stickers, rain, frames.
+   Docked in the sidebar (EffectsPanel.js), or a pop-up over the picture
+   under Export FX and on phones. Same tokens as the rest of the player.
+   ===================================================================== */
+.jellyjump-filter-panel {
+    width: 380px;
+    max-width: calc(100vw - 20px);
+}
+
+/* With a playlist, the effects live in the sidebar, opened from its
+   header; the control-bar button is only for Export FX (a pop-up then). */
+.jellyjump-container.jj-effects-in-sidebar:not(.jj-export-fx) #mb-filters-btn {
+    display: none !important;
+}
+
+@media (max-width: 768px) {
+    /* The pop-up as a bottom sheet: its header and tabs stay put and the
+       rest scrolls, leaving the top of the screen -- the video -- in view.
+       (The panel is shown with an inline display:block, so this is done
+       with heights rather than flex.) */
+    .jellyjump-panel.jellyjump-filter-panel:not(.docked) {
+        width: min(96vw, 440px);
+        max-height: none;
+        overflow: visible;
+        padding: 10px;
+    }
+    .jellyjump-filter-panel:not(.docked) .jellyjump-panel-content {
+        max-height: calc(58vh - 110px);
+        max-height: calc(58dvh - 110px);
+        overflow-y: auto;
+    }
+    .jellyjump-filter-panel .jellyjump-panel-header {
+        margin-bottom: 8px;
+    }
+}
+
+/* Docked in the sidebar: the sidebar is the frame, title and scroll. */
+.jellyjump-panel.jellyjump-filter-panel.docked {
+    position: static;
+    transform: none;
+    width: auto;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    z-index: auto;
+}
+
+.jellyjump-filter-panel.docked .jellyjump-panel-header {
+    display: none;
+}
+
+.jellyjump-filter-panel.docked .jellyjump-panel-content {
+    max-height: none;
+    overflow: visible;
+}
+
+.jellyjump-filter-panel.docked .fx-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 calc(-1 * var(--space-md)) 10px;
+    padding: 10px var(--space-md);
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-light);
+}
+
+.fx-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    margin-bottom: 10px;
+}
+
+.fx-tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 2px 5px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background var(--transition-normal), border-color var(--transition-normal), color var(--transition-normal);
+}
+
+.fx-tab b {
+    font-size: 16px;
+    font-weight: normal;
+    line-height: 1.1;
+}
+
+.fx-tab:hover {
+    color: var(--text-primary);
+    border-color: var(--accent-primary);
+}
+
+.fx-tab.active {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #000;
+    font-weight: var(--font-bold);
+}
+
+/* Something in this tab is switched on. */
+.fx-tab.has-effect::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-primary);
+}
+
+.fx-tab.active.has-effect::after {
+    background: #000;
+}
+
+.fx-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.fx-pane[hidden] {
+    display: none;
+}
+
+.fx-hint {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.jellyjump-filter-panel .filter-presets-label {
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    letter-spacing: 0.5px;
+}
+
+.jellyjump-filter-panel .filter-presets-label em {
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+/* --- Preview tiles (looks, FX, frames) ------------------------------ */
+.fx-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.fx-tile,
+.jellyjump-filter-panel .fx-tile.filter-fx-btn {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 0 0 4px;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 10px;
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color var(--transition-normal), background var(--transition-normal);
+}
+
+.fx-tile:hover,
+.jellyjump-filter-panel .fx-tile.filter-fx-btn:hover {
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.08);
+    color: var(--text-primary);
+}
+
+.fx-tile.active,
+.jellyjump-filter-panel .fx-tile.filter-fx-btn.active {
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.15);
+    color: var(--accent-primary);
+    font-weight: var(--font-bold);
+}
+
+.fx-thumb {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: var(--bg-primary);
+}
+
+/* "None": nothing of this kind. */
+.fx-none-thumb {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 20px;
+    background: repeating-linear-gradient(-45deg, var(--bg-primary) 0 6px, var(--bg-secondary) 6px 12px);
+}
+
+.fx-tile.active .fx-none-thumb {
+    color: var(--accent-primary);
+}
+
+.fx-tile-label {
+    padding: 0 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+}
+
+.jellyjump-filter-panel input[type="range"]:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.fx-chip-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+}
+
+.jellyjump-filter-panel .filter-preset-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+/* --- Stickers --------------------------------------------------------- */
+.fx-selected {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--border-dark);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+}
+
+.jellyjump-filter-panel.docked .fx-selected {
+    background: var(--bg-primary);
+}
+
+.fx-selected.has-selection {
+    border-color: var(--accent-primary);
+}
+
+.fx-selected-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.fx-selected-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    font-size: 26px;
+}
+
+.fx-selected-preview img {
+    width: 36px;
+    height: 36px;
+}
+
+.fx-selected-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.fx-selected-text b {
+    font-size: 12px;
+    color: var(--text-primary);
+}
+
+.fx-selected.has-selection .fx-selected-text b {
+    color: var(--accent-primary);
+}
+
+.fx-selected-text small {
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.fx-selected-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fx-selected:not(.has-selection) .fx-selected-controls {
+    opacity: 0.45;
+}
+
+.fx-selected-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.fx-art-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+}
+
+.fx-art-btn {
+    aspect-ratio: 1;
+    padding: 4px;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    cursor: pointer;
+    transition: border-color var(--transition-normal), transform 0.1s ease;
+}
+
+.fx-art-btn:hover {
+    border-color: var(--accent-primary);
+    transform: scale(1.06);
+}
+
+/* In the rain mix: a drawing that is raining. */
+.fx-art-btn.active {
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.15);
+}
+
+.fx-art-btn img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+}
+
+.fx-pack-tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+}
+
+.fx-pack-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.fx-pack-tab {
+    flex: none;
+    padding: 5px 9px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.fx-pack-tab:hover {
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
+}
+
+.fx-pack-tab.active {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #000;
+}
+
+.jellyjump-filter-panel .fx-emoji-row {
+    grid-template-columns: repeat(6, 1fr);
+}
+
+.jellyjump-filter-panel .filter-stickers .sticker-btn {
+    padding: 4px 0;
+    font-size: 22px;
+}
+
+.jellyjump-filter-panel .filter-stickers .sticker-btn:hover {
+    background: rgba(var(--accent-primary-rgb), 0.15);
+}
+
+/* --- Emoji picker ----------------------------------------------------- */
+.emoji-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--border-dark);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+}
+
+.jellyjump-filter-panel.docked .emoji-picker {
+    background: var(--bg-primary);
+}
+
+.emoji-search {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 12px;
+    outline: none;
+}
+
+.emoji-search:focus {
+    border-color: var(--accent-primary);
+}
+
+.emoji-cats {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.emoji-cats::-webkit-scrollbar {
+    display: none;
+}
+
+.emoji-cat {
+    flex: 1 0 auto;
+    min-width: 30px;
+    padding: 4px 0;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    font-size: 17px;
+    cursor: pointer;
+    opacity: 0.55;
+}
+
+.emoji-cat:hover,
+.emoji-cat.active {
+    opacity: 1;
+}
+
+.emoji-cat.active {
+    border-bottom-color: var(--accent-primary);
+}
+
+.emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+    gap: 2px;
+    height: 200px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-content: start;
+}
+
+.emoji-cell {
+    aspect-ratio: 1;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.emoji-cell:hover {
+    background: rgba(var(--accent-primary-rgb), 0.12);
+}
+
+.emoji-cell.selected {
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.15);
+}
+
+.emoji-note {
+    grid-column: 1 / -1;
+    margin: 12px 0;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+/* --- Custom rain / frame rows ----------------------------------------- */
+.fx-custom-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-height: 30px;
+}
+
+.fx-chip {
+    position: relative;
+    padding: 2px 15px 2px 6px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-tertiary);
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.fx-chip i {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-style: normal;
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.fx-chip img {
+    display: block;
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+}
+
+.fx-chip:hover {
+    border-color: var(--accent-danger);
+}
+
+.jellyjump-filter-panel .fx-use-custom {
+    margin-left: auto;
+}
+
+.fx-empty {
+    font-size: 11px;
+    color: var(--text-secondary);
+}
+
+.fx-details {
+    border: 1px solid var(--border-dark);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+}
+
+.jellyjump-filter-panel.docked .fx-details {
+    background: var(--bg-primary);
+}
+
+.fx-details > summary {
+    padding: 8px 10px;
+    font-size: 12px;
+    color: var(--text-primary);
+    cursor: pointer;
+    list-style: none;
+}
+
+.fx-details > summary:hover {
+    color: var(--accent-primary);
+}
+
+.fx-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.fx-details > summary::after {
+    content: "▾";
+    float: right;
+    opacity: 0.6;
+    transition: transform var(--transition-normal);
+}
+
+.fx-details[open] > summary::after {
+    transform: rotate(180deg);
+}
+
+.fx-details > :not(summary) {
+    margin: 0 8px 8px;
+}
+
+.fx-details .filter-sliders {
+    margin: 4px 10px 10px;
+}
+
+.fx-caption-row .sticker-url-input {
+    font-size: 13px;
+    padding: 7px 9px;
+}
+
+.jellyjump-filter-panel .filter-actions {
+    margin-top: 6px;
+    padding-top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fx-tile,
+    .fx-art-btn {
+        transition: none;
+    }
+}
+
+/* A heading that starts a new part of a tab. */
+.jellyjump-filter-panel .filter-presets-label.fx-section-label {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-dark);
+    font-size: 12px;
+    color: var(--text-primary);
+}
+
+/* The motion Auto chose for the rain mix. */
+.jellyjump-filter-panel .filter-preset-btn.fx-auto-pick {
+    border-style: dashed;
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
 }

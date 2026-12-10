@@ -1,6 +1,6 @@
 import { VideoFilters } from './VideoFilters.js';
-import { StickerLayer, STICKER_EMOJI, STICKER_MOTIONS } from './StickerLayer.js';
-import { DecorationLayer, BORDER_PRESETS, RAIN_PRESETS } from './DecorationLayer.js';
+import { StickerLayer } from './StickerLayer.js';
+import { DecorationLayer } from './DecorationLayer.js';
 import { Toast } from '../../shared/utils/Toast.js';
 
 export function createPlayerControls(player) {
@@ -140,32 +140,8 @@ function initFiltersPanel(player) {
     player.ui.stickerUrlInput = q('#mb-sticker-url');
     player.ui.stickerUrlAdd = q('#mb-sticker-url-add');
 
-    // The built-in set is glyphs, so the grid is built here rather than
-    // shipped as markup — and there are no image files to load or cache.
-    if (player.ui.stickerGrid) {
-        player.ui.stickerGrid.innerHTML = STICKER_EMOJI
-            .map(ch => `<button class="filter-preset-btn sticker-btn" data-sticker="${ch}">${ch}</button>`)
-            .join('');
-    }
-
-    player.ui.motionGrid = q('#mb-motion-grid');
-    player.ui.borderGrid = q('#mb-border-grid');
-    player.ui.rainGrid = q('#mb-rain-grid');
-    player.ui.rainDensity = q('#mb-rain-density');
-    player.ui.densityValue = q('#mb-density-value');
-
-    const fill = (grid, entries, attr) => {
-        if (!grid) return;
-        grid.innerHTML = entries
-            .map(([key, label]) => `<button class="filter-preset-btn" ${attr}="${key}">${label}</button>`)
-            .join('');
-    };
-    fill(player.ui.motionGrid,
-        Object.entries(STICKER_MOTIONS).map(([k, m]) => [k, m.label]), 'data-motion');
-    fill(player.ui.borderGrid,
-        Object.entries(BORDER_PRESETS).map(([k, b]) => [k, b.label]), 'data-border');
-    fill(player.ui.rainGrid,
-        Object.entries(RAIN_PRESETS).map(([k, r]) => [k, r.label]), 'data-rain');
+    // The grids (sets, looks, stickers, rain, frames) are built by
+    // FilterPanel when the panel is bound, from the same tables the layers use.
 
     player.videoFilters = new VideoFilters(player);
 

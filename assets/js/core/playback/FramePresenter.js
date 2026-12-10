@@ -32,6 +32,15 @@ export function presentPlayerFrame(player, source, { clear = false } = {}) {
 
     if (clear) ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    // Someone (the effects panel's previews) wants this frame as decoded,
+    // before any effect is baked onto it. Handed over synchronously, while
+    // the source is still valid; one-shot.
+    if (player.frameSnapshotRequests?.length) {
+        for (const take of player.frameSnapshotRequests.splice(0)) {
+            try { take(source); } catch (e) { Logger.warn('Frame snapshot error:', e); }
+        }
+    }
+
     if (player.videoFilters) {
         player.videoFilters.drawFrame(ctx, source, canvas.width, canvas.height);
     } else {
