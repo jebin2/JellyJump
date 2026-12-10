@@ -19,8 +19,9 @@
  * The detector (FaceTracker, processing/vision) is loaded the first time a
  * prop is picked: about 15 MB, once, then cached by the browser.
  */
-import { FACE_PROPS, FACE_SLOTS, sprite } from './FaceArt.js';
+import { FACE_PROPS, FACE_PRESETS, FACE_SLOTS, preloadFaceProps, sprite } from './FaceArt.js';
 import { FaceTracks, poseFromFace } from './FaceGeometry.js';
+import { onEffectImage } from '../../shared/utils/EffectImages.js';
 import { Logger } from '../../shared/utils/Logger.js';
 
 /** Drawn back to front: cheeks and noses, then eyes, then hats. */
@@ -54,6 +55,9 @@ export class FaceLayer {
         this._loading = null;
         this._draw = (/** @type {any} */ canvas, /** @type {CanvasRenderingContext2D} */ ctx) => this.drawLive(canvas, ctx);
         this._tap = (/** @type {CanvasImageSource} */ source) => this.observe(source);
+        this._unsubArt = onEffectImage(() => {
+            if (this.isActive()) this.player.redraw?.();
+        });
         player.addRenderCallback?.(this._draw);
     }
 
@@ -64,6 +68,18 @@ export class FaceLayer {
         if (!(slot in FACE_SLOTS)) return;
         const prop = key ? FACE_PROPS[key] : null;
         this.props[/** @type {FaceSlot} */ (slot)] = prop && prop.slot === slot ? key : null;
+        this._sync();
+    }
+
+    /** Apply one of the curated 1-tap Face AR presets cleanly. @param {string} key */
+    applyPreset(key) {
+        const preset = FACE_PRESETS[/** @type {keyof typeof FACE_PRESETS} */ (key)];
+        if (!preset) return;
+        this.props = {
+            head: preset.head && FACE_PROPS[preset.head] ? preset.head : null,
+            eyes: preset.eyes && FACE_PROPS[preset.eyes] ? preset.eyes : null,
+            face: preset.face && FACE_PROPS[preset.face] ? preset.face : null,
+        };
         this._sync();
     }
 
@@ -168,7 +184,10 @@ export class FaceLayer {
      */
     async prepare(source, timeMs) {
         if (!this.isActive()) return;
+        const activeKeys = /** @type {string[]} */ (Object.values(this.props).filter(Boolean));
+        const assetsWait = preloadFaceProps(activeKeys);
         const tracker = this.tracker || await this.ensureTracker();
+        if (assetsWait) await assetsWait;
         if (!tracker) return;
         const faces = await tracker.detect(source);
         this.still.update(faces, timeMs);
@@ -223,15 +242,18 @@ export class FaceLayer {
             ctx.rotate(pose.roll);
             ctx.scale(pose.scale, pose.scale);
             /** @type {import('./FaceArt.js').PropKit['put']} */
-            const put = (key, x, y, w, { rot = 0, alpha: a = 1, flip = false, h = w } = {}) => {
-                const img = sprite(key, Math.max(w, h) * pose.scale);
+            const put = (key, x, y, w, { rot = 0, alpha: a = 1, flip = false, h, sx = 1, blend } = {}) => {
+                const img = sprite(key);
                 if (!img) return;
+                const drawH = h ?? (img.naturalWidth ? w * (img.naturalHeight / img.naturalWidth) : w);
                 ctx.save();
                 ctx.translate(x, y);
                 if (rot) ctx.rotate(rot);
-                if (flip) ctx.scale(-1, 1);
+                if (flip || sx !== 1) ctx.scale((flip ? -1 : 1) * sx, 1);
+                if (blend) ctx.globalCompositeOperation = blend;
                 ctx.globalAlpha = alpha * a;
-                ctx.drawImage(img, -w / 2, -h / 2, w, h);
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(img, -w / 2, -drawH / 2, w, drawH);
                 ctx.restore();
             };
             const kit = { put, t, nose: pose.nose, mouth: pose.mouth, seed: id * 1.37 };
@@ -243,6 +265,7 @@ export class FaceLayer {
     }
 
     destroy() {
+        this._unsubArt?.();
         this.player.removeRenderCallback?.(this._draw);
         const taps = this.player.frameTaps || [];
         const at = taps.indexOf(this._tap);

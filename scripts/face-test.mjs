@@ -5,6 +5,9 @@
  *
  *   node scripts/face-test.mjs
  */
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 let pass = 0, fail = 0;
 const check = (ok, label) => {
     if (ok) { pass++; console.log(`  PASS  ${label}`); }
@@ -13,7 +16,7 @@ const check = (ok, label) => {
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
 const { poseFromFace, toLocal, toPicture, FaceTracks, UNIT } = await import('../assets/js/ui/player/FaceGeometry.js');
-const { FACE_PROPS, FACE_SLOTS } = await import('../assets/js/ui/player/FaceArt.js');
+const { FACE_PROPS, FACE_PRESETS, FACE_SLOTS, FACE_ART_URLS } = await import('../assets/js/ui/player/FaceArt.js');
 
 /** A face with its eyes at (x ± d/2, y), turned by `roll`, in fractions of a W x H picture. */
 const W = 1280, H = 720;
@@ -116,6 +119,21 @@ console.log('\nthe props');
     const head = [];
     FACE_PROPS.crown.draw({ put: (k, x, y, w) => head.push({ y, w }), t: 0, nose: { x: 0, y: 55 }, mouth: { x: 0, y: 105 }, seed: 0 });
     check(head[0].y < -150, 'the crown is above the eyes, on the head');
+
+    const publicDir = resolve(import.meta.dirname, '../public');
+    const missing = Object.values(FACE_ART_URLS).filter(u => !existsSync(resolve(publicDir, u)));
+    check(missing.length === 0 && Object.keys(FACE_ART_URLS).length >= 25,
+        `all ${Object.keys(FACE_ART_URLS).length} studio Face AR WebP assets exist under public/ (missing: ${missing.length})`);
+
+    const iconsOk = Object.values(FACE_PROPS).every(p => !!FACE_ART_URLS[p.icon] && p.assets.every(a => !!FACE_ART_URLS[a]));
+    check(iconsOk, `every prop icon and asset resolves to a registered studio WebP (${Object.keys(FACE_PROPS).length} props)`);
+
+    const presetsOk = Object.values(FACE_PRESETS).every(pr =>
+        (!pr.head || FACE_PROPS[pr.head]?.slot === 'head')
+        && (!pr.eyes || FACE_PROPS[pr.eyes]?.slot === 'eyes')
+        && (!pr.face || FACE_PROPS[pr.face]?.slot === 'face'));
+    check(presetsOk && Object.keys(FACE_PRESETS).length === 6,
+        `all ${Object.keys(FACE_PRESETS).length} one-tap Face AR presets match their slots`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

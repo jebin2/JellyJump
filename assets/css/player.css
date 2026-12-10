@@ -3413,22 +3413,22 @@ body.fullscreen-active {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    padding: 6px 2px 4px;
-    border: 2px solid transparent;
+    gap: 3px;
+    padding: 6px 3px 5px;
+    border: 1px solid var(--border-dark);
     border-radius: 6px;
-    background: var(--bg-tertiary);
+    background: var(--bg-primary);
     color: var(--text-secondary);
     font: inherit;
     font-size: 10px;
     cursor: pointer;
-    transition: border-color var(--transition-normal), background var(--transition-normal);
+    transition: border-color var(--transition-normal), background var(--transition-normal), transform 0.1s ease;
 }
 
 .fx-face-btn img,
 .fx-face-btn .fx-face-none {
-    width: 40px;
-    height: 40px;
+    width: 46px;
+    height: 46px;
     object-fit: contain;
     pointer-events: none;
 }

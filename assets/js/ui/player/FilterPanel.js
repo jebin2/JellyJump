@@ -22,8 +22,8 @@ import { DESIGNER_PACKS, STICKER_ART, ART, artPreviewUrl } from './DecorationArt
 import { onEffectImage } from '../../shared/utils/EffectImages.js';
 import { GRADES, SIGNATURE_LOOKS, CREATIVE_FX_ORDER, ensureGradeFilter, gradeMatrix, gradeCurve } from './VideoFilters.js';
 import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
-import { emojiImageUrl, emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
-import { FACE_PROPS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
+import { emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
+import { FACE_PROPS, FACE_PRESETS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
 import { syncPlayerFilterSliders, updatePlayerFiltersButtonState } from './PlayerPanels.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { html, trusted } from '../../shared/utils/html.js';
@@ -78,6 +78,7 @@ export function setupFilterPanel(player) {
         motionGrid: $('#mb-motion-grid'),
         rainVibeGrid: $('#mb-rain-vibe-grid'),
         rainArtGrid: $('#mb-rain-art-grid'),
+        facePresets: $('#mb-face-presets'),
         faceSlots: $('#mb-face-slots'),
         faceStatus: $('#mb-face-status'),
         rainCustom: $('#mb-rain-custom'),
@@ -177,7 +178,11 @@ export function setupFilterPanel(player) {
             html`<button type="button" class="fx-art-btn" data-rain-glyph="${k}" title="${ART[k].label}">
                 <img alt="${ART[k].label}" src="${artPreviewUrl(k)}" loading="lazy" draggable="false"></button>`).join('');
     }
-    /** The face props by slot. An emoji prop shows the emoji's picture in the chosen look. */
+    if (ui.facePresets) {
+        ui.facePresets.innerHTML = Object.entries(FACE_PRESETS).map(([k, p]) =>
+            html`<button type="button" class="filter-preset-btn" data-face-preset="${k}">${p.label}</button>`).join('');
+    }
+    /** The studio AR face props by slot. */
     const renderFaceGrid = () => {
         if (!ui.faceSlots) return;
         ui.faceSlots.innerHTML = Object.entries(FACE_SLOTS).map(([slot, s]) => {
@@ -185,7 +190,7 @@ export function setupFilterPanel(player) {
                 <span class="fx-face-none" aria-hidden="true">∅</span><span>None</span></button>`;
             const props = Object.entries(FACE_PROPS).filter(([, p]) => p.slot === slot).map(([k, p]) =>
                 html`<button type="button" class="fx-face-btn" data-face-slot="${slot}" data-face-prop="${k}" title="${p.label}">
-                    <img alt="" src="${emojiImageUrl(p.icon, 96) || propPreviewUrl(p.icon, 96)}" draggable="false"><span>${p.label}</span></button>`);
+                    <img alt="" src="${propPreviewUrl(p.icon)}" loading="lazy" draggable="false"><span>${p.label}</span></button>`);
             return String(html`<span class="filter-presets-label">${s.label}</span><div class="fx-face-grid">${none}${props}</div>`);
         }).join('');
     };
@@ -486,6 +491,11 @@ export function setupFilterPanel(player) {
             el.classList.toggle('fx-auto-pick', el.dataset.rainStyle === autoPick);
         }
         toggleAll('[data-border]', 'border', is(deco.border));
+        toggleAll('[data-face-preset]', 'facePreset', k => {
+            const fp = FACE_PRESETS[k];
+            const cur = player.faces?.props;
+            return !!(fp && cur && cur.head === fp.head && cur.eyes === fp.eyes && cur.face === fp.face);
+        });
         for (const el of panel.querySelectorAll('[data-face-prop]')) {
             const current = player.faces?.props[/** @type {'head'|'eyes'|'face'} */ (el.dataset.faceSlot)] ?? null;
             el.classList.toggle('active', el.dataset.faceProp === 'none' ? !current : el.dataset.faceProp === current);
@@ -650,6 +660,13 @@ export function setupFilterPanel(player) {
             player.stickers?.addEmoji(d.sticker);
         } else if (d.motion) {
             player.stickers?.setMotion(d.motion);
+        } else if (d.facePreset) {
+            const faces = player.faces;
+            const fp = FACE_PRESETS[d.facePreset];
+            const cur = faces?.props;
+            const same = !!(fp && cur && cur.head === fp.head && cur.eyes === fp.eyes && cur.face === fp.face);
+            if (same) faces?.clear();
+            else faces?.applyPreset(d.facePreset);
         } else if (d.faceProp && d.faceSlot) {
             const faces = player.faces;
             const current = faces?.props[/** @type {'head'|'eyes'|'face'} */ (d.faceSlot)];
