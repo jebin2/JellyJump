@@ -176,9 +176,13 @@ export class FaceLayer {
         }
         tracker.detect(source).then((faces) => {
             if (!this.isActive()) return;
-            this.live.update(faces, performance.now());
-            if (faces.length !== this.facesFound) {
-                this.facesFound = faces.length;
+            const now = performance.now();
+            this.live.update(faces, now);
+            // Report tracked (held) faces rather than raw per-frame hits so a
+            // single blurred frame never flickers the status between 1 and 0.
+            const count = this.live.current(now).length;
+            if (count !== this.facesFound) {
+                this.facesFound = count;
                 this.onStatus?.();
             }
             // Paused, nothing else will draw them.

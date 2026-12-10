@@ -447,18 +447,18 @@ export function setupFilterPanel(player) {
     };
     if (player.stickers) player.stickers.onChange = () => refresh();
 
-    /** One line under the Face tab: loading, nothing found, or how many faces. */
+    /** One steady status slot under the Face tab: loading, looking, or how many faces. */
     const renderFaceStatus = () => {
         const faces = player.faces;
         if (!ui.faceStatus || !faces) return;
-        let text = 'Pick a prop and it follows every face in the video. Best when faces are big and facing the camera.';
+        let text = 'Pick a preset or mix props below — they follow every face in the video.';
         let tone = '';
         if (player.capabilities && !player.capabilities.canvasFrames) {
-            text = 'Face props cannot see inside an embedded video like YouTube. They work on files, links and the camera.';
+            text = 'Face props cannot see inside an embedded video like YouTube.';
             tone = 'is-warn';
         } else if (faces.isActive()) {
             if (faces.status === 'loading') {
-                text = 'Getting the face finder ready… (about 15 MB, first time only)';
+                text = 'Getting the face finder ready… (first time only)';
                 tone = 'is-busy';
             } else if (faces.status === 'failed') {
                 text = 'Face finding could not start on this device.';
@@ -467,7 +467,7 @@ export function setupFilterPanel(player) {
                 text = `✓ Following ${faces.facesFound} face${faces.facesFound === 1 ? '' : 's'}`;
                 tone = 'is-busy';
             } else if (faces.status === 'ready') {
-                text = 'No face in this frame yet. Faces need to be fairly big and facing the camera.';
+                text = 'Looking for a face in this frame…';
             }
         }
         ui.faceStatus.textContent = text;

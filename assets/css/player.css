@@ -3464,6 +3464,12 @@ body.fullscreen-active {
     color: var(--accent-primary);
 }
 
+.jellyjump-filter-panel .fx-face-status {
+    min-height: 2.9em;
+    display: flex;
+    align-items: center;
+}
+
 .jellyjump-filter-panel .fx-face-status.is-busy {
     color: var(--accent-primary);
 }
