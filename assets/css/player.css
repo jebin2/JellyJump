@@ -2831,6 +2831,34 @@ body.fullscreen-active {
     letter-spacing: 0;
 }
 
+.fx-look-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.fx-compare-btn {
+    flex: none;
+    padding: 3px 8px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    user-select: none;
+    touch-action: none;
+}
+
+.fx-compare-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.fx-compare-btn.is-comparing {
+    background: var(--accent-primary);
+    border-color: var(--accent-primary);
+    color: #000;
+}
+
 /* --- Preview tiles (looks, FX, frames) ------------------------------ */
 .fx-tile-grid {
     display: grid;

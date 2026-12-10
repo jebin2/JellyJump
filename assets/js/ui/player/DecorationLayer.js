@@ -132,12 +132,16 @@ export const BORDER_PRESETS = {
     neon: { label: '⚡ Neon Pulse', kind: 'neon', palette: [190, 315, 265] },
 };
 
-/** Finishing light, laid over the picture beneath everything else. */
+/** Finishing light & optical film textures, laid over the picture beneath stickers/frames. */
 export const FINISHES = {
+    promist:  { label: '✨ Pro-Mist' },
+    flare:    { label: '☀️ Sun Flare' },
+    dust:     { label: '📽️ 16mm Dust' },
+    vhs:      { label: '📺 VHS Scan' },
+    leak:     { label: '🌅 Light Leak' },
+    grain:    { label: '🎞️ 35mm Grain' },
     vignette: { label: '🌑 Vignette' },
-    leak: { label: '🌅 Light leak' },
-    grain: { label: '🎞️ Film grain' },
-    glow: { label: '💗 Rosy glow' },
+    glow:     { label: '💗 Rosy Bloom' },
 };
 
 export const CAPTION_STYLES = {
@@ -206,6 +210,8 @@ export class DecorationLayer {
         this.captionStyle = 'script';
         /** @type {Set<string>} keys of FINISHES */
         this.finishes = new Set();
+        /** Temporarily hides finishes while holding "Compare" in the Looks tab. */
+        this.finishesBypass = false;
 
         this._back = this.drawBehind.bind(this);
         this._front = this.drawFront.bind(this);
@@ -283,6 +289,20 @@ export class DecorationLayer {
         const want = on ?? !this.finishes.has(name);
         if (want) this.finishes.add(name); else this.finishes.delete(name);
         this._repaint();
+    }
+
+    /** Replace the active finish set in one repaint (used by 1-tap Signature Looks). @param {string[]} list */
+    setFinishes(list) {
+        this.finishes = new Set((list || []).filter(f => FINISHES[f]));
+        this._repaint();
+    }
+
+    /** Temporarily hide finishes while holding "Compare". @param {boolean} on */
+    setFinishesBypass(on) {
+        const next = !!on;
+        if (next === this.finishesBypass) return;
+        this.finishesBypass = next;
+        this.player.redraw?.();
     }
 
     isActive() { return !!(this.border || this.rain || this.caption.trim() || this.finishes.size); }
@@ -373,7 +393,7 @@ export class DecorationLayer {
     // --- passes ----------------------------------------------------------
 
     drawBehind(canvas, ctx, timeMs) {
-        if (this.finishes.size) this.drawFinishes(canvas, ctx, timeMs);
+        if (this.finishes.size && !this.finishesBypass) this.drawFinishes(canvas, ctx, timeMs);
         if (this.rain) this.drawRain(canvas, ctx, timeMs);
     }
 
@@ -557,61 +577,170 @@ export class DecorationLayer {
         const t = this._clock(timeMs);
         const { width: W, height: H } = canvas;
         ctx.save();
-        if (this.finishes.has('glow')) {
-            ctx.save();
-            ctx.globalCompositeOperation = 'screen';
-            ctx.globalAlpha = 0.55;
-            ctx.translate(W / 2, H / 2);
-            ctx.scale(W / 2, H / 2);
-            const g = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 1.15);
-            g.addColorStop(0, 'rgba(255,170,200,0)');
-            g.addColorStop(1, 'rgba(255,150,195,0.8)');
+        if (this.finishes.has('promist')) this._finishProMist(ctx, W, H);
+        if (this.finishes.has('flare')) this._finishFlare(ctx, W, H, t);
+        if (this.finishes.has('glow')) this._finishGlow(ctx, W, H);
+        if (this.finishes.has('leak')) this._finishLeak(ctx, W, H, t);
+        if (this.finishes.has('vhs')) this._finishVhs(ctx, W, H, t);
+        if (this.finishes.has('dust')) this._finishDust(ctx, W, H, t);
+        if (this.finishes.has('vignette')) this._finishVignette(ctx, W, H);
+        if (this.finishes.has('grain')) this._finishGrain(ctx, W, H, t);
+        ctx.restore();
+    }
+
+    /** Tiffen Black Pro-Mist style warm diffusion veil & highlight lift. @private */
+    _finishProMist(ctx, W, H) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const veil = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+        veil.addColorStop(0, 'rgba(255,244,228,0.16)');
+        veil.addColorStop(0.55, 'rgba(255,226,204,0.11)');
+        veil.addColorStop(1, 'rgba(220,195,225,0.06)');
+        ctx.fillStyle = veil;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+    }
+
+    /** Drifting anamorphic cinema sun-flare streak & subtle lens ghost rings. @private */
+    _finishFlare(ctx, W, H, t) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const cx = W * (0.24 + Math.sin(t * 0.28) * 0.14);
+        const cy = H * (0.26 + Math.cos(t * 0.21) * 0.08);
+        const streakH = H * 0.18;
+        // Horizontal anamorphic streak.
+        const streak = ctx.createLinearGradient(0, cy - streakH / 2, 0, cy + streakH / 2);
+        streak.addColorStop(0, 'rgba(255,190,100,0)');
+        streak.addColorStop(0.45, 'rgba(255,210,130,0.22)');
+        streak.addColorStop(0.5, 'rgba(255,245,215,0.44)');
+        streak.addColorStop(0.55, 'rgba(255,195,115,0.22)');
+        streak.addColorStop(1, 'rgba(255,190,100,0)');
+        ctx.fillStyle = streak;
+        ctx.fillRect(0, cy - streakH / 2, W, streakH);
+        // Core sun orb + opposite axis ghost orb.
+        const orbs = [
+            { x: cx, y: cy, r: W * 0.22, c0: 'rgba(255,235,180,0.45)', c1: 'rgba(255,150,70,0.14)' },
+            { x: W - cx * 0.85, y: H - cy * 0.85, r: W * 0.09, c0: 'rgba(130,220,255,0.20)', c1: 'rgba(180,120,255,0.08)' },
+        ];
+        for (const o of orbs) {
+            const g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+            g.addColorStop(0, o.c0);
+            g.addColorStop(0.5, o.c1);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
             ctx.fillStyle = g;
-            ctx.fillRect(-1, -1, 2, 2);
-            ctx.restore();
+            ctx.fillRect(o.x - o.r, o.y - o.r, o.r * 2, o.r * 2);
         }
-        if (this.finishes.has('leak')) {
-            ctx.globalCompositeOperation = 'screen';
-            const leaks = [
-                { x: -0.05 + Math.sin(t * 0.21) * 0.06, y: 0.25 + Math.sin(t * 0.13) * 0.2, c: '255,120,40', r: 0.55 },
-                { x: 1.05 + Math.sin(t * 0.17 + 2) * 0.06, y: 0.8 + Math.cos(t * 0.11) * 0.15, c: '255,60,120', r: 0.5 },
-            ];
-            for (const l of leaks) {
-                const g = ctx.createRadialGradient(l.x * W, l.y * H, 0, l.x * W, l.y * H, l.r * W);
-                g.addColorStop(0, `rgba(${l.c},0.55)`);
-                g.addColorStop(0.5, `rgba(${l.c},0.18)`);
-                g.addColorStop(1, `rgba(${l.c},0)`);
-                ctx.fillStyle = g;
-                ctx.fillRect(0, 0, W, H);
-            }
-            ctx.globalCompositeOperation = 'source-over';
-        }
-        if (this.finishes.has('vignette')) {
-            ctx.save();
-            ctx.translate(W / 2, H / 2);
-            ctx.scale(W / 2, H / 2);
-            const g = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 1.1);
-            g.addColorStop(0, 'rgba(0,0,0,0)');
-            g.addColorStop(1, 'rgba(0,0,0,0.6)');
+        ctx.restore();
+    }
+
+    /** Soft romantic rosy edge bloom. @private */
+    _finishGlow(ctx, W, H) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.5;
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(W / 2, H / 2);
+        const g = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 1.15);
+        g.addColorStop(0, 'rgba(255,170,200,0)');
+        g.addColorStop(1, 'rgba(255,150,195,0.78)');
+        ctx.fillStyle = g;
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+    }
+
+    /** Organic 35mm analog warm light leak drifting gently. @private */
+    _finishLeak(ctx, W, H, t) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const leaks = [
+            { x: -0.04 + Math.sin(t * 0.21) * 0.06, y: 0.25 + Math.sin(t * 0.13) * 0.2, c: '255,120,40', r: 0.55 },
+            { x: 1.04 + Math.sin(t * 0.17 + 2) * 0.06, y: 0.8 + Math.cos(t * 0.11) * 0.15, c: '255,60,120', r: 0.5 },
+        ];
+        for (const l of leaks) {
+            const g = ctx.createRadialGradient(l.x * W, l.y * H, 0, l.x * W, l.y * H, l.r * W);
+            g.addColorStop(0, `rgba(${l.c},0.52)`);
+            g.addColorStop(0.5, `rgba(${l.c},0.16)`);
+            g.addColorStop(1, `rgba(${l.c},0)`);
             ctx.fillStyle = g;
-            ctx.fillRect(-1, -1, 2, 2);
-            ctx.restore();
+            ctx.fillRect(0, 0, W, H);
         }
-        if (this.finishes.has('grain')) {
-            const tile = this._grainTile();
-            if (tile) {
-                const frame = Math.floor(t * 24);
-                const ox = Math.floor(hash01(frame, 30) * 256), oy = Math.floor(hash01(frame, 31) * 256);
-                const pattern = ctx.createPattern(tile, 'repeat');
-                if (pattern) {
-                    ctx.globalCompositeOperation = 'overlay';
-                    ctx.globalAlpha = 0.32;
-                    ctx.translate(-ox, -oy);
-                    ctx.fillStyle = pattern;
-                    ctx.fillRect(ox, oy, W, H);
-                }
-            }
+        ctx.restore();
+    }
+
+    /** Subtle analog VHS scanlines + slow rolling tape tracking shimmer. @private */
+    _finishVhs(ctx, W, H, t) {
+        ctx.save();
+        const step = Math.max(3, Math.round(H / 180));
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        for (let y = 0; y < H; y += step * 2) ctx.fillRect(0, y, W, step);
+        // Rolling horizontal tape tracking band.
+        const bandY = ((t * 0.18) % 1.25 - 0.12) * H;
+        const bandH = H * 0.065;
+        const g = ctx.createLinearGradient(0, bandY, 0, bandY + bandH);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(0.5, 'rgba(235,245,255,0.16)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, bandY, W, bandH);
+        ctx.restore();
+    }
+
+    /** Authentic 16mm flickering dust specks, micro-hairs and faint emulsion scratches. @private */
+    _finishDust(ctx, W, H, t) {
+        const frame = Math.floor(t * 16);
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        // Subtle vertical scratch appearing on ~35% of frames.
+        if (hash01(frame, 70) < 0.35) {
+            const sx = hash01(frame, 71) * W;
+            ctx.strokeStyle = `rgba(255,248,235,${0.12 + hash01(frame, 72) * 0.16})`;
+            ctx.lineWidth = Math.max(1, W * 0.0009);
+            ctx.beginPath();
+            ctx.moveTo(sx, 0);
+            ctx.lineTo(sx + (hash01(frame, 73) - 0.5) * W * 0.008, H);
+            ctx.stroke();
         }
+        // Fine dust specks and micro-fibers.
+        for (let i = 0; i < 14; i++) {
+            const seed = frame * 31 + i;
+            const x = hash01(seed, 74) * W;
+            const y = hash01(seed, 75) * H;
+            const r = (0.0008 + hash01(seed, 76) * 0.0022) * W;
+            ctx.fillStyle = `rgba(255,250,240,${0.18 + hash01(seed, 77) * 0.38})`;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, TAU);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    /** Natural cinema lens vignette. @private */
+    _finishVignette(ctx, W, H) {
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(W / 2, H / 2);
+        const g = ctx.createRadialGradient(0, 0, 0.5, 0, 0, 1.1);
+        g.addColorStop(0, 'rgba(0,0,0,0)');
+        g.addColorStop(1, 'rgba(0,0,0,0.58)');
+        ctx.fillStyle = g;
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+    }
+
+    /** Organic 24fps 35mm film grain. @private */
+    _finishGrain(ctx, W, H, t) {
+        const tile = this._grainTile();
+        if (!tile) return;
+        const frame = Math.floor(t * 24);
+        const ox = Math.floor(hash01(frame, 30) * 256), oy = Math.floor(hash01(frame, 31) * 256);
+        const pattern = ctx.createPattern(tile, 'repeat');
+        if (!pattern) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'overlay';
+        ctx.globalAlpha = 0.28;
+        ctx.translate(-ox, -oy);
+        ctx.fillStyle = pattern;
+        ctx.fillRect(ox, oy, W, H);
         ctx.restore();
     }
 
