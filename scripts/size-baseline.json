@@ -1,19 +1,19 @@
 {
   "totals": {
     "firstPaintJs": {
-      "dashboard": 8107,
-      "player": 12005,
-      "embed": 7928,
-      "watch": 10314
+      "dashboard": 7928,
+      "player": 11821,
+      "embed": 7752,
+      "watch": 10085
     },
     "css": {
       "dashboard": 4995,
-      "player": 19467,
-      "embed": 9918,
+      "player": 21130,
+      "embed": 11484,
       "watch": 2879
     },
-    "lazyBudgeted": 262524,
-    "allJs": 2138387,
+    "lazyBudgeted": 478308,
+    "allJs": 2355798,
     "duplicates": 0
   }
 }
