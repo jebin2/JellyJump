@@ -7,7 +7,9 @@ import { losslessTrim as losslessTrimMedia } from './trim/TrimService.js';
 import { reverseVideo as reverseProcessedVideo, changeVideoSpeed as changeProcessedVideoSpeed } from './speed/SpeedService.js';
 import {
     extractTrackStreamCopy as extractProcessedTrackStreamCopy,
-    extractTrackWithSpeed as extractProcessedTrackWithSpeed
+    extractTrackWithSpeed as extractProcessedTrackWithSpeed,
+    extractAudioEncoded as extractProcessedAudioEncoded,
+    extractVideoPreset as extractProcessedVideoPreset
 } from './tracks/TrackExtractionService.js';
 import { createSlideshowVideo as createSlideshowVideoMedia } from './slideshow/SlideshowService.js';
 import { merge as mergeVideosMedia } from './merge/MergeService.js';
@@ -128,18 +130,33 @@ export class MediaProcessor {
      * @param {string} options.trackType - 'video' or 'audio'
      * @param {string} options.format - 'mp4' (video) or 'm4a'/'mp3' (audio)
      * @param {number} [options.speed=1] - Playback speed multiplier (0.25 to 2)
+     * @param {number|null} [options.bitrate] - audio only: re-encode to AAC stereo
+     *   at this many bits per second (the tool's presets); null copies the track as is
      * @param {Function} [options.onProgress]
      * @returns {Promise<Blob>}
      */
-    static async extractTrack({ source, trackIndex, trackType, format, speed = 1, onProgress, signal }) {
+    static async extractTrack({ source, trackIndex, trackType, format, speed = 1, bitrate = null, onProgress, signal }) {
         // Clamp speed to valid range
         const clampedSpeed = Math.max(0.25, Math.min(2, speed));
 
+        if (clampedSpeed === 1 && trackType === 'audio' && bitrate) {
+            return extractProcessedAudioEncoded({ source, trackIndex, bitrate, onProgress, signal });
+        }
         if (clampedSpeed === 1) {
             return this._extractTrackStreamCopy({ source, trackIndex, trackType, format, onProgress, signal });
         } else {
-            return this._extractTrackWithSpeed({ source, trackIndex, trackType, format, speed: clampedSpeed, onProgress, signal });
+            return this._extractTrackWithSpeed({ source, trackIndex, trackType, format, speed: clampedSpeed, bitrate: bitrate ?? undefined, onProgress, signal });
         }
+    }
+
+    /**
+     * A video track as a whole, playable file by one of the tracks tool's
+     * video presets (Best, Small, High): see processing/tracks/VideoPresets.js.
+     * Stays on this thread: the file it writes to is a handle from this page.
+     * @param {Parameters<typeof extractProcessedVideoPreset>[0]} options
+     */
+    static async extractVideoPreset(options) {
+        return extractProcessedVideoPreset(options);
     }
 
     /**
@@ -167,8 +184,8 @@ export class MediaProcessor {
      * Extract track with speed adjustment (requires re-encoding)
      * @private
      */
-    static async _extractTrackWithSpeed({ source, trackIndex, trackType, format, speed, onProgress, signal }) {
-        return extractProcessedTrackWithSpeed({ source, trackIndex, trackType, format, speed, onProgress, signal });
+    static async _extractTrackWithSpeed({ source, trackIndex, trackType, format, speed, bitrate, onProgress, signal }) {
+        return extractProcessedTrackWithSpeed({ source, trackIndex, trackType, format, speed, bitrate, onProgress, signal });
     }
 
 

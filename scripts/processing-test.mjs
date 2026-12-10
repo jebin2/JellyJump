@@ -119,6 +119,77 @@ async function run(page, origin) {
     r = await step(page, origin, 'video track', `return meta(await MP.extractTrack({ source: fixture, trackIndex: 0, trackType: 'video', format: 'mp4' }));`);
     if (r) check(r.video === 1 && r.audio === 0, `a video track extracts without the audio (${r.video}v ${r.audio}a)`);
 
+    console.log('\naudio presets (Best: AAC stereo)');
+    // A second of 5.1 and of 7.1 with a tone in the centre only, which is
+    // where a film's dialogue is: it has to come out on both sides.
+    const encodeCentre = (channels) => `
+        const rate = 48000, frames = rate, bytes = 2, channels = ${channels};
+        const buf = new ArrayBuffer(44 + frames * channels * bytes), v = new DataView(buf);
+        const ascii = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
+        ascii(0, 'RIFF'); v.setUint32(4, 36 + frames * channels * bytes, true); ascii(8, 'WAVEfmt ');
+        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ${channels}, true);
+        v.setUint32(24, rate, true); v.setUint32(28, rate * ${channels} * bytes, true);
+        v.setUint16(32, ${channels} * bytes, true); v.setUint16(34, 16, true);
+        ascii(36, 'data'); v.setUint32(40, frames * ${channels} * bytes, true);
+        for (let f = 0; f < frames; f++) {
+            const centre = Math.round(0.5 * 32767 * Math.sin(2 * Math.PI * 440 * f / rate));
+            v.setInt16(44 + (f * ${channels} + 2) * bytes, centre, true);
+        }
+        const wav = new Blob([buf], { type: 'audio/wav' });
+        const out = await MP.extractTrack({ source: wav, trackIndex: 0, trackType: 'audio', format: 'm4a', bitrate: 192000 });
+        const m = await MP.getMetadata(out);
+        const decoded = await new OfflineAudioContext(2, rate, rate).decodeAudioData(await out.arrayBuffer());
+        const rms = (ch) => { const d = decoded.getChannelData(ch); let s = 0; for (const x of d) s += x * x; return Math.sqrt(s / d.length); };
+        return { ...(await meta(out)), channels: m.audioTracks?.[0]?.channels, codec: m.audioTracks?.[0]?.codec,
+            left: +rms(0).toFixed(3), right: +rms(Math.min(1, decoded.numberOfChannels - 1)).toFixed(3), decodedChannels: decoded.numberOfChannels };`;
+    for (const [channels, name] of [[6, '5.1'], [8, '7.1']]) {
+        r = await step(page, origin, `${name} to stereo`, encodeCentre(channels));
+        if (r) {
+            check(r.audio === 1 && r.video === 0 && r.codec === 'aac' && r.channels === 2,
+                `${name} comes out as one stereo AAC track (${r.audio}a ${r.codec} ${r.channels}ch)`);
+            check(near(r.duration, 1, 0.2), `as long as it went in (${r.duration}s)`);
+            // A 0.5 sine is 0.354 RMS; -3 dB into each side and -3 dB of trim is about 0.177.
+            check(r.left > 0.12 && r.right > 0.12 && Math.abs(r.left - r.right) < 0.02,
+                `the centre is heard on both sides, equally (L ${r.left}, R ${r.right} RMS)`);
+        }
+    }
+    r = await step(page, origin, 'stereo preset', `
+        const out = await MP.extractTrack({ source: fixture, trackIndex: 0, trackType: 'audio', format: 'm4a', bitrate: 128000 });
+        const m = await MP.getMetadata(out);
+        return { ...(await meta(out)), codec: m.audioTracks?.[0]?.codec };`);
+    if (r) check(r.audio === 1 && r.video === 0 && r.codec === 'aac' && near(r.duration, src.duration),
+        `a video's own audio encodes to AAC on its own, the whole length (${r.codec}, ${r.duration}s of ${src.duration}s)`);
+
+    console.log('\nvideo presets (Best: H.264 + AAC .mp4)');
+    // The fixture is VP9 + Opus: Best has to make it H.264 + AAC, which plays everywhere.
+    r = await step(page, origin, 'video best', `
+        const { blob, plan } = await MP.extractVideoPreset({ source: fixture, trackIndex: 0, presetId: 'best' });
+        const m = await MP.getMetadata(blob);
+        return { ...(await meta(blob)), plan, vcodec: m.videoTracks?.[0]?.codec, acodec: m.audioTracks?.[0]?.codec, achannels: m.audioTracks?.[0]?.channels };`);
+    if (r) {
+        check(r.plan.mode === 'encode' && r.vcodec === 'avc' && r.acodec === 'aac' && r.achannels === 2,
+            `VP9 + Opus becomes H.264 + stereo AAC (${r.plan.mode}: ${r.vcodec} + ${r.acodec} ${r.achannels}ch)`);
+        check(r.video === 1 && r.audio === 1 && near(r.duration, src.duration), `one of each, the whole length (${r.video}v ${r.audio}a, ${r.duration}s)`);
+    }
+    r = await step(page, origin, 'video small to a file', `
+        // Written to a file as a download is, not into memory.
+        const root = await navigator.storage.getDirectory();
+        const handle = await root.getFileHandle('preset-test.mp4', { create: true });
+        const { blob, plan } = await MP.extractVideoPreset({ source: fixture, trackIndex: 0, presetId: 'small', writable: await handle.createWritable() });
+        const file = await handle.getFile();
+        const out = { ...(await meta(file)), plan, blob: !!blob };
+        await root.removeEntry('preset-test.mp4');
+        return out;`);
+    if (r) {
+        check(!r.blob && r.size > 1000 && r.video === 1 && r.audio === 1 && near(r.duration, src.duration),
+            `streamed to a file, nothing held in memory, and it plays (${r.size} bytes, ${r.duration}s)`);
+        check(r.plan.audioBitrate === 128000, `Small makes the audio 128k (${r.plan.audioBitrate})`);
+    }
+    r = await step(page, origin, 'video raw', `
+        const { plan } = await MP.extractVideoPreset({ source: fixture, trackIndex: 0, presetId: 'raw' });
+        return { plan };`);
+    if (r) check(r.plan.mode === 'raw', `Raw is planned as the track alone (${r.plan.mode})`);
+
     console.log('\nGIF, slideshow, HLS');
     r = await step(page, origin, 'gif', `
         const gif = await MP.createGif({ input: fixture, startTime: 0.5, duration: 1, fps: 5, width: 80, height: 60, quality: 70 });
