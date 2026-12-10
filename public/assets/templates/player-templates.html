@@ -188,17 +188,59 @@
             <button class="jellyjump-close-btn" aria-label="Close">×</button>
         </div>
         <div class="fx-tabs" role="tablist">
-            <button type="button" class="fx-tab active" role="tab" data-tab="sets"><b>💫</b><span>Sets</span></button>
+            <button type="button" class="fx-tab active" role="tab" data-tab="sets"><b>💫</b><span>Scenes</span></button>
             <button type="button" class="fx-tab" role="tab" data-tab="looks"><b>🎨</b><span>Looks</span></button>
             <button type="button" class="fx-tab" role="tab" data-tab="stickers"><b>😍</b><span>Stickers</span></button>
-            <button type="button" class="fx-tab" role="tab" data-tab="rain"><b>🌧️</b><span>Rain</span></button>
             <button type="button" class="fx-tab" role="tab" data-tab="frames"><b>🖼️</b><span>Frames</span></button>
         </div>
         <div class="jellyjump-panel-content">
-            <!-- Sets: whole scenes in one tap -->
+            <!-- Scenes: whole sets in one tap, then what falls from the sky -->
             <section class="fx-pane" data-pane="sets">
-                <p class="fx-hint">One tap for a whole mood. Tap again to clear — or tweak anything in the other tabs.</p>
+                <p class="fx-hint">One tap for a whole mood, or scroll down and just make it rain. Tap again to clear.</p>
                 <div class="fx-set-grid" id="mb-set-grid"></div>
+                <div class="filter-presets filter-rain">
+                    <span class="filter-presets-label fx-section-label">🌧️ Rain <em>on its own, or on top of a set</em></span>
+                    <div class="fx-tile-grid fx-preview-grid" id="mb-rain-grid"></div>
+                    <span class="filter-presets-label">Make it yours <em>pick up to 8 emoji to rain</em></span>
+                    <div class="fx-custom-row" id="mb-rain-custom"></div>
+                    <details class="fx-details" id="mb-rain-picker-details">
+                        <summary>😍 Choose emoji to rain</summary>
+                        <div id="mb-rain-picker"></div>
+                    </details>
+                    <details class="fx-details">
+                        <summary>🎚️ How it falls</summary>
+                        <span class="filter-presets-label">How it moves</span>
+                        <div class="filter-preset-grid fx-chip-grid" id="mb-rain-style-grid"></div>
+                        <div class="filter-slider-group">
+                            <label for="mb-rain-density">
+                                <span>How much</span>
+                                <span class="filter-value" id="mb-density-value">60</span>
+                            </label>
+                            <input type="range" aria-label="Rain density" id="mb-rain-density" min="5" max="300" value="60" class="filter-slider">
+                        </div>
+                        <div class="filter-slider-group">
+                            <label for="mb-rain-speed">
+                                <span>Speed</span>
+                                <span class="filter-value" id="mb-rain-speed-value">1.0×</span>
+                            </label>
+                            <input type="range" aria-label="Rain speed" id="mb-rain-speed" min="20" max="300" value="100" class="filter-slider">
+                        </div>
+                        <div class="filter-slider-group">
+                            <label for="mb-rain-size">
+                                <span>Size</span>
+                                <span class="filter-value" id="mb-rain-size-value">1.0×</span>
+                            </label>
+                            <input type="range" aria-label="Rain size" id="mb-rain-size" min="30" max="300" value="100" class="filter-slider">
+                        </div>
+                        <div class="filter-slider-group">
+                            <label for="mb-rain-wind">
+                                <span>Wind</span>
+                                <span class="filter-value" id="mb-rain-wind-value">calm</span>
+                            </label>
+                            <input type="range" aria-label="Wind" id="mb-rain-wind" min="-100" max="100" value="0" class="filter-slider">
+                        </div>
+                    </details>
+                </div>
             </section>
 
             <!-- Looks: colour grades, finishing light, fun FX, manual adjustments -->
@@ -334,47 +376,6 @@
                     <input type="url" id="mb-sticker-url" class="sticker-url-input"
                         placeholder="…or paste a GIF link" autocomplete="off" spellcheck="false">
                     <button class="jellyjump-btn-text" id="mb-sticker-url-add">Add</button>
-                </div>
-            </section>
-
-            <!-- Rain -->
-            <section class="fx-pane filter-presets filter-rain" data-pane="rain" hidden>
-                <div class="fx-tile-grid fx-preview-grid" id="mb-rain-grid"></div>
-                <span class="filter-presets-label">Make it yours <em>pick up to 8 emoji to rain</em></span>
-                <div class="fx-custom-row" id="mb-rain-custom"></div>
-                <details class="fx-details" id="mb-rain-picker-details">
-                    <summary>😍 Choose emoji to rain</summary>
-                    <div id="mb-rain-picker"></div>
-                </details>
-                <span class="filter-presets-label">How it moves</span>
-                <div class="filter-preset-grid fx-chip-grid" id="mb-rain-style-grid"></div>
-                <div class="filter-slider-group">
-                    <label for="mb-rain-density">
-                        <span>How much</span>
-                        <span class="filter-value" id="mb-density-value">60</span>
-                    </label>
-                    <input type="range" aria-label="Rain density" id="mb-rain-density" min="5" max="300" value="60" class="filter-slider">
-                </div>
-                <div class="filter-slider-group">
-                    <label for="mb-rain-speed">
-                        <span>Speed</span>
-                        <span class="filter-value" id="mb-rain-speed-value">1.0×</span>
-                    </label>
-                    <input type="range" aria-label="Rain speed" id="mb-rain-speed" min="20" max="300" value="100" class="filter-slider">
-                </div>
-                <div class="filter-slider-group">
-                    <label for="mb-rain-size">
-                        <span>Size</span>
-                        <span class="filter-value" id="mb-rain-size-value">1.0×</span>
-                    </label>
-                    <input type="range" aria-label="Rain size" id="mb-rain-size" min="30" max="300" value="100" class="filter-slider">
-                </div>
-                <div class="filter-slider-group">
-                    <label for="mb-rain-wind">
-                        <span>Wind</span>
-                        <span class="filter-value" id="mb-rain-wind-value">calm</span>
-                    </label>
-                    <input type="range" aria-label="Wind" id="mb-rain-wind" min="-100" max="100" value="0" class="filter-slider">
                 </div>
             </section>
 

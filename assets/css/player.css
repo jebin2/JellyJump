@@ -2746,7 +2746,7 @@ body.fullscreen-active {
 
 .fx-tabs {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 4px;
     margin-bottom: 10px;
 }
@@ -3350,4 +3350,13 @@ body.fullscreen-active {
     .fx-art-btn {
         transition: none;
     }
+}
+
+/* Scenes: the rain choices follow the sets, in the same tab. */
+.jellyjump-filter-panel .filter-presets-label.fx-section-label {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-dark);
+    font-size: 12px;
+    color: var(--text-primary);
 }

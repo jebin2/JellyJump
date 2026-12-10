@@ -278,21 +278,34 @@ export function setupFilterPanel(player) {
         }
     };
 
-    /** Animated: sets, rain and frames, at time `t` (ms). */
+    /** Tiles scrolled out of the panel are not drawn: Scenes holds over thirty. */
+    const scroller = panel.querySelector('.jellyjump-panel-content');
+    const inView = (el, box) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom > box.top && r.top < box.bottom;
+    };
+    const canvasFor = (btn, box) => {
+        const c = btn.querySelector('canvas');
+        return c?.clientWidth && inView(c, box) ? c : null;
+    };
+
+    /** Animated: scenes (sets and rain) and frames, at time `t` (ms). */
     const drawSceneTiles = (t) => {
         scratchPlayer.timeMs = t;
+        // Docked, the sidebar scrolls rather than the panel: clip to the window too.
+        const r = (scroller || panel).getBoundingClientRect();
+        const box = { top: Math.max(r.top, 0), bottom: Math.min(r.bottom, globalThis.innerHeight || r.bottom) };
         if (view.tab === 'sets') {
             for (const btn of panel.querySelectorAll('[data-set]')) {
-                const c = btn.querySelector('canvas'); if (!c?.clientWidth) continue;
+                const c = canvasFor(btn, box); if (!c) continue;
                 const set = FILTER_SETS.find(s => s.id === btn.dataset.set);
                 const ctx = fit(c);
                 drawBackdrop(ctx, c.width, c.height, lookFilter(set.look));
                 scratch.applyState({ ...set.scene, density: Math.min(set.scene.density || 0, 40), rainSize: 1.3 });
                 scratch.drawInto(c, ctx, t);
             }
-        } else if (view.tab === 'rain') {
             for (const btn of panel.querySelectorAll('[data-rain]')) {
-                const c = btn.querySelector('canvas'); if (!c?.clientWidth) continue;
+                const c = canvasFor(btn, box); if (!c) continue;
                 const key = btn.dataset.rain;
                 const style = deco.rainStyle || RAIN_PRESETS[key].style;
                 const ctx = fit(c);
@@ -303,7 +316,7 @@ export function setupFilterPanel(player) {
             }
         } else if (view.tab === 'frames') {
             for (const btn of panel.querySelectorAll('[data-border]')) {
-                const c = btn.querySelector('canvas'); if (!c?.clientWidth) continue;
+                const c = canvasFor(btn, box); if (!c) continue;
                 const ctx = fit(c);
                 drawBackdrop(ctx, c.width, c.height);
                 scratch.applyState({ border: btn.dataset.border, caption: deco.caption, captionStyle: deco.captionStyle });
@@ -316,7 +329,7 @@ export function setupFilterPanel(player) {
     const isOpen = () => panel.style.display !== 'none';
     const animate = (now) => {
         raf = 0;
-        if (!isOpen() || !['sets', 'rain', 'frames'].includes(view.tab)) return;
+        if (!isOpen() || !['sets', 'frames'].includes(view.tab)) return;
         if (now - lastDraw >= 1000 / PREVIEW_FPS) {
             lastDraw = now;
             drawSceneTiles(now);
@@ -326,7 +339,7 @@ export function setupFilterPanel(player) {
     const startPreviews = () => {
         if (!isOpen()) return;
         if (view.tab === 'looks') drawLookTiles();
-        if (!raf && ['sets', 'rain', 'frames'].includes(view.tab)) raf = requestAnimationFrame(animate);
+        if (!raf && ['sets', 'frames'].includes(view.tab)) raf = requestAnimationFrame(animate);
     };
 
     /** Fresh frame, then repaint whichever tiles are showing. */
@@ -429,10 +442,9 @@ export function setupFilterPanel(player) {
         // A dot on each tab that has something switched on, so nothing is
         // left on by accident in a tab you are not looking at.
         const on = {
-            sets: !!view.activeSet,
+            sets: !!view.activeSet || !!deco.rain,
             looks: vf.isActive() || deco.finishes.size > 0,
             stickers: (player.stickers?.stickers.length || 0) > 0,
-            rain: !!deco.rain,
             frames: !!deco.border || !!deco.caption.trim(),
         };
         for (const btn of panel.querySelectorAll('.fx-tab')) btn.classList.toggle('has-effect', !!on[btn.dataset.tab]);
