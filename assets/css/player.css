@@ -3107,31 +3107,31 @@ body.fullscreen-active {
     border-color: var(--accent-primary);
 }
 
-/* How emoji look: a small segmented switch. */
+/* How emoji look: one setting for every emoji, so a labelled dropdown. */
 .emoji-looks {
     display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: var(--radius-sm);
-    background: var(--bg-primary);
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
 }
 
-.emoji-look {
+.emoji-look-select {
     flex: 1;
-    padding: 3px 0;
-    border: none;
+    min-width: 0;
+    padding: 4px 6px;
+    border: 1px solid var(--border-dark);
     border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-secondary);
+    background: var(--bg-primary);
+    color: var(--text-primary);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
 }
 
-.emoji-look.active {
-    background: rgba(var(--accent-primary-rgb), 0.18);
-    color: var(--text-primary);
-    font-weight: 600;
+.emoji-look-select:focus {
+    border-color: var(--accent-primary);
+    outline: none;
 }
 
 /* An emoji as a picture (EmojiImages), sized like the glyph it stands for. */

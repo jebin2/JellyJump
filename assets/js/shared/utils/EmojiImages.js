@@ -22,10 +22,10 @@ import { SERVICES } from '../config/services.js';
 
 /** @type {Readonly<Record<EmojiStyle, {label: string, title: string}>>} */
 export const EMOJI_STYLES = Object.freeze({
-    noto3d: { label: '3D', title: 'Google Noto 3D' },
-    noto2d: { label: 'Classic', title: 'Google Noto, the flat Android look' },
-    fluent: { label: 'Fluent', title: 'Microsoft Fluent 3D' },
-    system: { label: 'Device', title: "This device's own emoji" },
+    noto3d: { label: '3D', title: '3D (Google)' },
+    noto2d: { label: 'Classic', title: 'Classic flat (Google)' },
+    fluent: { label: 'Fluent', title: '3D (Microsoft)' },
+    system: { label: 'Device', title: "This phone's own" },
 });
 export const DEFAULT_EMOJI_STYLE = 'noto3d';
 

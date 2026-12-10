@@ -312,7 +312,7 @@ export class DecorationLayer {
         const lines = [];
         if (this.border) lines.push(`Frame: ${this.border === 'custom' ? `your own (${this.customBorder.join('')})` : BORDER_PRESETS[this.border]?.label}`);
         if (this.rain) {
-            const name = this.rain === 'custom' ? `Your rain (${this.customRain.map(glyphName).join(', ')})` : RAIN_PRESETS[this.rain]?.label;
+            const name = this.rain === 'custom' ? `Your sprinkle (${this.customRain.map(glyphName).join(', ')})` : RAIN_PRESETS[this.rain]?.label;
             lines.push(`${name} (${this.density} at a time)`);
         }
         if (this.caption.trim()) lines.push(`Caption: “${this.caption.trim()}”`);

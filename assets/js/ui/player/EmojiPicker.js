@@ -91,10 +91,12 @@ export class EmojiPicker {
                 <input type="search" class="emoji-search" autocomplete="off" spellcheck="false"
                     placeholder="${placeholder || 'Search every emoji… love, rose, cat'}"
                     aria-label="Search emoji">
-                <div class="emoji-looks" role="radiogroup" aria-label="How emoji look">${
-    Object.entries(EMOJI_STYLES).map(([id, s]) =>
-        html`<button type="button" class="emoji-look" data-look="${id}" title="${s.title}" role="radio">${s.label}</button>`)
-}</div>
+                <label class="emoji-looks" title="How every emoji looks, everywhere in Effects">
+                    <span>Emoji style</span>
+                    <select class="emoji-look-select">${
+    Object.entries(EMOJI_STYLES).map(([id, s]) => html`<option value="${id}">${s.title}</option>`)
+}</select>
+                </label>
                 <div class="emoji-cats" role="tablist"><button type="button" class="emoji-cat active"
                     data-cat="recent" title="Recent" aria-label="Recent">🕘</button></div>
                 <div class="emoji-grid" role="listbox" aria-label="Emoji"></div>
@@ -103,16 +105,18 @@ export class EmojiPicker {
         this.cats = /** @type {HTMLElement} */ (mount.querySelector('.emoji-cats'));
         this.grid = /** @type {HTMLElement} */ (mount.querySelector('.emoji-grid'));
 
-        this.looks = /** @type {HTMLElement} */ (mount.querySelector('.emoji-looks'));
+        // A style for every emoji, not a set of its own: a dropdown, so it
+        // does not read as tabs that each hold different emoji.
+        this.lookSelect = /** @type {HTMLSelectElement} */ (mount.querySelector('.emoji-look-select'));
         /** The look the grid was last drawn in, to redraw it when that changes. */
         this.drawnLook = '';
-        this.looks.addEventListener('click', (e) => {
-            const btn = /** @type {HTMLElement} */ (e.target).closest('[data-look]');
-            const look = /** @type {HTMLElement|null} */ (btn)?.dataset.look;
-            if (!look) return;
+        this.lookSelect.addEventListener('change', () => {
+            const look = this.lookSelect.value;
             Settings.set('emojiStyle', look);
             setEmojiStyle(look);   // every picker, and the video, follow on the next frame
+            this.lookSelect.blur();
         });
+        this.lookSelect.addEventListener('keydown', e => e.stopPropagation());
         // Another picker switched the look, or Fluent's map arrived.
         onEmojiImage(() => {
             if (this.mount.isConnected && this.drawnLook !== this._lookKey()) this.render();
@@ -198,11 +202,7 @@ export class EmojiPicker {
     render() {
         this.drawnLook = this._lookKey();
         if (!isEmojiStyleReady()) prepareEmojiStyle();
-        for (const btn of this.looks.querySelectorAll('[data-look]')) {
-            const on = /** @type {HTMLElement} */ (btn).dataset.look === getEmojiStyle();
-            btn.classList.toggle('active', on);
-            btn.setAttribute('aria-checked', String(on));
-        }
+        this.lookSelect.value = getEmojiStyle();
         for (const btn of this.cats.querySelectorAll('[data-cat]')) {
             btn.classList.toggle('active', !this.query && /** @type {HTMLElement} */ (btn).dataset.cat === this.category);
         }

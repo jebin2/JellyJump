@@ -372,7 +372,7 @@ export function setupFilterPanel(player) {
         if (cur.includes(e)) {
             deco.setCustomRain(cur.filter(x => x !== e));
         } else if (cur.length >= MAX_CUSTOM_GLYPHS) {
-            Toast.show(`Up to ${MAX_CUSTOM_GLYPHS}. Tap one in "Raining now" to take it out first.`, 2500);
+            Toast.show(`Up to ${MAX_CUSTOM_GLYPHS}. Tap one in "Sprinkling now" to take it out first.`, 2500);
             return;
         } else {
             deco.setCustomRain([...cur, e]);
