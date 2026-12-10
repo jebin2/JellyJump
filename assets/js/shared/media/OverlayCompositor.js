@@ -4,8 +4,9 @@
  *
  * A screenshot and an export have to agree with the preview and with each
  * other, and the only way to guarantee that is for all three to run the same
- * code in the same order: colour into the pixels, rain behind, stickers, then
- * the border over the lot -- the order the render callbacks run in.
+ * code in the same order: colour into the pixels, rain behind, the props on
+ * faces, stickers, then the border over the lot -- the order the render
+ * callbacks run in.
  *
  * The layers only ever read `width` and `height` off the canvas they are
  * given, so a plain `{width, height}` stands in for one. That is what lets an
@@ -26,12 +27,14 @@
  * @param {any} [options.filters] - VideoFilters (ui/, not imported here)
  * @param {any} [options.stickers] - StickerLayer
  * @param {any} [options.decorations] - DecorationLayer
+ * @param {any} [options.faces] - FaceLayer; call its prepare() with this
+ *   frame first, or it draws where playback last saw the faces
  * @param {number} [options.timeMs] - the moment this frame belongs to
  * @param {boolean} [options.bakeColour] - false when the colour is already in
  *   the source pixels, as it is on the camera's canvas
  */
 export function composeFrame(ctx, source, width, height, {
-    filters, stickers, decorations, timeMs, bakeColour = true,
+    filters, stickers, decorations, faces, timeMs, bakeColour = true,
 } = {}) {
     const frame = { width, height };
 
@@ -39,6 +42,7 @@ export function composeFrame(ctx, source, width, height, {
     else ctx.drawImage(source, 0, 0, width, height);
 
     decorations?.drawBehind(frame, ctx, timeMs);
+    faces?.drawInto(frame, ctx, timeMs);
     stickers?.drawInto(frame, ctx, timeMs);
     decorations?.drawFront(frame, ctx, timeMs);
 }
@@ -51,9 +55,9 @@ export function composeFrame(ctx, source, width, height, {
  * colour gets baked into the pixels -- so counting it here would make a plain
  * filtered video bake itself for no reason, at full cost on every frame.
  */
-/** @param {{ stickers?: any, decorations?: any }} [layers] */
-export function hasOverlays({ stickers, decorations } = {}) {
-    return !!(stickers?.stickers?.length > 0 || decorations?.isActive?.());
+/** @param {{ stickers?: any, decorations?: any, faces?: any }} [layers] */
+export function hasOverlays({ stickers, decorations, faces } = {}) {
+    return !!(stickers?.stickers?.length > 0 || decorations?.isActive?.() || faces?.isActive?.());
 }
 
 /**
@@ -64,10 +68,13 @@ export function hasOverlays({ stickers, decorations } = {}) {
  * because `ctx.filter` reads while it writes and a canvas drawn onto itself
  * through a filter is not defined to give the right answer.
  *
- * @param {{ filters?: any, stickers?: any, decorations?: any }} layers
- * @returns {(canvas: HTMLCanvasElement|OffscreenCanvas, timeMs: number) => void}
+ * With props on faces, the faces are found in each frame before it is
+ * composed, and the stage returns a promise for that (the transcoder waits).
+ *
+ * @param {{ filters?: any, stickers?: any, decorations?: any, faces?: any }} layers
+ * @returns {(canvas: HTMLCanvasElement|OffscreenCanvas, timeMs: number) => void|Promise<void>}
  */
-export function buildOverlayStage({ filters, stickers, decorations }) {
+export function buildOverlayStage({ filters, stickers, decorations, faces }) {
     /** @type {HTMLCanvasElement|null} */
     let scratch = null;
     /** @type {CanvasRenderingContext2D|null} */
@@ -85,9 +92,14 @@ export function buildOverlayStage({ filters, stickers, decorations }) {
 
         scratchCtx.clearRect(0, 0, width, height);
         scratchCtx.drawImage(canvas, 0, 0);
+        const copy = scratch;
 
-        const ctx = /** @type {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} */ (canvas.getContext('2d'));
-        ctx.clearRect(0, 0, width, height);
-        composeFrame(ctx, scratch, width, height, { filters, stickers, decorations, timeMs });
+        const compose = () => {
+            const ctx = /** @type {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} */ (canvas.getContext('2d'));
+            ctx.clearRect(0, 0, width, height);
+            composeFrame(ctx, copy, width, height, { filters, stickers, decorations, faces, timeMs });
+        };
+        if (faces?.isActive?.()) return faces.prepare(copy, timeMs).then(compose, compose);
+        compose();
     };
 }

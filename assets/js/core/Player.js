@@ -126,6 +126,11 @@ export class CorePlayer {
         this.audio = new AudioSession(this.audioEqualizer);
         this.audio.onExternalSuspend = (state) => {
             if (!this.isPlaying || isPlayerStalled(this)) return;
+            // Nothing of the camera's goes through this context (its preview
+            // is muted and the recorder takes the mic track itself). And the
+            // suspend from pausing what played before the camera only
+            // reports in after the camera has started -- it would stop it.
+            if (this.isWebcamMode) return;
             Logger.log(`[Audio] External ${state} — pausing player`);
             this.pause();
         };

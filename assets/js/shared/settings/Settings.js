@@ -53,6 +53,8 @@ const KEYS = {
     buffer: {},
     /** Emoji picked last in the effects panel, newest first (EmojiPicker). */
     emojiRecent: {},
+    /** How emoji look in the effects: noto3d, noto2d, fluent or system (EmojiImages). */
+    emojiStyle: {},
 };
 
 /** One key per video before `progress` (BUG-5), moved into it once. */

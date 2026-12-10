@@ -32,7 +32,7 @@ const QUICK = [
     'audio-track-label-test', 'playlist-kind-test', 'local-folder-sync-test', 'now-playing-test', 'background-advance-test', 'subtitle-scan-test', 'subtitle-vtt-test',
     'css-token-test', 'signal-codec-test', 'connection-report-test', 'viewer-view-test',
     'live-schedule-test', 'linklist-test', 'linklist-scan-test', 'youtube-url-test', 'youtube-embed-test',
-    'html-escape-test', 'camera-effects-test', 'sticker-test', 'decoration-test', 'recording-clock-test',
+    'html-escape-test', 'camera-effects-test', 'sticker-test', 'decoration-test', 'face-test', 'emoji-images-test', 'recording-clock-test',
     'cli-test', 'library-server-test', 'remote-library-test', 'remote-library-load-test',
     'rs-selftest', 'shard-pipeline-test', 'playback-clock-test', 'errors-test', 'settings-test', 'override-test',
     'net-test', 'csp-test', 'read-grants-test', 'template-test', 'desktop-copies-test', 'desktop-storage-test',

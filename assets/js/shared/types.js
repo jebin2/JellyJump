@@ -181,6 +181,7 @@
  * @property {{ ahead?: number, behind?: number }} buffer - the remote buffer's
  *   window, seconds of video ahead of and behind where it plays
  * @property {string[]} emojiRecent - emoji the effects picker used last, newest first
+ * @property {string} emojiStyle - how emoji look in the effects (EmojiImages.js)
  */
 
 /** @typedef {keyof SettingsValues} SettingName */

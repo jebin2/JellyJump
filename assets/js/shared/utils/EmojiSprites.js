@@ -14,6 +14,8 @@
  * and never skips a frame for want of a sprite.
  */
 
+import { emojiImage, emojiImageUrl, onEmojiImage, splitEmoji } from './EmojiImages.js';
+
 /**
  * Sharp for a piece up to ~160px on screen, which covers the biggest rain
  * and frame pieces at 1080p; 100KB a glyph as RGBA.
@@ -30,6 +32,8 @@ const MAX_SPRITES = 96;
  */
 const GLYPH_SCALE = 0.82;
 const FONT = `${Math.round(SPRITE_PX * GLYPH_SCALE)}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+/** An emoji picture fills a bit more of the square than a font glyph: it has no em box padding. */
+const IMAGE_SCALE = 0.9;
 
 /** @type {Map<string, (ctx: CanvasRenderingContext2D, size: number) => void>} */
 const painters = new Map();
@@ -43,10 +47,15 @@ const painters = new Map();
  */
 export function registerSpritePainter(key, paint) { painters.set(key, paint); }
 
+/** @typedef {{source: HTMLCanvasElement, bitmap: ImageBitmap|null, url: string|null, fromImage: boolean}} SpriteEntry */
+
 export class EmojiSprites {
     constructor() {
-        /** @type {Map<string, {source: HTMLCanvasElement, bitmap: ImageBitmap|null}>} */
+        /** @type {Map<string, SpriteEntry>} */
         this._cache = new Map();
+        // A glyph drawn from the font while its picture was on the way is
+        // drawn again once the picture lands, or when the look changes.
+        onEmojiImage(() => this._dropStale());
     }
 
     /**
@@ -70,23 +79,29 @@ export class EmojiSprites {
         // A new canvas always has a 2D context to give.
         const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
         const paint = painters.get(char);
+        const url = paint ? null : emojiImageUrl(char, SPRITE_PX);
+        const picture = url ? emojiImage(char, SPRITE_PX) : null;
         try {
             if (paint) {
                 paint(ctx, SPRITE_PX);
+            } else if (picture) {
+                const side = SPRITE_PX * IMAGE_SCALE;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(picture, (SPRITE_PX - side) / 2, (SPRITE_PX - side) / 2, side, side);
             } else {
                 // Centred, so every glyph sits in the middle of its square
                 // whatever the font's metrics; callers draw the square centred.
                 ctx.font = FONT;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText(char, SPRITE_PX / 2, SPRITE_PX * 0.54);
+                ctx.fillText(splitEmoji(char).char, SPRITE_PX / 2, SPRITE_PX * 0.54);
             }
         } catch {
             // A blank sprite beats a render loop that throws every frame.
         }
 
-        /** @type {{source: HTMLCanvasElement, bitmap: ImageBitmap|null}} */
-        const entry = { source: canvas, bitmap: null };
+        /** @type {SpriteEntry} */
+        const entry = { source: canvas, bitmap: null, url, fromImage: !!picture };
         this._cache.set(char, entry);
         this._evictIfNeeded();
 
@@ -98,6 +113,19 @@ export class EmojiSprites {
         }).catch(() => {});
 
         return canvas;
+    }
+
+    /** @private Forget glyphs whose picture has since arrived or whose look changed. */
+    _dropStale() {
+        for (const [char, entry] of [...this._cache]) {
+            if (painters.has(char)) continue;
+            const url = emojiImageUrl(char, SPRITE_PX);
+            const arrived = !entry.fromImage && url && emojiImage(char, SPRITE_PX);
+            if (url !== entry.url || arrived) {
+                entry.bitmap?.close();
+                this._cache.delete(char);
+            }
+        }
     }
 
     /** @private */
