@@ -2,6 +2,7 @@ import { AnimatedImage } from '../../shared/utils/AnimatedImage.js';
 import { decodeVideoSticker } from '../../shared/utils/VideoFrames.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { renderArt, ART } from './DecorationArt.js';
+import { emojiImage } from '../../shared/utils/EmojiImages.js';
 
 /** Vector stickers are drawn once at this size: sharp up to a full 1080p frame's width / 2. */
 const ART_STICKER_PX = 640;
@@ -88,6 +89,12 @@ const DEFAULT_WIDTH = 0.22;
 const MIN_WIDTH = 0.05;
 
 let nextId = 1;
+
+/** How many device pixels one unit of the context's current transform is. @param {CanvasRenderingContext2D} ctx */
+function transformScale(ctx) {
+    const m = ctx.getTransform?.();
+    return (m && Math.hypot(m.a, m.b)) || 1;
+}
 
 export class StickerLayer {
     /** @param {Object} player - CorePlayer; needs .canvas, .container, render hooks */
@@ -304,7 +311,15 @@ export class StickerLayer {
                 ctx.translate(x, y);
             }
 
-            if (s.kind === 'emoji') {
+            const picture = s.kind === 'emoji' ? emojiImage(s.value, h * transformScale(ctx)) : null;
+            if (picture) {
+                // The chosen look's picture (EmojiImages), at the size it is
+                // drawn, so a big sticker uses the big image.
+                const side = Math.min(w, h) * 0.94;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(picture, (w - side) / 2, (h - side) / 2, side, side);
+            } else if (s.kind === 'emoji') {
+                // The font until the picture lands (or on the device look).
                 // fillText, not a cached sprite: a sticker can be half the
                 // frame wide, where a 96px sprite would be visibly soft, and
                 // there are only ever a handful of them.

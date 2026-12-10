@@ -117,7 +117,8 @@ sends one event naming the project (no page, user or device details) to a
 Supabase project. The app sends nothing about errors on its
 own: a bug report is whatever the user copies from "Copy details" and chooses
 to send. The outside services it talks to (YouTube, Hugging Face for the
-subtitle model, public IPTV lists) are listed in
+subtitle model, public IPTV lists, jsDelivr for the effects' emoji pictures)
+are listed in
 `assets/js/shared/config/services.js`.
 
 ## License
@@ -125,3 +126,8 @@ subtitle model, public IPTV lists) are listed in
 [MIT](LICENSE), except the libraries in `assets/js/lib/`, which keep their
 own: [MediaBunny](https://github.com/Vanilagy/mediabunny) and its codec
 packages are MPL-2.0, [gif.js](https://github.com/jnordberg/gif.js) is MIT.
+The effects' emoji pictures are loaded from
+[Noto Emoji](https://github.com/googlefonts/noto-emoji) (Apache-2.0, Google)
+and [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (MIT,
+Microsoft); `assets/js/shared/utils/EmojiFluentMap.js` is built from the
+latter's metadata.

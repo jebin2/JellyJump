@@ -14,6 +14,7 @@
  * size bucket and blitted after that; nothing with a shadow or a gradient
  * is drawn per frame.
  */
+import { emojiImage, emojiImageUrl, onEmojiImage } from '../../shared/utils/EmojiImages.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 /** @typedef {(ctx: Ctx, S: number) => void} Painter */
@@ -398,6 +399,18 @@ const PAINTERS = {
 /** @type {Map<string, HTMLCanvasElement>} */
 const cache = new Map();
 const CACHE_MAX = 48;
+/** The emoji sprites, and how each was drawn, to redraw them when their picture lands. */
+/** @type {Map<string, {key: string, size: number, url: string|null, picture: boolean}>} */
+const fromFont = new Map();
+onEmojiImage(() => {
+    for (const [id, e] of [...fromFont]) {
+        const url = emojiImageUrl(e.key, e.size);
+        if (url !== e.url || (!e.picture && url && emojiImage(e.key, e.size))) {
+            cache.delete(id);
+            fromFont.delete(id);
+        }
+    }
+});
 
 /**
  * A square sprite of a painter (or an emoji) at least `px` pixels wide.
@@ -421,9 +434,14 @@ export function sprite(key, px) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
     const paint = PAINTERS[key];
+    const picture = paint ? null : emojiImage(key, size);
     try {
         if (paint) paint(ctx, size);
-        else {
+        else if (picture) {
+            const side = size * 0.9;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(picture, (size - side) / 2, (size - side) / 2, side, side);
+        } else {
             ctx.font = `${Math.round(size * 0.82)}px ${EMOJI_FONT}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -431,9 +449,10 @@ export function sprite(key, px) {
         }
     } catch { /* a painter's mistake leaves a blank sprite, not a broken frame */ }
     cache.set(id, canvas);
+    if (!paint) fromFont.set(id, { key, size, url: emojiImageUrl(key, size), picture: !!picture });
     if (cache.size > CACHE_MAX) {
         const oldest = cache.keys().next().value;
-        if (oldest !== undefined) cache.delete(oldest);
+        if (oldest !== undefined) { cache.delete(oldest); fromFont.delete(oldest); }
     }
     return canvas;
 }

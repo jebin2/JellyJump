@@ -13,6 +13,9 @@
 
 import { html } from '../../shared/utils/html.js';
 import { Settings } from '../../shared/settings/Settings.js';
+import {
+    EMOJI_STYLES, emojiImageUrl, getEmojiStyle, isEmojiStyleReady, onEmojiImage, prepareEmojiStyle, setEmojiStyle,
+} from '../../shared/utils/EmojiImages.js';
 
 const MAX_RECENT = 32;
 const MAX_RESULTS = 240;
@@ -43,6 +46,32 @@ function pushRecent(emoji) {
     Settings.set('emojiRecent', list);
 }
 
+/**
+ * An emoji in the chosen look, for a button: a picture, or the glyph itself
+ * on the device look. A picture that fails to load falls back to the glyph
+ * (EmojiPicker's error listener, and FilterPanel's).
+ * @param {string} emoji
+ * @param {number} [px] - shown size in CSS pixels
+ */
+export function emojiHtml(emoji, px = 28) {
+    const url = emojiImageUrl(emoji, px * 2);
+    return url
+        ? html`<img class="emoji-img" alt="${emoji}" src="${url}" loading="lazy" decoding="async" draggable="false">`
+        : html`${emoji}`;
+}
+
+/**
+ * Put the glyph back where a picture failed to load. Listens in the capture
+ * phase: an image's error does not bubble.
+ * @param {HTMLElement} root
+ */
+export function fallBackToGlyphs(root) {
+    root.addEventListener('error', (e) => {
+        const img = /** @type {HTMLElement} */ (e.target);
+        if (img instanceof HTMLImageElement && img.classList.contains('emoji-img')) img.replaceWith(img.alt);
+    }, true);
+}
+
 export class EmojiPicker {
     /**
      * @param {HTMLElement} mount
@@ -62,6 +91,10 @@ export class EmojiPicker {
                 <input type="search" class="emoji-search" autocomplete="off" spellcheck="false"
                     placeholder="${placeholder || 'Search every emoji… love, rose, cat'}"
                     aria-label="Search emoji">
+                <div class="emoji-looks" role="radiogroup" aria-label="How emoji look">${
+    Object.entries(EMOJI_STYLES).map(([id, s]) =>
+        html`<button type="button" class="emoji-look" data-look="${id}" title="${s.title}" role="radio">${s.label}</button>`)
+}</div>
                 <div class="emoji-cats" role="tablist"><button type="button" class="emoji-cat active"
                     data-cat="recent" title="Recent" aria-label="Recent">🕘</button></div>
                 <div class="emoji-grid" role="listbox" aria-label="Emoji"></div>
@@ -69,6 +102,22 @@ export class EmojiPicker {
         this.search = /** @type {HTMLInputElement} */ (mount.querySelector('.emoji-search'));
         this.cats = /** @type {HTMLElement} */ (mount.querySelector('.emoji-cats'));
         this.grid = /** @type {HTMLElement} */ (mount.querySelector('.emoji-grid'));
+
+        this.looks = /** @type {HTMLElement} */ (mount.querySelector('.emoji-looks'));
+        /** The look the grid was last drawn in, to redraw it when that changes. */
+        this.drawnLook = '';
+        this.looks.addEventListener('click', (e) => {
+            const btn = /** @type {HTMLElement} */ (e.target).closest('[data-look]');
+            const look = /** @type {HTMLElement|null} */ (btn)?.dataset.look;
+            if (!look) return;
+            Settings.set('emojiStyle', look);
+            setEmojiStyle(look);   // every picker, and the video, follow on the next frame
+        });
+        // Another picker switched the look, or Fluent's map arrived.
+        onEmojiImage(() => {
+            if (this.mount.isConnected && this.drawnLook !== this._lookKey()) this.render();
+        });
+        fallBackToGlyphs(this.grid);
 
         this.search.addEventListener('input', () => {
             this.query = this.search.value.trim().toLowerCase();
@@ -143,7 +192,17 @@ export class EmojiPicker {
         });
     }
 
+    /** @private The look, and whether it is fully ready (Fluent's map). */
+    _lookKey() { return `${getEmojiStyle()}${isEmojiStyleReady() ? '' : '…'}`; }
+
     render() {
+        this.drawnLook = this._lookKey();
+        if (!isEmojiStyleReady()) prepareEmojiStyle();
+        for (const btn of this.looks.querySelectorAll('[data-look]')) {
+            const on = /** @type {HTMLElement} */ (btn).dataset.look === getEmojiStyle();
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-checked', String(on));
+        }
         for (const btn of this.cats.querySelectorAll('[data-cat]')) {
             btn.classList.toggle('active', !this.query && /** @type {HTMLElement} */ (btn).dataset.cat === this.category);
         }
@@ -155,7 +214,7 @@ export class EmojiPicker {
         }
         this.grid.innerHTML = items.map(([e, name]) =>
             html`<button type="button" class="emoji-cell${this.isSelected(e) ? ' selected' : ''}" data-emoji="${e}"
-                title="${name.split(' ').slice(0, 4).join(' ')}">${e}</button>`).join('');
+                title="${name.split(' ').slice(0, 4).join(' ') || e}">${emojiHtml(e)}</button>`).join('');
     }
 
     /** Re-mark which cells are chosen, without rebuilding the grid. */

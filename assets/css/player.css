@@ -3107,6 +3107,43 @@ body.fullscreen-active {
     border-color: var(--accent-primary);
 }
 
+/* How emoji look: a small segmented switch. */
+.emoji-looks {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+}
+
+.emoji-look {
+    flex: 1;
+    padding: 3px 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+.emoji-look.active {
+    background: rgba(var(--accent-primary-rgb), 0.18);
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+/* An emoji as a picture (EmojiImages), sized like the glyph it stands for. */
+.emoji-img {
+    display: block;
+    width: 1.15em;
+    height: 1.15em;
+    margin: auto;
+    object-fit: contain;
+    pointer-events: none;
+}
+
 .emoji-cats {
     display: flex;
     gap: 2px;

@@ -20,7 +20,8 @@ import { DecorationLayer, RAIN_STYLES, BORDER_PRESETS, FINISHES, CAPTION_STYLES,
 import { STICKER_MOTIONS } from './StickerLayer.js';
 import { ART_STICKERS, ART, artPreviewUrl } from './DecorationArt.js';
 import { GRADES, ensureGradeFilter, gradeMatrix } from './VideoFilters.js';
-import { EmojiPicker } from './EmojiPicker.js';
+import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
+import { emojiImageUrl, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
 import { FACE_PROPS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
 import { syncPlayerFilterSliders, updatePlayerFiltersButtonState } from './PlayerPanels.js';
 import { Toast } from '../../shared/utils/Toast.js';
@@ -140,7 +141,7 @@ export function setupFilterPanel(player) {
     const renderPack = () => {
         if (!ui.packGrid) return;
         ui.packGrid.innerHTML = STICKER_PACKS[view.pack].items.map(e =>
-            html`<button type="button" class="filter-preset-btn sticker-btn" data-sticker="${e}">${e}</button>`).join('');
+            html`<button type="button" class="filter-preset-btn sticker-btn" data-sticker="${e}">${emojiHtml(e, 22)}</button>`).join('');
     };
     renderPack();
     if (ui.motionGrid) {
@@ -153,16 +154,19 @@ export function setupFilterPanel(player) {
             html`<button type="button" class="fx-art-btn" data-rain-glyph="${k}" title="${ART[k].label}">
                 <img alt="${ART[k].label}" src="${artPreviewUrl(k, 72)}" draggable="false"></button>`).join('');
     }
-    if (ui.faceSlots) {
+    /** The face props by slot. An emoji prop shows the emoji's picture in the chosen look. */
+    const renderFaceGrid = () => {
+        if (!ui.faceSlots) return;
         ui.faceSlots.innerHTML = Object.entries(FACE_SLOTS).map(([slot, s]) => {
             const none = html`<button type="button" class="fx-face-btn" data-face-slot="${slot}" data-face-prop="none" title="None">
                 <span class="fx-face-none" aria-hidden="true">∅</span><span>None</span></button>`;
             const props = Object.entries(FACE_PROPS).filter(([, p]) => p.slot === slot).map(([k, p]) =>
                 html`<button type="button" class="fx-face-btn" data-face-slot="${slot}" data-face-prop="${k}" title="${p.label}">
-                    <img alt="" src="${propPreviewUrl(p.icon, 96)}" draggable="false"><span>${p.label}</span></button>`);
+                    <img alt="" src="${emojiImageUrl(p.icon, 96) || propPreviewUrl(p.icon, 96)}" draggable="false"><span>${p.label}</span></button>`);
             return String(html`<span class="filter-presets-label">${s.label}</span><div class="fx-face-grid">${none}${props}</div>`);
         }).join('');
-    }
+    };
+    renderFaceGrid();
     if (ui.rainStyleGrid) {
         ui.rainStyleGrid.innerHTML = '<button type="button" class="filter-preset-btn" data-rain-style="auto">🪄 Auto</button>'
             + Object.entries(RAIN_STYLES).map(([k, s]) =>
@@ -340,7 +344,7 @@ export function setupFilterPanel(player) {
         // `kind` is our own word, so it can name an attribute.
         const attr = trusted(kind);
         const chips = glyphs.map(e =>
-            html`<button type="button" class="fx-chip" data-remove-${attr}="${e}" title="Remove">${e}<i>×</i></button>`);
+            html`<button type="button" class="fx-chip" data-remove-${attr}="${e}" title="Remove">${emojiHtml(e, 20)}<i>×</i></button>`);
         const label = active ? '✓ On' : '▶ Frame these';
         row.innerHTML = glyphs.length
             ? html`${chips}<button type="button" class="filter-preset-btn fx-use-custom${active ? ' active' : ''}" data-use-${attr}>${label}</button>`
@@ -354,7 +358,7 @@ export function setupFilterPanel(player) {
         if (!ui.rainCustom) return;
         const glyph = e => (e.startsWith('@')
             ? html`<img alt="${glyphName(e)}" src="${artPreviewUrl(e, 48)}" draggable="false">`
-            : html`${e}`);
+            : emojiHtml(e, 20));
         const none = html`<button type="button" class="filter-preset-btn${deco.rain ? '' : ' active'}" data-rain-none>∅ None</button>`;
         const chips = deco.customRain.map(e =>
             html`<button type="button" class="fx-chip" data-rain-glyph="${e}" title="Take out ${glyphName(e)}">${glyph(e)}<i>×</i></button>`);
@@ -402,7 +406,7 @@ export function setupFilterPanel(player) {
                 : 'Add one below, then drag it on the video. The corner handle resizes it.';
             return;
         }
-        ui.selectedPreview.innerHTML = sticker.kind === 'emoji' ? String(html`${sticker.value}`)
+        ui.selectedPreview.innerHTML = sticker.kind === 'emoji' ? String(emojiHtml(sticker.value, 36))
             : sticker.kind === 'art' ? String(html`<img alt="" src="${artPreviewUrl(sticker.value, 72)}">`)
                 : '🖼️';
         ui.selectedTitle.textContent = 'Selected sticker';
@@ -661,6 +665,14 @@ export function setupFilterPanel(player) {
         const ro = new ResizeObserver(() => startPreviews());
         for (const grid of [ui.gradeGrid, ui.fxGrid, ui.borderGrid]) if (grid) ro.observe(grid);
     }
+
+    // The chips and the selected sticker show emoji in the chosen look.
+    fallBackToGlyphs(panel);
+    let drawnLook = '';
+    onEmojiImage(() => {
+        const look = `${getEmojiStyle()}${isEmojiStyleReady() ? '' : '…'}`;
+        if (look !== drawnLook) { drawnLook = look; renderPack(); renderFaceGrid(); refresh(); }
+    });
 
     // Effects put away or handed back from outside (a camera take ending).
     player.container?.addEventListener('effectschange', () => {

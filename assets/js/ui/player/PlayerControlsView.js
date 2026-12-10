@@ -3,6 +3,8 @@ import { StickerLayer } from './StickerLayer.js';
 import { FaceLayer } from './FaceLayer.js';
 import { DecorationLayer } from './DecorationLayer.js';
 import { Toast } from '../../shared/utils/Toast.js';
+import { Settings } from '../../shared/settings/Settings.js';
+import { DEFAULT_EMOJI_STYLE, onEmojiImage, setEmojiStyle } from '../../shared/utils/EmojiImages.js';
 
 export function createPlayerControls(player) {
     const mount = (id) => {
@@ -154,6 +156,14 @@ function initFiltersPanel(player) {
     player.faces = new FaceLayer(player);
     player.stickers = new StickerLayer(player);
     player.decorations.registerFrontPass();
+    // Emoji are pictures from an image set (EmojiImages). One landing, or the
+    // look changing, redraws a paused frame; a playing one redraws anyway.
+    setEmojiStyle(Settings.get('emojiStyle', DEFAULT_EMOJI_STYLE));
+    onEmojiImage(() => {
+        if (player.decorations?.isActive() || player.faces?.isActive() || player.stickers?.stickers.length) {
+            player.redraw?.({ overlaysChanged: true });
+        }
+    });
     player.videoFilters.onBakeFallback = (label, ms) => {
         // Only reachable in camera mode, and worth interrupting for: the
         // effect is still on screen but the recording will not have it, and
