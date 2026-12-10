@@ -106,9 +106,14 @@ export class ScreenshotManager {
      * @private
      */
     async _findFaces(source) {
+        const waits = [
+            this.player.decorations?.ensureReady?.(),
+            this.player.stickers?.ensureReady?.(),
+        ].filter(Boolean);
         const faces = this.player.faces;
-        if (!faces?.isActive?.()) return;
-        try { await faces.prepare(source, this.player.overlayTimeMs?.()); } catch { /* drawn where last seen */ }
+        if (faces?.isActive?.()) waits.push(faces.prepare(source, this.player.overlayTimeMs?.()));
+        if (!waits.length) return;
+        try { await Promise.all(waits); } catch { /* drawn with what is ready */ }
     }
 
     /**

@@ -99,7 +99,9 @@ export function buildOverlayStage({ filters, stickers, decorations, faces }) {
             ctx.clearRect(0, 0, width, height);
             composeFrame(ctx, copy, width, height, { filters, stickers, decorations, faces, timeMs });
         };
-        if (faces?.isActive?.()) return faces.prepare(copy, timeMs).then(compose, compose);
+        const waits = [decorations?.ensureReady?.(), stickers?.ensureReady?.()].filter(Boolean);
+        if (faces?.isActive?.()) waits.push(faces.prepare(copy, timeMs));
+        if (waits.length) return Promise.all(waits).then(compose, compose);
         compose();
     };
 }

@@ -2999,22 +2999,36 @@ body.fullscreen-active {
     gap: 5px;
 }
 
+.fx-designer-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
 .fx-art-btn {
     aspect-ratio: 1;
     padding: 4px;
-    border: 2px solid transparent;
+    border: 1px solid var(--border-dark);
     border-radius: 6px;
-    background: var(--bg-tertiary);
+    background: var(--bg-primary);
     cursor: pointer;
     transition: border-color var(--transition-normal), transform 0.1s ease;
 }
 
-.fx-art-btn:hover {
-    border-color: var(--accent-primary);
-    transform: scale(1.06);
+.fx-designer-btn {
+    aspect-ratio: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 6px 6px;
 }
 
-/* In the rain mix: a drawing that is raining. */
+.fx-art-btn:hover {
+    border-color: var(--accent-primary);
+    transform: scale(1.04);
+}
+
+/* In the rain mix: a studio piece that is raining. */
 .fx-art-btn.active {
     border-color: var(--accent-primary);
     background: rgba(var(--accent-primary-rgb), 0.15);
@@ -3025,6 +3039,24 @@ body.fullscreen-active {
     height: 100%;
     object-fit: contain;
     pointer-events: none;
+}
+
+.fx-designer-btn img {
+    width: 56px;
+    height: 56px;
+}
+
+.fx-designer-label {
+    font-size: 10px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.fx-designer-btn:hover .fx-designer-label {
+    color: var(--text-primary);
 }
 
 .fx-pack-tabs {

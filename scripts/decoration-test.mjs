@@ -11,6 +11,9 @@
  *
  *   node scripts/decoration-test.mjs
  */
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 let pass = 0, fail = 0;
 const check = (ok, label) => {
     if (ok) { pass++; console.log(`  PASS  ${label}`); }
@@ -26,8 +29,10 @@ globalThis.document = {
 };
 globalThis.createImageBitmap = () => Promise.reject(new Error('not in node'));
 
-const { DecorationLayer, RAIN_PRESETS, BORDER_PRESETS, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
+const { DecorationLayer, RAIN_PRESETS, SPRINKLE_VIBES, BORDER_PRESETS, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
     = await import('../assets/js/ui/player/DecorationLayer.js');
+const { ART, STICKER_ART, DESIGNER_PACKS, FRAME_CORNERS }
+    = await import('../assets/js/ui/player/DecorationArt.js');
 const { STICKER_MOTIONS } = await import('../assets/js/ui/player/StickerLayer.js');
 
 const makePlayer = () => ({
@@ -41,10 +46,16 @@ const makePlayer = () => ({
 const spyCtx = () => {
     const calls = [];
     let tx = 0, ty = 0; const stack = [];
-    return { calls, globalAlpha: 1, lineWidth: 0, strokeStyle: '',
+    const grad = () => ({ addColorStop() {} });
+    return { calls, globalAlpha: 1, lineWidth: 0, strokeStyle: '', fillStyle: '', font: '', textAlign: '', textBaseline: '', shadowColor: '', shadowBlur: 0,
         save() { stack.push([tx, ty]); }, restore() { [tx, ty] = stack.pop() || [0, 0]; },
         translate(x, y) { tx += x; ty += y; }, rotate() {}, scale() {},
+        beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, rect() {}, clip() {},
+        stroke() { calls.push({ op: 'stroke' }); }, fill() { calls.push({ op: 'fill' }); },
+        fillRect(...a) { calls.push({ op: 'fillRect', args: a }); },
+        fillText(text, x, y) { calls.push({ op: 'fillText', text, x: tx + x, y: ty + y }); },
         strokeRect(...a) { calls.push({ op: 'strokeRect', args: a }); },
+        createLinearGradient: grad, createRadialGradient: grad, createPattern: () => null,
         drawImage(img, x, y, w) { calls.push({ op: 'drawImage', x: tx + x, y: ty + y, w }); } };
 };
 
@@ -117,19 +128,19 @@ console.log('\npieces stay on the frame and wrap round it');
 
 // --- borders ----------------------------------------------------------------
 
-console.log('\na border frames the picture');
+console.log('\na custom border frames the picture and studio presets render cleanly');
 {
     const layer = new DecorationLayer(makePlayer());
     layer.registerFrontPass();
-    layer.setBorder('flowers');
+    layer.setCustomBorder(['🌸', '🌺', '🌼']);
+    layer.setBorder('custom');
     const ctx = spyCtx();
     layer.drawInto(canvas, ctx);
 
     const frame = ctx.calls.find(c => c.op === 'strokeRect');
     const glyphs = ctx.calls.filter(c => c.op === 'drawImage');
     check(!!frame, 'the frame itself is stroked');
-    check(glyphs.length === BORDER_PRESETS.flowers.count,
-        `with ${BORDER_PRESETS.flowers.count} glyphs around it (${glyphs.length})`);
+    check(glyphs.length === 26, `with 26 glyphs around it (${glyphs.length})`);
 
     // Spread by perimeter, so all four edges are used.
     const edges = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -142,7 +153,49 @@ console.log('\na border frames the picture');
     }
     check(Object.values(edges).every(n => n > 0),
         `every edge gets glyphs (top ${edges.top}, right ${edges.right}, bottom ${edges.bottom}, left ${edges.left})`);
+
+    // Camcorder HUD timecode is a pure function of the clock.
+    layer.setBorder('camcorder');
+    const c1 = spyCtx(), c2 = spyCtx();
+    layer.drawInto(canvas, c1, 12_500);
+    layer.drawInto(canvas, c2, 65_000);
+    const tc1 = c1.calls.find(c => c.op === 'fillText' && /\d\d:\d\d:\d\d:\d\d/.test(c.text))?.text;
+    const tc2 = c2.calls.find(c => c.op === 'fillText' && /\d\d:\d\d:\d\d:\d\d/.test(c.text))?.text;
+    check(tc1 === '00:00:12:12' && tc2 === '00:01:05:00', `camcorder HUD renders deterministic timecode (${tc1} -> ${tc2})`);
+
+    // Every studio border preset draws without throwing.
+    let allBordersOk = true;
+    for (const key of Object.keys(BORDER_PRESETS)) {
+        layer.setBorder(key);
+        const bctx = spyCtx();
+        try { layer.drawInto(canvas, bctx, 2500); } catch { allBordersOk = false; }
+    }
+    check(allBordersOk && Object.keys(BORDER_PRESETS).length >= 12,
+        `all ${Object.keys(BORDER_PRESETS).length} curated studio borders draw cleanly`);
     layer.destroy();
+}
+
+console.log('\ncurated sprinkle vibes and studio WebP assets');
+{
+    const layer = new DecorationLayer(makePlayer());
+    layer.applyVibe('goldleaf');
+    check(layer.rain === 'custom' && layer.customRain.includes('@foil-gold') && layer.rainStyle === 'flutter',
+        'applyVibe populates the custom mix with the vibe sprites and motion');
+    check(autoRainStyle(['@foil-gold']) === 'flutter' && autoRainStyle(['@ember']) === 'rise' && autoRainStyle(['@butterfly']) === 'wander',
+        'Auto motion hints cover new foil, ember and butterfly sprites');
+    layer.destroy();
+
+    const publicDir = resolve(import.meta.dirname, '../public');
+    const allUrls = [
+        ...Object.values(ART).map(a => a.url),
+        ...Object.values(STICKER_ART).map(a => a.url),
+        ...Object.values(FRAME_CORNERS),
+    ];
+    const missing = allUrls.filter(u => !existsSync(resolve(publicDir, u)));
+    check(missing.length === 0 && allUrls.length === 52,
+        `all ${allUrls.length} studio WebP assets exist under public/ (missing: ${missing.length})`);
+    check(Object.keys(SPRINKLE_VIBES).length === 12 && Object.keys(DESIGNER_PACKS).length === 4,
+        `12 curated sprinkle vibes and 4 designer sticker packs registered`);
 }
 
 console.log('\nnothing is drawn when nothing is chosen');
