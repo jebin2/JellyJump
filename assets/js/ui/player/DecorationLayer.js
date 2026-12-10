@@ -1,5 +1,6 @@
 import { emojiSprites } from '../../shared/utils/EmojiSprites.js';
-import { ART } from './DecorationArt.js';
+import { FRAME_CORNERS, artLabel, artUrl } from './DecorationArt.js';
+import { effectImage, loadEffectImage, onEffectImage } from '../../shared/utils/EffectImages.js';
 import { splitEmoji } from '../../shared/utils/EmojiImages.js';
 
 /**
@@ -8,18 +9,10 @@ import { splitEmoji } from '../../shared/utils/EmojiImages.js';
  * twinkling, bursting) across it, a caption, and the finishing light -- a
  * vignette, a light leak, film grain.
  *
- * Separate from StickerLayer because the interaction is different, not the
- * drawing. A sticker is *placed* -- dragged, resized, given handles. A border
- * and a shower of petals are *chosen*; there is nothing to drag, and giving
- * them a position and handles would be inventing state that means nothing.
- *
- * Nothing here is stored between frames. Each piece's position is a pure
- * function of its index and the clock, so the whole scene is a function of
- * time: it seeks correctly, it is identical on every replay, a screenshot
- * catches exactly what was on screen, an export matches the preview, and
- * there is no array to churn. An accumulating particle system would give up
- * all of that for the same cost. Every motion below -- even the fireworks --
- * is written to keep it.
+ * Nothing here is stored between frames. Each piece's position and each frame's
+ * animation is a pure function of its index and the clock, so the whole scene
+ * seeks accurately, replays identically, screenshots accurately, and exports
+ * identically to preview.
  */
 
 const TAU = Math.PI * 2;
@@ -40,57 +33,68 @@ export const RAIN_STYLES = {
 };
 
 /**
- * Rain: what falls, and how. `@` glyphs are DecorationArt drawings.
- * `blend: 'screen'` is for light -- it brightens what is under it the way a
- * real highlight does, rather than pasting a disc on top.
+ * Curated 1-tap Sprinkle Vibes shown in the Sprinkle tab: each pairs studio
+ * WebP sprites with the motion, optical blend mode and scale that makes it
+ * look cinematic straight away.
  */
-export const RAIN_PRESETS = {
-    roses: { label: '🌹 Rose petals', glyphs: ['@petal-rose', '@petal-rose2', '@petal-rose'], style: 'flutter' },
-    sakura: { label: '🌸 Sakura', glyphs: ['@petal-sakura', '@petal-sakura', '@petal-white', '🌸'], style: 'flutter' },
-    hearts: { label: '💖 Hearts', glyphs: ['@heart-red', '@heart-pink', '💕'], style: 'fall' },
-    loveup: { label: '💗 Love float', glyphs: ['@heart-pink', '@heart-red', '@heart-lilac', '💞'], style: 'rise' },
-    flowers: { label: '🌼 Flower drop', glyphs: ['🌸', '🌺', '🌼', '🌷'], style: 'fall' },
-    bokeh: { label: '🕯️ Fairy lights', glyphs: ['@bokeh-gold', '@bokeh-warm', '@bokeh-pink'], style: 'twinkle', blend: 'screen', size: 1.7 },
-    sparkles: { label: '✨ Sparkles', glyphs: ['@sparkle', '@sparkle-gold', '@sparkle-pink'], style: 'twinkle', blend: 'screen' },
-    fireflies: { label: '🌙 Fireflies', glyphs: ['@firefly'], style: 'wander', blend: 'screen', size: 0.45 },
-    fireworks: { label: '🎆 Fireworks', glyphs: ['@sparkle-gold', '@sparkle-pink', '@sparkle'], style: 'burst', blend: 'screen' },
-    confetti: { label: '🎉 Confetti', glyphs: ['@confetti-gold', '@confetti-pink', '@confetti-teal', '@confetti-lilac', '🎉'], style: 'flutter', speed: 1.6 },
-    stars: { label: '⭐ Gold stars', glyphs: ['@star-gold', '@star-gold', '@sparkle-gold'], style: 'fall' },
-    snow: { label: '❄️ Snow', glyphs: ['@snowflake', '❄️', '🤍'], style: 'snow' },
-    bubbles: { label: '🫧 Bubbles', glyphs: ['@bubble'], style: 'rise' },
-    rain: { label: '🌧️ Real rain', glyphs: ['@raindrop'], style: 'streak' },
-    autumn: { label: '🍁 Autumn', glyphs: ['🍁', '🍂', '@leaf-autumn'], style: 'flutter' },
-    butterflies: { label: '🦋 Butterflies', glyphs: ['🦋'], style: 'wander', flap: true, size: 1.1 },
-    kisses: { label: '💋 Kisses', glyphs: ['💋', '😘', '💌', '😍'], style: 'fall' },
-    balloons: { label: '🎈 Balloons', glyphs: ['🎈', '🎈', '🎀'], style: 'rise', size: 1.3 },
-    money: { label: '💸 Make it rain', glyphs: ['💸', '💵', '💰'], style: 'flutter' },
-    party: { label: '🥳 Party', glyphs: ['🥳', '🎊', '🍾', '🎂', '🎁'], style: 'fall' },
+export const SPRINKLE_VIBES = {
+    bokeh: { label: '🌅 Golden Bokeh', glyphs: ['@bokeh-gold', '@bokeh-rose', '@firefly'], style: 'twinkle', blend: 'screen', size: 1.65, density: 42 },
+    goldleaf: { label: '✨ Gold Leaf', glyphs: ['@foil-gold', '@foil-gold', '@sparkle-gold'], style: 'flutter', size: 0.95, density: 50 },
+    roses: { label: '🌹 Velvet Roses', glyphs: ['@petal-rose', '@petal-rose', '@foil-gold'], style: 'flutter', density: 48 },
+    sakura: { label: '🌸 Sakura Drift', glyphs: ['@petal-sakura', '@petal-sakura', '@petal-white'], style: 'flutter', density: 54 },
+    embers: { label: '🔥 Midnight Embers', glyphs: ['@ember', '@firefly', '@sparkle-gold'], style: 'rise', blend: 'screen', size: 0.9, speed: 1.25, density: 65 },
+    prism: { label: '💎 Prism Glint', glyphs: ['@sparkle', '@bokeh-prism', '@prism-shard'], style: 'twinkle', blend: 'screen', size: 1.35, density: 45 },
+    y2k: { label: '🪩 Y2K Chrome', glyphs: ['@heart-chrome', '@star-chrome', '@foil-silver', '@sparkle'], style: 'rise', size: 0.95, density: 42 },
+    morpho: { label: '🦋 Morpho Dream', glyphs: ['@butterfly', '@petal-white', '@firefly'], style: 'wander', flap: true, size: 1.05, density: 32 },
+    feathers: { label: '🪶 Angel Feathers', glyphs: ['@feather', '@sparkle', '@bokeh-rose'], style: 'flutter', size: 1.15, speed: 0.75, density: 38 },
+    snow: { label: '❄️ Crystal Snow', glyphs: ['@snowflake', '@snowflake', '@sparkle'], style: 'snow', density: 75 },
+    bubbles: { label: '🫧 Glass Bubbles', glyphs: ['@bubble', '@bokeh-prism'], style: 'rise', size: 1.25, density: 40 },
+    rain: { label: '🌧️ Cinema Rain', glyphs: ['@raindrop'], style: 'streak', density: 110 },
 };
 
 /**
- * What a piece of someone's own rain needs to look right on its own terms:
- * light is screened on rather than pasted, a firefly is a speck, a
- * butterfly flaps. The presets above say this per shower; a mix says it
- * per piece.
+ * All rain presets (the 12 curated vibes plus legacy presets so older scenes
+ * and scripts keep working seamlessly).
+ */
+export const RAIN_PRESETS = {
+    ...SPRINKLE_VIBES,
+    hearts: { label: '💖 Crystal Hearts', glyphs: ['@heart-glass', '@heart-chrome', '@sparkle'], style: 'fall' },
+    flowers: { label: '🌸 Petals', glyphs: ['@petal-sakura', '@petal-rose', '@petal-white'], style: 'flutter' },
+    sparkles: { label: '✨ Diamond Glints', glyphs: ['@sparkle', '@sparkle-gold'], style: 'twinkle', blend: 'screen' },
+    fireflies: { label: '🌙 Golden Dust', glyphs: ['@firefly'], style: 'wander', blend: 'screen', size: 0.7 },
+    fireworks: { label: '🎆 Sparkle Burst', glyphs: ['@sparkle-gold', '@sparkle', '@ember'], style: 'burst', blend: 'screen' },
+    confetti: { label: '🎉 Holo Confetti', glyphs: ['@confetti-holo', '@foil-gold', '@foil-silver'], style: 'flutter', speed: 1.5 },
+    autumn: { label: '🍁 Autumn Maple', glyphs: ['@leaf-autumn', '@leaf-gold'], style: 'flutter' },
+    butterflies: { label: '🦋 Butterflies', glyphs: ['@butterfly'], style: 'wander', flap: true, size: 1.1 },
+};
+
+/**
+ * Per-piece optical & motion traits for custom mixes: light sprites screen-blend
+ * like optical lens highlights, butterflies flap, bokeh draws larger.
  * @type {Object<string, {blend?: GlobalCompositeOperation, size?: number, flap?: boolean}>}
  */
 const GLYPH_TRAITS = {
     '@bokeh-gold': { blend: 'screen', size: 1.7 },
+    '@bokeh-rose': { blend: 'screen', size: 1.7 },
+    '@bokeh-prism': { blend: 'screen', size: 1.7 },
     '@bokeh-pink': { blend: 'screen', size: 1.7 },
     '@bokeh-warm': { blend: 'screen', size: 1.7 },
-    '@sparkle': { blend: 'screen' },
-    '@sparkle-gold': { blend: 'screen' },
-    '@sparkle-pink': { blend: 'screen' },
-    '@firefly': { blend: 'screen', size: 0.45 },
+    '@sparkle': { blend: 'screen', size: 1.15 },
+    '@sparkle-gold': { blend: 'screen', size: 1.15 },
+    '@sparkle-pink': { blend: 'screen', size: 1.15 },
+    '@ember': { blend: 'screen', size: 0.9 },
+    '@firefly': { blend: 'screen', size: 0.75 },
+    '@prism-shard': { blend: 'screen', size: 1.05 },
+    '@butterfly': { flap: true, size: 1.1 },
     '🦋': { flap: true, size: 1.1 },
 };
 
 /** The motion that suits a glyph best, for "Auto". */
 const STYLE_HINTS = [
-    ['flutter', /^@(petal|leaf|confetti)|^[🍁🍂🍃🌸🎉🎊💸💵]/u],
-    ['twinkle', /^@(bokeh|sparkle)|^[✨💫🌟]/u],
-    ['wander', /^@firefly|^🦋/u],
-    ['rise', /^@bubble|^[🎈🫧]/u],
+    ['flutter', /^@(petal|leaf|foil|feather|confetti)|^[🍁🍂🍃🌸🎉🎊💸💵]/u],
+    ['twinkle', /^@(bokeh|sparkle|prism)|^[✨💫🌟]/u],
+    ['wander', /^@(firefly|butterfly)|^🦋/u],
+    ['rise', /^@(bubble|ember|heart-chrome|star-chrome)|^[🎈🫧]/u],
     ['snow', /^@snowflake|^[❄☃]/u],
     ['streak', /^@raindrop|^[💧]/u],
 ];
@@ -105,31 +109,27 @@ export function autoRainStyle(glyphs) {
     return STYLE_HINTS.find(([, re]) => re.test(first))?.[0] || 'fall';
 }
 
-/** A glyph in words: its emoji, or the name of the drawing. */
+/** A glyph in words: its emoji, or the name of the studio art piece. */
 export function glyphName(glyph) {
-    return glyph.startsWith('@') ? (ART[glyph]?.label || glyph) : splitEmoji(glyph).char;
+    return glyph.startsWith('@') ? artLabel(glyph) : splitEmoji(glyph).char;
 }
 
-/** Borders, each a kind of drawing plus its colours and glyphs. */
+/** Curated editorial, cinema, luxury and Y2K frames (zero childish emoji rings). */
 export const BORDER_PRESETS = {
-    // Flowers and hearts in the corners first: the picture stays clear.
-    rosecorner: { label: '🌹 Rose corners', kind: 'corners', glyphs: ['🌹', '🌸', '@petal-rose', '🌿', '🌷', '@petal-rose2'] },
-    floral: { label: '🌷 Garden', kind: 'corners', glyphs: ['🌸', '🌺', '🌷', '🌼', '🌿', '🦋', '🍃'] },
-    heartcorner: { label: '💕 Heart corners', kind: 'corners', glyphs: ['@heart-red', '@heart-pink', '💕', '@heart-lilac', '✨'] },
-    flowers: { label: '🌸 Flowers', kind: 'ring', glyphs: ['🌸', '🌺', '🌼'], colour: 'rgba(255,183,206,0.9)', count: 28 },
-    hearts: { label: '💖 Hearts', kind: 'ring', glyphs: ['@heart-red', '@heart-pink'], colour: 'rgba(255,140,170,0.9)', count: 26 },
-    neonlove: { label: '💜 Neon love', kind: 'neon', palette: [320, 280, 340] },
-    neon: { label: '🌈 Neon rainbow', kind: 'neon', palette: null },
-    gold: { label: '👑 Gold luxe', kind: 'gold' },
-    polaroid: { label: '📸 Polaroid', kind: 'polaroid' },
-    film: { label: '🎞️ Film strip', kind: 'film' },
-    cinema: { label: '🎬 Cinema', kind: 'cinema' },
-    dreamy: { label: '☁️ Dreamy glow', kind: 'dreamy' },
-    sparkle: { label: '✨ Sparkle', kind: 'sparkle', glyphs: ['@sparkle', '@sparkle-gold', '@sparkle-pink'] },
-    stars: { label: '⭐ Stars', kind: 'ring', glyphs: ['@star-gold', '✨'], colour: 'rgba(255,214,102,0.9)', count: 26 },
-    leaves: { label: '🍀 Leaves', kind: 'ring', glyphs: ['🍀', '🌿'], colour: 'rgba(140,220,150,0.9)', count: 26 },
-    winter: { label: '❄️ Winter', kind: 'ring', glyphs: ['@snowflake', '❄️'], colour: 'rgba(200,230,255,0.9)', count: 28 },
-    party: { label: '🎈 Party', kind: 'ring', glyphs: ['🎈', '🎉', '🎂', '🎁'], colour: 'rgba(255,214,102,0.9)', count: 24 },
+    camcorder: { label: '📹 DV Camcorder', kind: 'camcorder' },
+    film: { label: '🎞️ 35mm Kodak', kind: 'film' },
+    super8: { label: '📽️ Super 8', kind: 'super8' },
+    cinema: { label: '🎬 Cinema Scope', kind: 'cinema' },
+    polaroid: { label: '📸 Instant Film', kind: 'polaroid' },
+    magazine: { label: '📰 Editorial', kind: 'magazine' },
+    frosted: { label: '🧊 Frosted Glass', kind: 'frosted' },
+    gold: { label: '👑 Art Deco Gold', kind: 'cornerArt', corner: 'deco', rim: 'gold', sizeShare: 0.28 },
+    rosecorner: { label: '🌹 Velvet Roses', kind: 'cornerArt', corner: 'roses', sway: true, sizeShare: 0.30 },
+    sakuracorner: { label: '🌸 Sakura', kind: 'cornerArt', corner: 'sakura', sway: true, sizeShare: 0.30 },
+    chrome: { label: '🪩 Y2K Chrome', kind: 'cornerArt', corner: 'chrome', rim: 'chrome', sizeShare: 0.28 },
+    lightburn: { label: '🌅 Light Burn', kind: 'lightburn' },
+    prism: { label: '💎 Prism Haze', kind: 'prism' },
+    neon: { label: '⚡ Neon Pulse', kind: 'neon', palette: [190, 315, 265] },
 };
 
 /** Finishing light, laid over the picture beneath everything else. */
@@ -149,21 +149,15 @@ export const CAPTION_STYLES = {
 /** Pieces on screen at once. ~0.3ms a frame at 720p on a modest GPU. */
 export const DEFAULT_DENSITY = 60;
 export const MAX_DENSITY = 300;
-/** How many emoji someone may pick for their own rain or border. */
+/** How many glyphs someone may pick for their own rain or border. */
 export const MAX_CUSTOM_GLYPHS = 8;
 
-/**
- * A stable, unrelated number in [0,1) for piece `i`, trait `salt`.
- * Cheap integer hash; the point is only that traits do not correlate and that
- * the same piece gets the same answer every time it is asked.
- */
 function hash01(i, salt) {
     let h = (i * 374761393 + salt * 668265263) | 0;
     h = (h ^ (h >>> 13)) * 1274126177 | 0;
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Wrap into [lo, hi), for pieces that leave one side and come back the other. */
 function wrap(v, lo, hi) {
     const span = hi - lo;
     return lo + ((((v - lo) % span) + span) % span);
@@ -184,6 +178,17 @@ function roundRectPath(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
+/** Format seconds into classic 24fps SMPTE timecode HH:MM:SS:FF. */
+function formatTimecode(seconds) {
+    const total = Math.max(0, seconds);
+    const hrs = Math.floor(total / 3600) % 24;
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = Math.floor(total % 60);
+    const frames = Math.floor((total % 1) * 24);
+    const pad = n => String(n).padStart(2, '0');
+    return `${pad(hrs)}:${pad(mins)}:${pad(secs)}:${pad(frames)}`;
+}
+
 export class DecorationLayer {
     /** @param {Object} player - CorePlayer */
     constructor(player) {
@@ -191,14 +196,10 @@ export class DecorationLayer {
         this.border = null;
         this.rain = null;
         this.density = DEFAULT_DENSITY;
-        /** Multipliers on the preset's own pace and size; 1 is as designed. */
         this.rainSpeed = 1;
         this.rainSize = 1;
-        /** -1 (blowing left) to 1 (right). */
         this.wind = 0;
-        /** A style key that overrides the preset's own motion, or null. */
         this.rainStyle = null;
-        /** Someone's own emoji, for rain === 'custom' / border === 'custom'. */
         this.customRain = [];
         this.customBorder = [];
         this.caption = '';
@@ -209,15 +210,12 @@ export class DecorationLayer {
         this._back = this.drawBehind.bind(this);
         this._front = this.drawFront.bind(this);
         this._grain = null;
-        // The falling pieces go on before the stickers; see registerFrontPass.
+        this._unsubArt = onEffectImage(() => {
+            if (this.isActive()) this.player.redraw?.();
+        });
         this.player.addRenderCallback?.(this._back);
     }
 
-    /**
-     * The border goes on last, over the stickers, so it frames everything.
-     * Called after StickerLayer is constructed, because overlay callbacks run
-     * in the order they were added.
-     */
     registerFrontPass() {
         this.player.addRenderCallback?.(this._front);
     }
@@ -229,6 +227,23 @@ export class DecorationLayer {
 
     setRain(name) {
         this.rain = (RAIN_PRESETS[name] || (name === 'custom' && this.customRain.length)) ? name : null;
+        this._repaint();
+    }
+
+    /**
+     * Apply one of the curated 1-tap Sprinkle Vibes into the custom mix so the
+     * user immediately sees its pieces and can tweak or add to them.
+     * @param {string} key - key of SPRINKLE_VIBES
+     */
+    applyVibe(key) {
+        const vibe = SPRINKLE_VIBES[key];
+        if (!vibe) return;
+        this.customRain = [...vibe.glyphs];
+        this.rain = 'custom';
+        this.rainStyle = vibe.style || null;
+        this.density = vibe.density ?? DEFAULT_DENSITY;
+        this.rainSpeed = vibe.speed ?? 1;
+        this.rainSize = vibe.size ?? 1;
         this._repaint();
     }
 
@@ -262,7 +277,7 @@ export class DecorationLayer {
         this._repaint();
     }
 
-    /** @param {string} name @param {boolean} [on] - omitted: toggle */
+    /** @param {string} name @param {boolean} [on] */
     setFinish(name, on) {
         if (!FINISHES[name]) return;
         const want = on ?? !this.finishes.has(name);
@@ -277,7 +292,31 @@ export class DecorationLayer {
         this._repaint();
     }
 
-    /** Everything that makes up the scene, for a "set" to restore or compare. */
+    /** Ensure every active WebP asset (rain sprites & corner ornaments) is decoded before export. */
+    ensureReady() {
+        const urls = new Set();
+        const preset = this._rainPreset();
+        if (preset) {
+            for (const g of preset.glyphs) {
+                const u = g.startsWith('@') ? artUrl(g) : '';
+                if (u && !effectImage(u)) urls.add(u);
+            }
+        }
+        const borderPreset = this.border && this.border !== 'custom' ? BORDER_PRESETS[this.border] : null;
+        if (borderPreset?.corner) {
+            const u = FRAME_CORNERS[borderPreset.corner];
+            if (u && !effectImage(u)) urls.add(u);
+        }
+        if (borderPreset?.kind === 'prism' || borderPreset?.rim === 'gold') {
+            for (const key of ['@sparkle', '@sparkle-gold']) {
+                const u = artUrl(key);
+                if (u && !effectImage(u)) urls.add(u);
+            }
+        }
+        if (!urls.size) return null;
+        return Promise.all([...urls].map(loadEffectImage));
+    }
+
     getState() {
         return {
             border: this.border, rain: this.rain, density: this.density, rainSpeed: this.rainSpeed,
@@ -287,11 +326,6 @@ export class DecorationLayer {
         };
     }
 
-    /**
-     * Set the whole scene at once -- what a one-tap set does. Anything left
-     * out goes back to its default, so sets never inherit each other's wind.
-     * @param {Partial<ReturnType<DecorationLayer['getState']>>} [s]
-     */
     applyState(s = {}) {
         this.customRain = (s.customRain || this.customRain).slice(0, MAX_CUSTOM_GLYPHS);
         this.customBorder = (s.customBorder || this.customBorder).slice(0, MAX_CUSTOM_GLYPHS);
@@ -308,7 +342,6 @@ export class DecorationLayer {
         this._repaint();
     }
 
-    /** What the viewer will get, in their words. For the export summary. */
     describe() {
         const lines = [];
         if (this.border) lines.push(`Frame: ${this.border === 'custom' ? `your own (${this.customBorder.join('')})` : BORDER_PRESETS[this.border]?.label}`);
@@ -322,45 +355,33 @@ export class DecorationLayer {
     }
 
     destroy() {
+        this._unsubArt?.();
         this.player.removeRenderCallback?.(this._back);
         this.player.removeRenderCallback?.(this._front);
     }
 
     /** @private */
     _repaint() {
-        // A border or a shower of flowers sits above the colour too, so the
-        // same rule applies: bake it when there is something on top.
         this.player.redraw?.({ overlaysChanged: true });
     }
 
-    /**
-     * Seconds on the video's timeline. An export passes the moment in, because
-     * it is rendering a frame that belongs to a time, not to now.
-     * @private
-     */
+    /** @private */
     _clock(timeMs) {
         return (timeMs ?? this.player.overlayTimeMs?.() ?? performance.now()) / 1000;
     }
 
     // --- passes ----------------------------------------------------------
 
-    /** The pass that goes on before the stickers. */
     drawBehind(canvas, ctx, timeMs) {
         if (this.finishes.size) this.drawFinishes(canvas, ctx, timeMs);
         if (this.rain) this.drawRain(canvas, ctx, timeMs);
     }
 
-    /** The pass that goes on after them, so the border frames everything. */
     drawFront(canvas, ctx, timeMs) {
         if (this.border) this.drawBorder(canvas, ctx, timeMs);
         if (this.caption.trim()) this.drawCaption(canvas, ctx);
     }
 
-    /**
-     * Both passes with nothing between them. For a still with no stickers, and
-     * for tests; a screenshot with stickers calls the two passes either side
-     * of them, the way the render callbacks do.
-     */
     drawInto(canvas, ctx, timeMs) {
         this.drawBehind(canvas, ctx, timeMs);
         this.drawFront(canvas, ctx, timeMs);
@@ -368,7 +389,7 @@ export class DecorationLayer {
 
     // --- rain ------------------------------------------------------------
 
-    /** The preset in play, with "custom" resolved to someone's own emoji. @private */
+    /** @private */
     _rainPreset() {
         if (this.rain === 'custom') {
             return this.customRain.length ? { glyphs: this.customRain, style: autoRainStyle(this.customRain), custom: true } : null;
@@ -386,7 +407,6 @@ export class DecorationLayer {
         const env = {
             W, H, style, preset,
             speed: this.rainSpeed * (preset.speed || 1),
-            // Glyphs sit at 0.82 of their sprite, hence the lift.
             sizeMul: this.rainSize * (preset.size || 1) * 1.15,
             wind: this.wind,
             flap: false,
@@ -415,15 +435,7 @@ export class DecorationLayer {
         ctx.restore();
     }
 
-    /**
-     * Where piece `i` is at time `t`. Pure: the same (i, t) always gives the
-     * same answer, which is the whole design (see the header).
-     *
-     * Each piece has a depth, and depth drives size, pace and opacity
-     * together -- near pieces big, quick and solid, far ones small, slow and
-     * faint -- which is what gives a flat shower some parallax.
-     * @private
-     */
+    /** @private */
     _piece(i, t, { W, H, style, preset, speed, sizeMul, wind, flap = false }) {
         const depth = hash01(i, 8);
         const near = 0.6 + 0.8 * depth;
@@ -432,12 +444,8 @@ export class DecorationLayer {
         let size = (0.035 + hash01(i, 2) * 0.045) * W * near * sizeMul;
         const out = { x: 0, y: 0, w: size, h: size, rot: 0, sx: 1, sy: 1, alpha: 0.55 + 0.4 * depth };
 
-        // A fall that wraps: progress is a function of t, so seeking to any
-        // time gives the arrangement that belongs there.
         const descend = (period, up = false) => {
             const progress = (t * speed * near / period + phase) % 1;
-            // From centre half a piece above the top (just out of sight) to
-            // half a piece below the bottom.
             const travel = progress * (H + size) - size / 2;
             const x = column * W + wind * progress * W * 0.6;
             return { y: up ? H - travel : travel, x, progress };
@@ -449,7 +457,6 @@ export class DecorationLayer {
                 const sway = Math.sin(t * (0.7 + hash01(i, 7) * 0.8) + phase * TAU) * W * 0.05;
                 out.x = d.x + sway;
                 out.y = d.y;
-                // Tumbling: a petal turned edge-on is a sliver, so squash it.
                 out.sx = 0.25 + 0.75 * Math.abs(Math.cos(t * (1.2 + hash01(i, 9) * 1.8) + phase * 9));
                 out.rot = Math.sin(t * 0.8 + phase * TAU) * 0.9 + phase * TAU;
                 break;
@@ -472,9 +479,6 @@ export class DecorationLayer {
                 break;
             }
             case 'twinkle': {
-                // Each piece glows up, fades, and reappears somewhere new: the
-                // place is chosen by which cycle we are in, so it is still a
-                // function of t.
                 const period = (2.4 + hash01(i, 3) * 2.6) / speed;
                 const local = t / period + phase;
                 const cycle = Math.floor(local);
@@ -494,7 +498,6 @@ export class DecorationLayer {
                 out.x = hx + Math.sin(t * a * speed + phase * TAU) * W * 0.12 + Math.sin(t * 1.3 * a) * W * 0.03;
                 out.y = hy + Math.sin(t * b * speed + phase * 9) * H * 0.12;
                 if (preset.flap || flap) {
-                    // Wings: a butterfly seen from above opens and closes.
                     out.sx = 0.3 + 0.7 * Math.abs(Math.sin(t * 9 + phase * TAU));
                     out.rot = Math.cos(t * a * speed + phase * TAU) * 0.5;
                     out.alpha = 0.95;
@@ -505,8 +508,6 @@ export class DecorationLayer {
                 break;
             }
             case 'burst': {
-                // Pieces in groups of BURST, each group one firework. Which
-                // firework, and where, comes from the cycle -- still pure.
                 const BURST = 14;
                 const g = Math.floor(i / BURST), j = i % BURST;
                 const period = (2.2 + hash01(g, 20) * 1.8) / speed;
@@ -526,7 +527,6 @@ export class DecorationLayer {
                 return out;
             }
             case 'streak': {
-                // Real rain: quick, thin, long, leaning with the wind.
                 const period = 0.9 + hash01(i, 3) * 0.8;
                 const progress = (t * speed * near / period + phase) % 1;
                 out.h = size * 2.4;
@@ -534,7 +534,7 @@ export class DecorationLayer {
                 out.y = progress * (H + out.h * 2) - out.h;
                 out.x = column * W + wind * progress * H * 0.35;
                 out.rot = -wind * 0.35;
-                out.alpha = 0.25 + 0.5 * depth;
+                out.alpha = 0.28 + 0.52 * depth;
                 out.x = wrap(out.x, -out.h, W + out.h);
                 return out;
             }
@@ -546,8 +546,6 @@ export class DecorationLayer {
                 out.rot = t * (hash01(i, 5) - 0.5) * 1.6 + phase * TAU;
             }
         }
-        // Wind and sway push pieces sideways; wrap them back round rather
-        // than letting them drift off into nowhere.
         out.x = wrap(out.x, -size / 2, W + size / 2);
         return out;
     }
@@ -560,7 +558,6 @@ export class DecorationLayer {
         const { width: W, height: H } = canvas;
         ctx.save();
         if (this.finishes.has('glow')) {
-            // A rosy bloom at the edges: romantic without hiding a face.
             ctx.save();
             ctx.globalCompositeOperation = 'screen';
             ctx.globalAlpha = 0.55;
@@ -574,8 +571,6 @@ export class DecorationLayer {
             ctx.restore();
         }
         if (this.finishes.has('leak')) {
-            // Two warm blooms that drift slowly, like light leaking into a
-            // film camera. Positions are functions of t like everything else.
             ctx.globalCompositeOperation = 'screen';
             const leaks = [
                 { x: -0.05 + Math.sin(t * 0.21) * 0.06, y: 0.25 + Math.sin(t * 0.13) * 0.2, c: '255,120,40', r: 0.55 },
@@ -605,8 +600,6 @@ export class DecorationLayer {
         if (this.finishes.has('grain')) {
             const tile = this._grainTile();
             if (tile) {
-                // The tile jumps to a new offset 24 times a second, like grain
-                // on film; the offset is a function of the frame number.
                 const frame = Math.floor(t * 24);
                 const ox = Math.floor(hash01(frame, 30) * 256), oy = Math.floor(hash01(frame, 31) * 256);
                 const pattern = ctx.createPattern(tile, 'repeat');
@@ -655,28 +648,29 @@ export class DecorationLayer {
 
         ctx.save();
         switch (preset.kind) {
-            case 'neon': this._neon(ctx, W, H, t, preset); break;
-            case 'gold': this._gold(ctx, W, H, t); break;
-            case 'polaroid': this._polaroid(ctx, W, H); break;
+            case 'camcorder': this._camcorder(ctx, W, H, t); break;
             case 'film': this._film(ctx, W, H, t); break;
+            case 'super8': this._super8(ctx, W, H, t); break;
             case 'cinema': this._cinema(ctx, W, H); break;
-            case 'dreamy': this._dreamy(ctx, W, H, t); break;
-            case 'sparkle': this._sparkleFrame(ctx, W, H, t, preset); break;
-            case 'corners': this._corners(ctx, W, H, t, preset); break;
+            case 'polaroid': this._polaroid(ctx, W, H); break;
+            case 'magazine': this._magazine(ctx, W, H); break;
+            case 'frosted': this._frosted(ctx, W, H); break;
+            case 'cornerArt': this._cornerArt(ctx, W, H, t, preset); break;
+            case 'lightburn': this._lightburn(ctx, W, H, t); break;
+            case 'prism': this._prism(ctx, W, H, t); break;
+            case 'neon': this._neon(ctx, W, H, t, preset); break;
             default: this._ring(ctx, W, H, t, preset);
         }
         ctx.restore();
     }
 
-    /** A frame, plus glyphs spaced around the edge. @private */
+    /** Custom emoji ring border ("Your own frame"). @private */
     _ring(ctx, W, H, t, preset) {
         const inset = Math.max(4, W * 0.012);
         ctx.lineWidth = inset;
         ctx.strokeStyle = preset.colour;
         ctx.strokeRect(inset / 2, inset / 2, W - inset, H - inset);
 
-        // Spread by perimeter rather than by side, so a wide frame does not
-        // crowd the short edges.
         const perimeter = 2 * (W + H);
         const size = Math.max(18, W * 0.062);
         for (let i = 0; i < preset.count; i++) {
@@ -687,162 +681,375 @@ export class DecorationLayer {
             else if (along < 2 * W + H) { x = W - (along - W - H); y = H; }
             else { x = 0; y = H - (along - 2 * W - H); }
 
-            // A slow breath so the frame is alive without being distracting.
             const scale = 1 + Math.sin(t * 1.2 + i) * 0.08;
             const glyph = preset.glyphs[i % preset.glyphs.length];
             const s = size * scale;
-
             ctx.drawImage(emojiSprites.get(glyph), x - s / 2, y - s / 2, s, s);
         }
     }
 
-    /** A glowing tube around the picture, its colours slowly flowing. @private */
-    _neon(ctx, W, H, t, preset) {
-        const pad = W * 0.028, r = W * 0.035;
-        const shift = t * 40;
-        const hues = preset.palette || [0, 120, 240];
-        const g = ctx.createLinearGradient(0, 0, W, H);
-        const n = 6;
-        for (let k = 0; k <= n; k++) {
-            const hue = preset.palette
-                ? hues[k % hues.length] + Math.sin(t * 1.3 + k) * 15
-                : (shift + k * 60) % 360;
-            g.addColorStop(k / n, `hsl(${hue},100%,62%)`);
+    /** Authentic handheld DV camcorder viewfinder HUD with live ticking timecode. @private */
+    _camcorder(ctx, W, H, t) {
+        const m = Math.min(W, H);
+        const pad = m * 0.055;
+        const arm = m * 0.07;
+        const lw = Math.max(1.5, m * 0.004);
+        ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+        ctx.lineWidth = lw;
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = m * 0.01;
+
+        // Four crisp viewfinder L-brackets.
+        const corners = [
+            [pad, pad, 1, 1], [W - pad, pad, -1, 1],
+            [W - pad, H - pad, -1, -1], [pad, H - pad, 1, -1],
+        ];
+        ctx.beginPath();
+        for (const [cx, cy, dx, dy] of corners) {
+            ctx.moveTo(cx, cy + dy * arm);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(cx + dx * arm, cy);
         }
-        const flicker = 0.85 + 0.15 * Math.sin(t * 2.4);
-        roundRectPath(ctx, pad, pad, W - pad * 2, H - pad * 2, r);
-        ctx.strokeStyle = g;
-        ctx.shadowColor = preset.palette ? `hsla(${hues[0]},100%,65%,${flicker})` : `hsla(${shift % 360},100%,65%,${flicker})`;
-        ctx.globalAlpha = flicker;
-        for (const [width, blur] of [[W * 0.014, W * 0.035], [W * 0.008, W * 0.015]]) {
-            ctx.lineWidth = width;
-            ctx.shadowBlur = blur;
-            ctx.stroke();
-        }
-        // The hot white core of the tube.
-        ctx.shadowBlur = 0;
-        ctx.globalAlpha = 0.85;
-        ctx.lineWidth = W * 0.0025;
-        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        // Subtle center autofocus crosshair.
+        const cross = m * 0.022;
+        ctx.moveTo(W / 2 - cross, H / 2);
+        ctx.lineTo(W / 2 + cross, H / 2);
+        ctx.moveTo(W / 2, H / 2 - cross);
+        ctx.lineTo(W / 2, H / 2 + cross);
         ctx.stroke();
+
+        // Top-left blinking REC tally.
+        const fontPx = Math.max(10, Math.round(m * 0.032));
+        ctx.font = `700 ${fontPx}px "Space Mono", "Courier New", monospace`;
+        ctx.textBaseline = 'middle';
+        const hudY = pad + fontPx * 0.9;
+        const blink = Math.sin(t * Math.PI * 2) > -0.25;
+        if (blink) {
+            ctx.fillStyle = '#ff2b3a';
+            ctx.beginPath();
+            ctx.arc(pad + fontPx * 0.85, hudY, fontPx * 0.34, 0, TAU);
+            ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.textAlign = 'left';
+        ctx.fillText('REC', pad + fontPx * 1.45, hudY);
+
+        // Top-right battery icon & mode readout.
+        const batW = fontPx * 1.7, batH = fontPx * 0.85;
+        const batX = W - pad - batW - fontPx * 0.45, batY = hudY - batH / 2;
+        ctx.strokeRect(batX, batY, batW, batH);
+        ctx.fillRect(batX + batW, batY + batH * 0.25, fontPx * 0.16, batH * 0.5);
+        for (let b = 0; b < 3; b++) {
+            ctx.fillRect(batX + batW * (0.1 + b * 0.29), batY + batH * 0.18, batW * 0.22, batH * 0.64);
+        }
+
+        // Bottom bar: SP 24FPS left, live SMPTE timecode right.
+        const botY = H - pad - fontPx * 0.85;
+        ctx.fillText('SP · 24FPS · 4K', pad + fontPx * 0.45, botY);
+        ctx.textAlign = 'right';
+        ctx.fillText(formatTimecode(t), W - pad - fontPx * 0.45, botY);
     }
 
-    /** Metallic double rule with a highlight that sweeps round, and corner jewels. @private */
-    _gold(ctx, W, H, t) {
-        const sweep = ((t * 0.25) % 1.6) - 0.3;
-        const metal = () => {
-            const g = ctx.createLinearGradient(0, 0, W, H);
-            const stops = [[0, '#7a5a1e'], [0.25, '#e9cf7d'], [0.5, '#a67c2b'], [0.75, '#f6e3a1'], [1, '#86642a']];
-            for (const [o, c] of stops) g.addColorStop(o, c);
-            const s = Math.max(0, Math.min(1, sweep));
-            g.addColorStop(Math.max(0, s - 0.03), '#f2d98c');
-            g.addColorStop(s, '#fffbe8');
-            g.addColorStop(Math.min(1, s + 0.03), '#e0c06a');
-            return g;
-        };
-        const outer = W * 0.016, inner = W * 0.034;
-        ctx.strokeStyle = metal();
-        ctx.shadowColor = 'rgba(0,0,0,0.45)';
-        ctx.shadowBlur = W * 0.01;
-        ctx.lineWidth = W * 0.012;
-        ctx.strokeRect(outer, outer, W - outer * 2, H - outer * 2);
-        ctx.lineWidth = W * 0.003;
-        ctx.strokeRect(inner, inner, W - inner * 2, H - inner * 2);
-        ctx.shadowBlur = 0;
-        // Corner jewels and a twinkle at each.
-        const size = W * 0.07;
-        const corners = [[inner, inner], [W - inner, inner], [W - inner, H - inner], [inner, H - inner]];
-        corners.forEach(([x, y], k) => {
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate(Math.PI / 4);
-            const d = W * 0.014;
-            ctx.fillStyle = metal();
-            ctx.fillRect(-d, -d, d * 2, d * 2);
-            ctx.restore();
-            const tw = 0.6 + 0.4 * Math.sin(t * 2.2 + k * 1.7);
-            ctx.globalAlpha = tw;
-            ctx.globalCompositeOperation = 'screen';
-            ctx.drawImage(emojiSprites.get('@sparkle-gold'), x - size * tw / 2, y - size * tw / 2, size * tw, size * tw);
-            ctx.globalCompositeOperation = 'source-over';
-            ctx.globalAlpha = 1;
-        });
+    /** 35mm Kodak film strip with warm gate halation, rolling sprockets and amber edge code. @private */
+    _film(ctx, W, H, t) {
+        const bar = H * 0.105;
+        ctx.fillStyle = '#0a0909';
+        ctx.fillRect(0, 0, W, bar);
+        ctx.fillRect(0, H - bar, W, bar);
+
+        // Subtle warm orange-red analog film halation bleeding softly off the gate edge.
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const topGlow = ctx.createLinearGradient(0, bar, 0, bar + H * 0.04);
+        topGlow.addColorStop(0, 'rgba(255,115,35,0.22)');
+        topGlow.addColorStop(1, 'rgba(255,115,35,0)');
+        ctx.fillStyle = topGlow;
+        ctx.fillRect(0, bar, W, H * 0.04);
+        const botGlow = ctx.createLinearGradient(0, H - bar, 0, H - bar - H * 0.04);
+        botGlow.addColorStop(0, 'rgba(255,115,35,0.22)');
+        botGlow.addColorStop(1, 'rgba(255,115,35,0)');
+        ctx.fillStyle = botGlow;
+        ctx.fillRect(0, H - bar - H * 0.04, W, H * 0.04);
+        ctx.restore();
+
+        const hole = { w: W * 0.022, h: bar * 0.42 };
+        const gap = W / 24;
+        const roll = (t * W * 0.035) % gap;
+        ctx.fillStyle = 'rgba(246,240,226,0.92)';
+        for (let x = -gap + roll; x < W + gap; x += gap) {
+            for (const y of [bar * 0.24, H - bar * 0.66]) {
+                roundRectPath(ctx, x, y, hole.w, hole.h, hole.h * 0.24);
+                ctx.fill();
+            }
+        }
+        ctx.fillStyle = 'rgba(255,175,65,0.88)';
+        ctx.font = `700 ${Math.max(8, Math.round(bar * 0.17))}px "Space Mono", "Courier New", monospace`;
+        ctx.textBaseline = 'middle';
+        const frame = Math.floor(t * 2) % 36 + 1;
+        for (let k = 0; k < 3; k++) {
+            const code = `${String(frame + k).padStart(2, '0')}A`;
+            ctx.fillText(`KODAK PORTRA 400   ▸ ${code}`, W * (0.04 + k * 0.34), bar * 0.85);
+            ctx.fillText(`${code}   ▪   SAFETY FILM`, W * (0.08 + k * 0.34), H - bar * 0.15);
+        }
     }
 
-    /** Cream instant-photo card, deeper at the bottom where the caption goes. @private */
+    /** Vintage Super 8 rounded film gate with gentle organic gate weave and left frame notch. @private */
+    _super8(ctx, W, H, t) {
+        const weaveX = Math.sin(t * 17.3) * W * 0.0012;
+        const weaveY = Math.cos(t * 23.1) * H * 0.0014;
+        const padX = W * 0.045, padY = H * 0.055;
+        const r = Math.min(W, H) * 0.065;
+        const ix = padX + weaveX, iy = padY + weaveY;
+        const iw = W - padX * 2, ih = H - padY * 2;
+
+        ctx.beginPath();
+        ctx.rect(0, 0, W, H);
+        // Inner rounded aperture window (cut out via evenodd).
+        ctx.moveTo(ix + r, iy);
+        ctx.lineTo(ix + iw - r, iy);
+        ctx.quadraticCurveTo(ix + iw, iy, ix + iw, iy + r);
+        ctx.lineTo(ix + iw, iy + ih - r);
+        ctx.quadraticCurveTo(ix + iw, iy + ih, ix + iw - r, iy + ih);
+        ctx.lineTo(ix + r, iy + ih);
+        ctx.quadraticCurveTo(ix, iy + ih, ix, iy + ih - r);
+        ctx.lineTo(ix, iy + r);
+        ctx.quadraticCurveTo(ix, iy, ix + r, iy);
+        ctx.closePath();
+        ctx.fillStyle = '#070606';
+        ctx.fill('evenodd');
+
+        // Classic Super-8 sprocket notch peeking on the left gate edge.
+        const notchW = padX * 0.55, notchH = H * 0.16;
+        roundRectPath(ctx, -notchW * 0.35, H * 0.42 + weaveY, notchW, notchH, notchW * 0.25);
+        ctx.fillStyle = 'rgba(245,235,215,0.88)';
+        ctx.fill();
+
+        // Soft optical vignette inside the rounded gate.
+        ctx.save();
+        ctx.translate(W / 2, H / 2);
+        ctx.scale(W / 2, H / 2);
+        const vg = ctx.createRadialGradient(0, 0, 0.58, 0, 0, 1.05);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, 'rgba(0,0,0,0.48)');
+        ctx.fillStyle = vg;
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+    }
+
+    /** Letterbox bars for an anamorphic 2.39:1 cinema look. @private */
+    _cinema(ctx, W, H) {
+        const bar = Math.max(H * 0.105, (H - W / 2.39) / 2);
+        ctx.fillStyle = '#040404';
+        ctx.fillRect(0, 0, W, bar);
+        ctx.fillRect(0, H - bar, W, bar);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(0, bar, W, Math.max(1, H * 0.0015));
+        ctx.fillRect(0, H - bar, W, Math.max(1, H * 0.0015));
+    }
+
+    /** Tactile instant-photo card with subtle paper grain and inner recessed bevel. @private */
     _polaroid(ctx, W, H) {
-        const side = W * 0.035, top = side, bottom = H * 0.17;
+        const side = W * 0.036, top = side, bottom = H * 0.175;
         ctx.beginPath();
         ctx.rect(0, 0, W, H);
         ctx.rect(side, top, W - side * 2, H - top - bottom);
         const paper = ctx.createLinearGradient(0, 0, W, H);
-        paper.addColorStop(0, '#fbf8f1');
-        paper.addColorStop(1, '#efe9dc');
+        paper.addColorStop(0, '#fcf9f2');
+        paper.addColorStop(0.5, '#f5f0e6');
+        paper.addColorStop(1, '#ebe3d4');
         ctx.fillStyle = paper;
         ctx.fill('evenodd');
-        // The photo sits *in* the card: a faint inner shadow says so.
-        ctx.strokeStyle = 'rgba(0,0,0,0.18)';
-        ctx.lineWidth = Math.max(1, W * 0.002);
+
+        // Subtle tactile matte paper grain strictly on the card border.
+        const tile = this._grainTile();
+        if (tile) {
+            ctx.save();
+            ctx.clip('evenodd');
+            const pat = ctx.createPattern(tile, 'repeat');
+            if (pat) {
+                ctx.globalAlpha = 0.07;
+                ctx.fillStyle = pat;
+                ctx.fillRect(0, 0, W, H);
+            }
+            ctx.restore();
+        }
+        ctx.strokeStyle = 'rgba(35,28,22,0.28)';
+        ctx.lineWidth = Math.max(1, W * 0.0022);
         ctx.strokeRect(side, top, W - side * 2, H - top - bottom);
     }
 
-    /** A strip of film, sprockets rolling past. @private */
-    _film(ctx, W, H, t) {
-        const bar = H * 0.1;
-        ctx.fillStyle = '#0d0d0d';
-        ctx.fillRect(0, 0, W, bar);
-        ctx.fillRect(0, H - bar, W, bar);
-        const hole = { w: W * 0.022, h: bar * 0.38 };
-        const gap = W / 26;
-        const roll = (t * W * 0.04) % gap;
-        ctx.fillStyle = 'rgba(245,240,225,0.92)';
-        for (let x = -gap + roll; x < W + gap; x += gap) {
-            for (const y of [bar * 0.31, H - bar * 0.69]) {
-                roundRectPath(ctx, x, y, hole.w, hole.h, hole.h * 0.25);
-                ctx.fill();
+    /** Minimalist luxury fashion magazine editorial cover layout. @private */
+    _magazine(ctx, W, H) {
+        const m = Math.min(W, H);
+        const pad = m * 0.038;
+        ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+        ctx.lineWidth = Math.max(1, m * 0.0024);
+        ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = m * 0.018;
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const titleSize = Math.max(14, Math.round(m * 0.095));
+        ctx.font = `400 ${titleSize}px Georgia, "Times New Roman", serif`;
+        ctx.fillText('E D I T I O N', W / 2, pad + m * 0.022);
+
+        const metaSize = Math.max(8, Math.round(m * 0.02));
+        ctx.font = `600 ${metaSize}px "Space Grotesk", "Helvetica Neue", sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.fillText('ISSUE 09 · SPECIAL', pad + m * 0.025, pad + m * 0.024);
+        ctx.textAlign = 'right';
+        ctx.fillText('ARCHIVE', W - pad - m * 0.025, pad + m * 0.024);
+    }
+
+    /** Modern translucent frosted-glass gallery matte with crisp luminous rim. @private */
+    _frosted(ctx, W, H) {
+        const pad = Math.min(W, H) * 0.055;
+        const r = Math.min(W, H) * 0.032;
+        ctx.beginPath();
+        ctx.rect(0, 0, W, H);
+        ctx.moveTo(pad + r, pad);
+        ctx.lineTo(W - pad - r, pad);
+        ctx.quadraticCurveTo(W - pad, pad, W - pad, pad + r);
+        ctx.lineTo(W - pad, H - pad - r);
+        ctx.quadraticCurveTo(W - pad, H - pad, W - pad - r, H - pad);
+        ctx.lineTo(pad + r, H - pad);
+        ctx.quadraticCurveTo(pad, H - pad, pad, H - pad - r);
+        ctx.lineTo(pad, pad + r);
+        ctx.quadraticCurveTo(pad, pad, pad + r, pad);
+        ctx.closePath();
+
+        const glass = ctx.createLinearGradient(0, 0, W, H);
+        glass.addColorStop(0, 'rgba(255,255,255,0.24)');
+        glass.addColorStop(0.5, 'rgba(230,238,255,0.16)');
+        glass.addColorStop(1, 'rgba(255,255,255,0.26)');
+        ctx.fillStyle = glass;
+        ctx.fill('evenodd');
+
+        roundRectPath(ctx, pad, pad, W - pad * 2, H - pad * 2, r);
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = Math.max(1.2, Math.min(W, H) * 0.0028);
+        ctx.stroke();
+    }
+
+    /**
+     * Studio WebP L-shaped corner ornaments mirrored cleanly into all 4 corners,
+     * with optional metallic rim and gentle organic breathing motion.
+     * @private
+     */
+    _cornerArt(ctx, W, H, t, preset) {
+        const url = FRAME_CORNERS[preset.corner];
+        const img = effectImage(url);
+        const m = Math.min(W, H);
+
+        if (preset.rim === 'gold') this._metallicRim(ctx, W, H, t, ['#8b6920', '#f5df94', '#b6892e', '#fffbe6', '#8d6a24']);
+        else if (preset.rim === 'chrome') this._metallicRim(ctx, W, H, t, ['#707a8a', '#f2f7ff', '#8b96a8', '#ffffff', '#687488']);
+
+        if (!img) return;
+        const size = m * (preset.sizeShare || 0.30);
+        const pad = m * 0.012;
+        const corners = [
+            [pad, pad, 1, 1],
+            [W - pad, pad, -1, 1],
+            [W - pad, H - pad, -1, -1],
+            [pad, H - pad, 1, -1],
+        ];
+        ctx.imageSmoothingQuality = 'high';
+        corners.forEach(([cx, cy, sx, sy], idx) => {
+            ctx.save();
+            ctx.translate(cx, cy);
+            if (preset.sway) {
+                const breath = 1 + Math.sin(t * 1.1 + idx * 1.5) * 0.02;
+                ctx.scale(sx * breath, sy * breath);
+                ctx.rotate(Math.sin(t * 0.75 + idx * 1.3) * 0.025);
+            } else {
+                ctx.scale(sx, sy);
             }
+            ctx.drawImage(img, 0, 0, size, size);
+            ctx.restore();
+        });
+
+        if (preset.rim === 'gold') {
+            this._edgeTwinkles(ctx, W, H, t, ['@sparkle-gold'], 8, 0.055, m * 0.045);
         }
-        ctx.fillStyle = 'rgba(255,170,60,0.85)';
-        ctx.font = `bold ${Math.round(bar * 0.16)}px "Courier New", monospace`;
-        ctx.textBaseline = 'middle';
-        const frame = Math.floor(t * 2) % 36 + 1;
-        for (let k = 0; k < 4; k++) ctx.fillText(`♡ ${String(frame + k).padStart(2, '0')}A`, W * (0.06 + k * 0.25), bar * 0.88);
     }
 
-    /** Letterbox bars for a wide-screen look. @private */
-    _cinema(ctx, W, H) {
-        const bar = Math.max(H * 0.1, (H - W / 2.39) / 2);
-        ctx.fillStyle = '#000';
-        ctx.fillRect(0, 0, W, bar);
-        ctx.fillRect(0, H - bar, W, bar);
+    /** Thin sweeping metallic hairline frame for Art Deco Gold & Y2K Chrome corners. @private */
+    _metallicRim(ctx, W, H, t, palette) {
+        const sweep = ((t * 0.22) % 1.5) - 0.25;
+        const g = ctx.createLinearGradient(0, 0, W, H);
+        palette.forEach((c, i) => g.addColorStop(i / (palette.length - 1), c));
+        const s = Math.max(0.02, Math.min(0.98, sweep));
+        g.addColorStop(s, '#ffffff');
+        const inset = Math.min(W, H) * 0.026;
+        ctx.strokeStyle = g;
+        ctx.lineWidth = Math.max(1.5, Math.min(W, H) * 0.0045);
+        ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2);
     }
 
-    /** Soft pastel haze at the edges with sparkles drifting in it. @private */
-    _dreamy(ctx, W, H, t) {
+    /** Analog 35mm film light-burn framing the edges in warm amber, crimson and rose. @private */
+    _lightburn(ctx, W, H, t) {
+        ctx.globalCompositeOperation = 'screen';
+        const blooms = [
+            { x: 0.02 + Math.sin(t * 0.35) * 0.04, y: 0.15 + Math.cos(t * 0.27) * 0.1, r: 0.55, stops: ['rgba(255,155,55,0.68)', 'rgba(255,70,40,0.34)', 'rgba(255,40,80,0)'] },
+            { x: 0.98 + Math.cos(t * 0.31) * 0.04, y: 0.85 + Math.sin(t * 0.23) * 0.1, r: 0.58, stops: ['rgba(255,90,110,0.62)', 'rgba(255,140,45,0.28)', 'rgba(255,120,40,0)'] },
+            { x: 0.96, y: 0.12 + Math.sin(t * 0.19) * 0.08, r: 0.35, stops: ['rgba(255,210,120,0.45)', 'rgba(255,120,50,0.16)', 'rgba(255,90,40,0)'] },
+        ];
+        for (const b of blooms) {
+            const g = ctx.createRadialGradient(b.x * W, b.y * H, 0, b.x * W, b.y * H, b.r * Math.max(W, H));
+            g.addColorStop(0, b.stops[0]);
+            g.addColorStop(0.45, b.stops[1]);
+            g.addColorStop(1, b.stops[2]);
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+    }
+
+    /** Dreamy iridescent prism haze framing the perimeter with crisp optical diamond glints. @private */
+    _prism(ctx, W, H, t) {
         ctx.save();
+        ctx.globalCompositeOperation = 'screen';
         ctx.translate(W / 2, H / 2);
         ctx.scale(W / 2, H / 2);
-        const g = ctx.createRadialGradient(0, 0, 0.55, 0, 0, 1.12);
-        const hue = 300 + Math.sin(t * 0.4) * 30;
-        g.addColorStop(0, `hsla(${hue},100%,85%,0)`);
-        g.addColorStop(0.6, `hsla(${hue},100%,88%,0.35)`);
-        g.addColorStop(1, `hsla(${hue + 20},100%,92%,0.9)`);
+        const hue = 270 + Math.sin(t * 0.45) * 45;
+        const g = ctx.createRadialGradient(0, 0, 0.62, 0, 0, 1.14);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(0.68, `hsla(${hue},95%,78%,0.22)`);
+        g.addColorStop(0.88, `hsla(${(hue + 55) % 360},95%,80%,0.42)`);
+        g.addColorStop(1, `hsla(${(hue + 115) % 360},95%,86%,0.65)`);
         ctx.fillStyle = g;
         ctx.fillRect(-1, -1, 2, 2);
         ctx.restore();
-        this._edgeTwinkles(ctx, W, H, t, ['@sparkle', '@sparkle-pink'], 18, 0.06);
+        this._edgeTwinkles(ctx, W, H, t, ['@sparkle', '@sparkle-gold'], 18, 0.065);
     }
 
-    /** A fine white line with stars twinkling along it. @private */
-    _sparkleFrame(ctx, W, H, t, preset) {
-        const inset = W * 0.025;
-        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-        ctx.lineWidth = Math.max(1, W * 0.002);
-        ctx.shadowColor = 'rgba(255,255,255,0.9)';
-        ctx.shadowBlur = W * 0.008;
-        ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2);
+    /** Sleek glowing double neon tube around the picture. @private */
+    _neon(ctx, W, H, t, preset) {
+        const m = Math.min(W, H);
+        const pad = m * 0.036, r = m * 0.04;
+        const hues = preset.palette || [190, 315, 265];
+        const g = ctx.createLinearGradient(0, 0, W, H);
+        for (let k = 0; k <= 4; k++) {
+            const hue = hues[k % hues.length] + Math.sin(t * 1.1 + k) * 14;
+            g.addColorStop(k / 4, `hsl(${hue},100%,64%)`);
+        }
+        const flicker = 0.88 + 0.12 * Math.sin(t * 2.2);
+        roundRectPath(ctx, pad, pad, W - pad * 2, H - pad * 2, r);
+        ctx.strokeStyle = g;
+        ctx.shadowColor = `hsla(${hues[1]},100%,65%,${flicker})`;
+        ctx.globalAlpha = flicker;
+        for (const [width, blur] of [[m * 0.015, m * 0.04], [m * 0.008, m * 0.016]]) {
+            ctx.lineWidth = width;
+            ctx.shadowBlur = blur;
+            ctx.stroke();
+        }
         ctx.shadowBlur = 0;
-        this._edgeTwinkles(ctx, W, H, t, preset.glyphs, 34, 0.075, inset);
+        ctx.globalAlpha = 0.92;
+        ctx.lineWidth = Math.max(1.2, m * 0.003);
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+        ctx.stroke();
     }
 
     /** @private */
@@ -867,30 +1074,6 @@ export class DecorationLayer {
         ctx.globalCompositeOperation = 'source-over';
     }
 
-    /** Clusters in each corner, swaying gently, leaving the middle clear. @private */
-    _corners(ctx, W, H, t, preset) {
-        const base = W * 0.085;
-        const corners = [[0, 0, 1, 1], [W, 0, -1, 1], [W, H, -1, -1], [0, H, 1, -1]];
-        corners.forEach(([cx, cy, dx, dy], c) => {
-            for (let k = 0; k < 7; k++) {
-                // A quarter fan: the biggest piece tucked into the corner,
-                // smaller ones trailing out along both edges.
-                const a = (k / 6) * (Math.PI / 2);
-                const reach = k === 0 ? 0.02 : 0.06 + (k % 3) * 0.035;
-                const x = cx + dx * (Math.cos(a) * reach * W + W * 0.035);
-                const y = cy + dy * (Math.sin(a) * reach * W + W * 0.035);
-                const s = base * (k === 0 ? 1.45 : 0.65 + hash01(c * 7 + k, 60) * 0.5)
-                    * (1 + Math.sin(t * 1.3 + k + c) * 0.05);
-                const glyph = preset.glyphs[(c * 3 + k) % preset.glyphs.length];
-                ctx.save();
-                ctx.translate(x, y);
-                ctx.rotate(Math.sin(t * 0.9 + k * 1.3 + c) * 0.12 + (hash01(c * 7 + k, 61) - 0.5) * 0.8);
-                ctx.drawImage(emojiSprites.get(glyph), -s / 2, -s / 2, s, s);
-                ctx.restore();
-            }
-        });
-    }
-
     // --- caption ---------------------------------------------------------
 
     /** @private */
@@ -900,16 +1083,15 @@ export class DecorationLayer {
         const style = CAPTION_STYLES[this.captionStyle] || CAPTION_STYLES.script;
         const kind = this.border === 'custom' ? 'ring' : BORDER_PRESETS[this.border]?.kind;
 
-        // Where the frame leaves room for it: the card's chin, the cinema
-        // bar, or just above the bottom edge.
         let y = H * 0.88, ink = '#ffffff', shadow = true, size = H * 0.075;
         if (kind === 'polaroid') { y = H * 0.915; ink = '#3a2f2f'; shadow = false; size = H * 0.08; }
-        else if (kind === 'cinema') { y = H - Math.max(H * 0.1, (H - W / 2.39) / 2) / 2; size = H * 0.05; }
+        else if (kind === 'cinema') { y = H - Math.max(H * 0.105, (H - W / 2.39) / 2) / 2; size = H * 0.05; }
         else if (kind === 'film') { y = H * 0.82; }
+        else if (kind === 'magazine') { y = H * 0.87; size = H * 0.068; }
+        else if (kind === 'camcorder') { y = H * 0.80; size = H * 0.062; }
 
         ctx.save();
         ctx.font = `${style.weight}${Math.round(size)}px ${style.font}`;
-        // Shrink a long caption to fit rather than run off the sides.
         const max = W * 0.86;
         const measured = ctx.measureText?.(text).width || 0;
         if (measured > max) ctx.font = `${style.weight}${Math.round(size * max / measured)}px ${style.font}`;

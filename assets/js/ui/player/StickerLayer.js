@@ -1,11 +1,9 @@
 import { AnimatedImage } from '../../shared/utils/AnimatedImage.js';
 import { decodeVideoSticker } from '../../shared/utils/VideoFrames.js';
 import { Logger } from '../../shared/utils/Logger.js';
-import { renderArt, ART } from './DecorationArt.js';
+import { resolveArt } from './DecorationArt.js';
+import { effectImage, loadEffectImage } from '../../shared/utils/EffectImages.js';
 import { emojiImage, splitEmoji } from '../../shared/utils/EmojiImages.js';
-
-/** Vector stickers are drawn once at this size: sharp up to a full 1080p frame's width / 2. */
-const ART_STICKER_PX = 640;
 
 /**
  * StickerLayer - flowers, emoji and animated GIFs drawn over the camera.
@@ -129,17 +127,49 @@ export class StickerLayer {
     }
 
     /**
-     * A hand-drawn piece from DecorationArt -- a glossy heart, a gold star.
-     * Rendered once, large, so it is sharp at any size it is dragged to.
-     * @param {string} key - a key of ART
+     * A studio WebP piece from DecorationArt (designer stickers or sprinkle art).
+     * Loaded from EffectImages so it stays sharp up to 1080p/4K with zero canvas taint.
+     * @param {string} key - a key of STICKER_ART or ART
      */
     addArt(key) {
-        if (!ART[key]) return null;
-        const canvas = renderArt(key, ART_STICKER_PX);
-        return this._add({
-            kind: 'art', value: key, aspect: 1,
-            media: { width: ART_STICKER_PX, height: ART_STICKER_PX, frameAt: () => canvas, destroy() {} },
+        const piece = resolveArt(key);
+        if (!piece) return null;
+        const wrap = img => ({
+            width: img.naturalWidth || 512,
+            height: img.naturalHeight || 512,
+            frameAt: () => img,
+            destroy() {},
         });
+        const ready = effectImage(piece.url);
+        const sticker = this._add({
+            kind: 'art', value: key, aspect: 1,
+            media: ready ? wrap(ready) : null,
+        });
+        if (!ready) {
+            loadEffectImage(piece.url).then(img => {
+                if (!img || !this.stickers.includes(sticker)) return;
+                sticker.media = wrap(img);
+                this.player.redraw?.();
+            });
+        }
+        return sticker;
+    }
+
+    /** Ensure every art sticker has finished decoding before an export or screenshot. */
+    ensureReady() {
+        const pending = this.stickers.filter(s => s.kind === 'art' && !s.media);
+        if (!pending.length) return null;
+        return Promise.all(pending.map(async (s) => {
+            const img = await loadEffectImage(resolveArt(s.value)?.url);
+            if (img) {
+                s.media = {
+                    width: img.naturalWidth || 512,
+                    height: img.naturalHeight || 512,
+                    frameAt: () => img,
+                    destroy() {},
+                };
+            }
+        }));
     }
 
     /**
@@ -330,6 +360,7 @@ export class StickerLayer {
                 ctx.textBaseline = 'middle';
                 ctx.fillText(splitEmoji(s.value).char, w / 2, h * 0.54);
             } else if (s.media) {
+                ctx.imageSmoothingQuality = 'high';
                 ctx.drawImage(s.media.frameAt(now), 0, 0, w, h);
             }
             ctx.restore();

@@ -15,10 +15,11 @@
  * StickerLayer. It holds no effect state of its own beyond what is selected
  * in the UI, so the panel can be closed, reopened or rebuilt at any time.
  */
-import { DecorationLayer, RAIN_STYLES, BORDER_PRESETS, FINISHES, CAPTION_STYLES, MAX_CUSTOM_GLYPHS,
+import { DecorationLayer, RAIN_STYLES, SPRINKLE_VIBES, BORDER_PRESETS, FINISHES, CAPTION_STYLES, MAX_CUSTOM_GLYPHS,
     autoRainStyle, glyphName } from './DecorationLayer.js';
 import { STICKER_MOTIONS } from './StickerLayer.js';
-import { ART_STICKERS, ART, artPreviewUrl } from './DecorationArt.js';
+import { DESIGNER_PACKS, STICKER_ART, ART, artPreviewUrl } from './DecorationArt.js';
+import { onEffectImage } from '../../shared/utils/EffectImages.js';
 import { GRADES, ensureGradeFilter, gradeMatrix } from './VideoFilters.js';
 import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
 import { emojiImageUrl, emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
@@ -66,10 +67,12 @@ export function setupFilterPanel(player) {
         gradeIntensityValue: $('#mb-grade-intensity-value'),
         finishGrid: $('#mb-finish-grid'),
         fxGrid: $('#mb-fx-grid'),
+        designerTabs: $('#mb-designer-tabs'),
         artGrid: $('#mb-art-grid'),
         packTabs: $('#mb-pack-tabs'),
         packGrid: $('#mb-sticker-grid'),
         motionGrid: $('#mb-motion-grid'),
+        rainVibeGrid: $('#mb-rain-vibe-grid'),
         rainArtGrid: $('#mb-rain-art-grid'),
         faceSlots: $('#mb-face-slots'),
         faceStatus: $('#mb-face-status'),
@@ -97,7 +100,7 @@ export function setupFilterPanel(player) {
         stickerOpacityValue: $('#mb-sticker-opacity-value'),
     };
 
-    const view = { tab: 'rain', pack: 'love', userCaption: '' };
+    const view = { tab: 'rain', designerPack: 'y2k', pack: 'love', userCaption: '', activeVibe: null };
 
     // --- building ----------------------------------------------------------
 
@@ -129,10 +132,22 @@ export function setupFilterPanel(player) {
             + Object.entries(FINISHES).map(([k, f]) =>
             html`<button type="button" class="filter-preset-btn" data-finish="${k}">${f.label}</button>`).join('');
     }
-    if (ui.artGrid) {
-        ui.artGrid.innerHTML = ART_STICKERS.map(k =>
-            html`<button type="button" class="fx-art-btn" data-art="${k}" title="${ART[k].label}">
-                <img alt="${ART[k].label}" src="${artPreviewUrl(k, 72)}" draggable="false"></button>`).join('');
+    if (ui.designerTabs) {
+        ui.designerTabs.innerHTML = Object.entries(DESIGNER_PACKS).map(([k, p]) =>
+            html`<button type="button" class="fx-pack-tab" data-designer-pack="${k}">${p.label}</button>`).join('');
+    }
+    const renderDesignerPack = () => {
+        if (!ui.artGrid) return;
+        const items = DESIGNER_PACKS[view.designerPack]?.items || [];
+        ui.artGrid.innerHTML = items.map(k =>
+            html`<button type="button" class="fx-art-btn fx-designer-btn" data-art="${k}" title="${STICKER_ART[k].label}">
+                <img alt="${STICKER_ART[k].label}" src="${artPreviewUrl(k)}" loading="lazy" draggable="false">
+                <span class="fx-designer-label">${STICKER_ART[k].label}</span></button>`).join('');
+    };
+    renderDesignerPack();
+    if (ui.rainVibeGrid) {
+        ui.rainVibeGrid.innerHTML = Object.entries(SPRINKLE_VIBES).map(([k, v]) =>
+            html`<button type="button" class="filter-preset-btn" data-rain-vibe="${k}">${v.label}</button>`).join('');
     }
     if (ui.packTabs) {
         ui.packTabs.innerHTML = Object.entries(STICKER_PACKS).map(([k, p]) =>
@@ -153,7 +168,7 @@ export function setupFilterPanel(player) {
     if (ui.rainArtGrid) {
         ui.rainArtGrid.innerHTML = Object.keys(ART).map(k =>
             html`<button type="button" class="fx-art-btn" data-rain-glyph="${k}" title="${ART[k].label}">
-                <img alt="${ART[k].label}" src="${artPreviewUrl(k, 72)}" draggable="false"></button>`).join('');
+                <img alt="${ART[k].label}" src="${artPreviewUrl(k)}" loading="lazy" draggable="false"></button>`).join('');
     }
     /** The face props by slot. An emoji prop shows the emoji's picture in the chosen look. */
     const renderFaceGrid = () => {
@@ -369,6 +384,7 @@ export function setupFilterPanel(player) {
 
     /** In the mix, out of it. Picking is choosing: it rains straight away. */
     const toggleRainGlyph = (e) => {
+        view.activeVibe = null;
         const cur = deco.customRain;
         if (cur.includes(e)) {
             deco.setCustomRain(cur.filter(x => x !== e));
@@ -451,6 +467,7 @@ export function setupFilterPanel(player) {
         toggleAll('[data-grade]', 'grade', is(st.grade));
         toggleAll('[data-effect]', 'effect', is(st.effect));
         toggleAll('[data-finish]', 'finish', k => (k === 'none' ? deco.finishes.size === 0 : deco.finishes.has(k)));
+        toggleAll('[data-rain-vibe]', 'rainVibe', k => !!deco.rain && k === view.activeVibe);
         toggleAll('.fx-art-btn[data-rain-glyph]', 'rainGlyph', k => deco.rain === 'custom' && deco.customRain.includes(k));
         toggleAll('[data-rain-style]', 'rainStyle', k => k === (deco.rainStyle || 'auto'));
         // On Auto, a dashed outline shows the motion it chose for this mix.
@@ -464,6 +481,7 @@ export function setupFilterPanel(player) {
             el.classList.toggle('active', el.dataset.faceProp === 'none' ? !current : el.dataset.faceProp === current);
         }
         toggleAll('[data-caption-style]', 'captionStyle', k => k === deco.captionStyle);
+        toggleAll('[data-designer-pack]', 'designerPack', k => k === view.designerPack);
         toggleAll('[data-pack]', 'pack', k => k === view.pack);
         const selected = player.stickers?.selected?.() ?? null;
         toggleAll('[data-motion]', 'motion', is(selected?.motion));
@@ -504,6 +522,26 @@ export function setupFilterPanel(player) {
 
     // --- UI -> state ---------------------------------------------------------
 
+    const ensureRainPicker = () => {
+        if (pickers.rain) return;
+        const mount = $('#mb-rain-picker');
+        if (!mount) return;
+        pickers.rain = new EmojiPicker(mount, {
+            isSelected: e => deco.rain === 'custom' && deco.customRain.includes(e),
+            placeholder: 'Search… try "kiss", "cat", "pizza"',
+            onPick: (e) => { toggleRainGlyph(e); refresh(); },
+        });
+    };
+
+    const ensureStickerPicker = () => {
+        if (pickers.sticker) return;
+        const mount = $('#mb-sticker-picker');
+        if (!mount) return;
+        pickers.sticker = new EmojiPicker(mount, {
+            onPick: e => { player.stickers?.addEmoji(e); refresh(); },
+        });
+    };
+
     const showTab = (name) => {
         view.tab = name;
         for (const btn of panel.querySelectorAll('.fx-tab')) {
@@ -513,19 +551,6 @@ export function setupFilterPanel(player) {
         }
         for (const pane of panel.querySelectorAll('.fx-pane')) pane.hidden = pane.dataset.pane !== name;
         panel.querySelector('.jellyjump-panel-content')?.scrollTo?.({ top: 0 });
-        // Pickers are built on first sight: the emoji data loads then.
-        if (name === 'stickers' && !pickers.sticker) {
-            pickers.sticker = new EmojiPicker($('#mb-sticker-picker'), {
-                onPick: e => { player.stickers?.addEmoji(e); refresh(); },
-            });
-        }
-        if (name === 'rain' && !pickers.rain && $('#mb-rain-picker')) {
-            pickers.rain = new EmojiPicker($('#mb-rain-picker'), {
-                isSelected: e => deco.rain === 'custom' && deco.customRain.includes(e),
-                placeholder: 'Search… try "kiss", "cat", "pizza"',
-                onPick: (e) => { toggleRainGlyph(e); refresh(); },
-            });
-        }
         if (name === 'face') renderFaceStatus();
         startPreviews();
     };
@@ -555,6 +580,8 @@ export function setupFilterPanel(player) {
     for (const details of panel.querySelectorAll('.fx-details')) {
         details.addEventListener('toggle', () => {
             if (!details.open) return;
+            if (details.querySelector('#mb-rain-picker')) ensureRainPicker();
+            if (details.querySelector('#mb-sticker-picker')) ensureStickerPicker();
             if (details.querySelector('#mb-border-picker')) ensureBorderPicker();
         });
     }
@@ -579,6 +606,8 @@ export function setupFilterPanel(player) {
         } else if (d.finish) {
             if (d.finish === 'none') for (const f of [...deco.finishes]) deco.setFinish(f, false);
             else deco.setFinish(d.finish);
+        } else if (d.designerPack) {
+            view.designerPack = d.designerPack; renderDesignerPack();
         } else if (d.art) {
             player.stickers?.addArt(d.art);
         } else if (d.pack) {
@@ -591,9 +620,19 @@ export function setupFilterPanel(player) {
             const faces = player.faces;
             const current = faces?.props[/** @type {'head'|'eyes'|'face'} */ (d.faceSlot)];
             faces?.setProp(d.faceSlot, d.faceProp === 'none' || d.faceProp === current ? null : d.faceProp);
+        } else if (d.rainVibe) {
+            if (deco.rain && view.activeVibe === d.rainVibe) {
+                view.activeVibe = null;
+                deco.setCustomRain([]);
+                deco.setRain(null);
+            } else {
+                view.activeVibe = d.rainVibe;
+                deco.applyVibe(d.rainVibe);
+            }
         } else if (d.rainGlyph) {
             toggleRainGlyph(d.rainGlyph);
         } else if ('rainNone' in d) {
+            view.activeVibe = null;
             deco.setCustomRain([]);
             deco.setRain(null);
         } else if (d.rainStyle) {
@@ -617,6 +656,7 @@ export function setupFilterPanel(player) {
             deco.setCustomBorder(deco.customBorder.filter(e => e !== d.removeBorder));
         } else if (btn.id === 'mb-reset-filters-btn') {
             vf.reset();
+            view.activeVibe = null;
             deco.applyState({ customRain: [], customBorder: deco.customBorder });
             player.stickers?.clear();
             player.faces?.clear();
@@ -673,6 +713,9 @@ export function setupFilterPanel(player) {
     onEmojiImage(() => {
         const look = `${getEmojiStyle()}${isEmojiStyleReady() ? '' : '…'}`;
         if (look !== drawnLook) { drawnLook = look; renderPack(); renderFaceGrid(); refresh(); }
+    });
+    onEffectImage(() => {
+        if (isOpen() && view.tab === 'frames') drawFrameTiles(performance.now());
     });
 
     // Effects put away or handed back from outside (a camera take ending).

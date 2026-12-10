@@ -195,15 +195,19 @@
             <button type="button" class="fx-tab" role="tab" data-tab="frames"><b>🖼️</b><span>Frames</span></button>
         </div>
         <div class="jellyjump-panel-content">
-            <!-- Sprinkle (the "rain" pane): your own mix of emoji and drawings, and how it moves -->
+            <!-- Sprinkle (the "rain" pane): curated 1-tap vibes, studio specials, emoji and motion -->
             <section class="fx-pane filter-presets filter-rain" data-pane="rain">
-                <p class="fx-hint">Pick up to 8 things to sprinkle over the video and mix them however you like. Tap one again to take it out.</p>
+                <p class="fx-hint">Tap a vibe for an instant look, or mix up to 8 studio pieces and emoji below.</p>
+                <span class="filter-presets-label">✨ Quick vibes <em>one-tap presets</em></span>
+                <div class="filter-preset-grid fx-chip-grid" id="mb-rain-vibe-grid"></div>
                 <span class="filter-presets-label">Sprinkling now</span>
                 <div class="fx-custom-row" id="mb-rain-custom"></div>
-                <span class="filter-presets-label">✨ Specials <em>soft, glowing drawings</em></span>
+                <span class="filter-presets-label">✨ Studio specials <em>bokeh, petals, foil &amp; chrome</em></span>
                 <div class="fx-art-grid" id="mb-rain-art-grid"></div>
-                <span class="filter-presets-label">😍 Any emoji</span>
-                <div id="mb-rain-picker"></div>
+                <details class="fx-details">
+                    <summary>😍 Add any emoji to the mix</summary>
+                    <div id="mb-rain-picker"></div>
+                </details>
                 <span class="filter-presets-label fx-section-label">🎚️ How it moves</span>
                 <div class="filter-preset-grid fx-chip-grid" id="mb-rain-style-grid"></div>
                 <div class="filter-slider-group">
@@ -357,13 +361,15 @@
                         </div>
                     </div>
                 </div>
-                <span class="filter-presets-label">Premium</span>
-                <div class="fx-art-grid" id="mb-art-grid"></div>
-                <span class="filter-presets-label">Packs</span>
-                <div class="fx-pack-tabs" id="mb-pack-tabs"></div>
-                <div class="filter-preset-grid fx-emoji-row" id="mb-sticker-grid"></div>
-                <span class="filter-presets-label">Every emoji</span>
-                <div id="mb-sticker-picker"></div>
+                <span class="filter-presets-label">✨ Designer packs</span>
+                <div class="fx-pack-tabs" id="mb-designer-tabs"></div>
+                <div class="fx-art-grid fx-designer-grid" id="mb-art-grid"></div>
+                <details class="fx-details">
+                    <summary>😍 Emoji stickers</summary>
+                    <div class="fx-pack-tabs" id="mb-pack-tabs"></div>
+                    <div class="filter-preset-grid fx-emoji-row" id="mb-sticker-grid"></div>
+                    <div id="mb-sticker-picker"></div>
+                </details>
                 <div class="sticker-actions">
                     <label class="jellyjump-btn-text sticker-add-file">
                         📁 Add image, GIF or clip

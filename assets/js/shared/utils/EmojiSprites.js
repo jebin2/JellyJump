@@ -15,12 +15,13 @@
  */
 
 import { emojiImage, emojiImageUrl, onEmojiImage, splitEmoji } from './EmojiImages.js';
+import { effectImage, onEffectImage } from './EffectImages.js';
 
 /**
- * Sharp for a piece up to ~160px on screen, which covers the biggest rain
- * and frame pieces at 1080p; 100KB a glyph as RGBA.
+ * Sharp for a piece up to ~256px on screen, which covers the biggest rain
+ * and frame pieces at 1080p/4K; 256px matches the studio WebP sprites directly.
  */
-const SPRITE_PX = 160;
+const SPRITE_PX = 256;
 /** Cache ceiling. Well past any one scene (a few dozen glyphs), and bounded on purpose. */
 const MAX_SPRITES = 96;
 
@@ -38,6 +39,9 @@ const IMAGE_SCALE = 0.9;
 /** @type {Map<string, (ctx: CanvasRenderingContext2D, size: number) => void>} */
 const painters = new Map();
 
+/** @type {Map<string, string>} */
+const spriteImages = new Map();
+
 /**
  * Let a name stand for a drawing rather than a glyph (DecorationArt's
  * "@petal-rose"). Kept as a registry so this shared module never imports the
@@ -46,6 +50,13 @@ const painters = new Map();
  * @param {(ctx: CanvasRenderingContext2D, size: number) => void} paint
  */
 export function registerSpritePainter(key, paint) { painters.set(key, paint); }
+
+/**
+ * Let a name stand for a same-origin studio WebP sprite rather than a glyph.
+ * @param {string} key
+ * @param {string} url
+ */
+export function registerSpriteImage(key, url) { spriteImages.set(key, url); }
 
 /** @typedef {{source: HTMLCanvasElement, bitmap: ImageBitmap|null, url: string|null, fromImage: boolean}} SpriteEntry */
 
@@ -56,6 +67,7 @@ export class EmojiSprites {
         // A glyph drawn from the font while its picture was on the way is
         // drawn again once the picture lands, or when the look changes.
         onEmojiImage(() => this._dropStale());
+        onEffectImage(() => this._dropStale());
     }
 
     /**
@@ -78,12 +90,18 @@ export class EmojiSprites {
         canvas.height = SPRITE_PX;
         // A new canvas always has a 2D context to give.
         const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+        const imageUrl = spriteImages.get(char) || null;
         const paint = painters.get(char);
-        const url = paint ? null : emojiImageUrl(char, SPRITE_PX);
-        const picture = url ? emojiImage(char, SPRITE_PX) : null;
+        const url = imageUrl || (paint ? null : emojiImageUrl(char, SPRITE_PX));
+        const picture = imageUrl ? effectImage(imageUrl) : (url ? emojiImage(char, SPRITE_PX) : null);
         try {
-            if (paint) {
+            if (imageUrl && picture) {
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(picture, 0, 0, SPRITE_PX, SPRITE_PX);
+            } else if (paint) {
                 paint(ctx, SPRITE_PX);
+            } else if (imageUrl) {
+                // Studio WebP is still decoding; leave transparent until onEffectImage swaps it in.
             } else if (picture) {
                 const side = SPRITE_PX * IMAGE_SCALE;
                 ctx.imageSmoothingQuality = 'high';
@@ -118,6 +136,14 @@ export class EmojiSprites {
     /** @private Forget glyphs whose picture has since arrived or whose look changed. */
     _dropStale() {
         for (const [char, entry] of [...this._cache]) {
+            const imageUrl = spriteImages.get(char);
+            if (imageUrl) {
+                if (!entry.fromImage && effectImage(imageUrl)) {
+                    entry.bitmap?.close();
+                    this._cache.delete(char);
+                }
+                continue;
+            }
             if (painters.has(char)) continue;
             const url = emojiImageUrl(char, SPRITE_PX);
             const arrived = !entry.fromImage && url && emojiImage(char, SPRITE_PX);
