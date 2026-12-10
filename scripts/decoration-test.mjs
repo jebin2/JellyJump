@@ -29,9 +29,9 @@ globalThis.document = {
 };
 globalThis.createImageBitmap = () => Promise.reject(new Error('not in node'));
 
-const { DecorationLayer, RAIN_PRESETS, SPRINKLE_VIBES, BORDER_PRESETS, BORDER_PACKS, FINISHES, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
+const { DecorationLayer, RAIN_PRESETS, SPRINKLE_VIBES, SPRINKLE_VIBE_PACKS, BORDER_PRESETS, BORDER_PACKS, FINISHES, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
     = await import('../assets/js/ui/player/DecorationLayer.js');
-const { ART, STICKER_ART, DESIGNER_PACKS, FRAME_CORNERS }
+const { ART, STICKER_ART, DESIGNER_PACKS, SPRINKLE_ART_PACKS, FRAME_CORNERS }
     = await import('../assets/js/ui/player/DecorationArt.js');
 const { STICKER_MOTIONS } = await import('../assets/js/ui/player/StickerLayer.js');
 
@@ -202,10 +202,15 @@ console.log('\ncurated sprinkle vibes and studio WebP assets');
         ...Object.values(FRAME_CORNERS),
     ];
     const missing = allUrls.filter(u => !existsSync(resolve(publicDir, u)));
-    check(missing.length === 0 && allUrls.length === 52,
-        `all ${allUrls.length} studio WebP assets exist under public/ (missing: ${missing.length})`);
-    check(Object.keys(SPRINKLE_VIBES).length === 12 && Object.keys(DESIGNER_PACKS).length === 4,
-        `12 curated sprinkle vibes and 4 designer sticker packs registered`);
+    check(missing.length === 0 && allUrls.length === 88,
+        `all ${allUrls.length} studio & style WebP assets exist under public/ (missing: ${missing.length})`);
+    check(Object.keys(SPRINKLE_VIBES).length === 16 && Object.keys(DESIGNER_PACKS).length === 8,
+        `16 curated sprinkle vibes and 8 designer sticker packs registered`);
+    const vibePacksOk = Object.keys(SPRINKLE_VIBE_PACKS).length === 2
+        && Object.values(SPRINKLE_VIBE_PACKS).every(p => p.items.every(k => !!SPRINKLE_VIBES[k]));
+    const artPacksOk = Object.keys(SPRINKLE_ART_PACKS).length === 2
+        && Object.values(SPRINKLE_ART_PACKS).every(p => p.items.every(k => !!ART[k]));
+    check(vibePacksOk && artPacksOk, 'Sprinkle vibe & sprite style packs reference valid items');
 
     const fl = new DecorationLayer(makePlayer());
     fl.setFinishes(Object.keys(FINISHES));

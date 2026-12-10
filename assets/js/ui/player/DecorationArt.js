@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * DecorationArt - studio-grade transparent WebP art for Magic Studio:
- *   - ART: 24 atmospheric, botanical and luxury sprinkle sprites (256px)
- *   - STICKER_ART / DESIGNER_PACKS: 24 designer stickers across 4 trending packs (512px)
+ * DecorationArt - studio-grade & multi-style transparent WebP art for Magic Studio:
+ *   - ART: 36 atmospheric, botanical, luxury, cartoon, paint, pixel & clay sprinkle sprites (256px)
+ *   - STICKER_ART / DESIGNER_PACKS: 48 designer stickers across 8 trending packs (512px)
  *   - FRAME_CORNERS: 4 L-shaped luxury corner ornaments mirrored into frames (640px)
  *
  * Every asset lives under `public/assets/effects/` (same origin, lazy-loaded on
@@ -50,6 +50,42 @@ export const ART = {
     '@heart-glass': { label: 'Crystal heart', url: `${SPRINKLE_BASE}heart-glass.webp` },
     '@confetti-holo': { label: 'Holo ribbon', url: `${SPRINKLE_BASE}confetti-holo.webp` },
     '@raindrop': { label: 'Rain streak', url: `${SPRINKLE_BASE}raindrop.webp` },
+
+    // Art, Cartoon, Paint, Pixel & Clay sprinkle sprites
+    '@comic-star': { label: 'Comic star', url: `${SPRINKLE_BASE}comic-star.webp` },
+    '@comic-bolt': { label: 'Comic bolt', url: `${SPRINKLE_BASE}comic-bolt.webp` },
+    '@comic-burst': { label: 'Comic pop', url: `${SPRINKLE_BASE}comic-burst.webp` },
+    '@paint-rose': { label: 'Rose splash', url: `${SPRINKLE_BASE}paint-rose.webp` },
+    '@paint-blue': { label: 'Cyan brush', url: `${SPRINKLE_BASE}paint-blue.webp` },
+    '@paint-gold': { label: 'Gold splash', url: `${SPRINKLE_BASE}paint-gold.webp` },
+    '@pixel-heart': { label: 'Pixel heart', url: `${SPRINKLE_BASE}pixel-heart.webp` },
+    '@pixel-star': { label: 'Pixel star', url: `${SPRINKLE_BASE}pixel-star.webp` },
+    '@pixel-sparkle': { label: 'Pixel glint', url: `${SPRINKLE_BASE}pixel-sparkle.webp` },
+    '@clay-heart': { label: 'Clay heart', url: `${SPRINKLE_BASE}clay-heart.webp` },
+    '@clay-star': { label: 'Clay star', url: `${SPRINKLE_BASE}clay-star.webp` },
+    '@doodle-heart': { label: 'Crayon heart', url: `${SPRINKLE_BASE}doodle-heart.webp` },
+};
+
+/** Style-grouped sprinkle sprite packs shown in the Sprinkle tab. */
+export const SPRINKLE_ART_PACKS = {
+    styles: {
+        label: '🎨 Cartoon, Paint & Pixel',
+        items: [
+            '@comic-star', '@comic-bolt', '@comic-burst',
+            '@paint-rose', '@paint-blue', '@paint-gold',
+            '@pixel-heart', '@pixel-star', '@pixel-sparkle',
+            '@clay-heart', '@clay-star', '@doodle-heart',
+        ],
+    },
+    studio: {
+        label: '✨ Studio & Optics',
+        items: [
+            '@bokeh-gold', '@bokeh-rose', '@bokeh-prism', '@sparkle', '@sparkle-gold', '@ember',
+            '@firefly', '@prism-shard', '@bubble', '@petal-rose', '@petal-sakura', '@petal-white',
+            '@leaf-autumn', '@leaf-gold', '@butterfly', '@feather', '@snowflake', '@foil-gold',
+            '@foil-silver', '@heart-chrome', '@star-chrome', '@heart-glass', '@confetti-holo', '@raindrop',
+        ],
+    },
 };
 
 /** High-resolution (512px) bespoke designer stickers. @type {Record<string, ArtPiece>} */
@@ -81,10 +117,58 @@ export const STICKER_ART = {
     '@stk-pearl-bow': { label: 'Pearl bow', url: `${STICKER_BASE}pearl-bow.webp` },
     '@stk-opal-diamond': { label: 'Opal diamond', url: `${STICKER_BASE}opal-diamond.webp` },
     '@stk-velvet-kiss': { label: 'Velvet kiss', url: `${STICKER_BASE}velvet-kiss.webp` },
+
+    // Cartoon & Comic
+    '@stk-comic-omg': { label: 'OMG! burst', url: `${STICKER_BASE}comic-omg.webp` },
+    '@stk-comic-pow': { label: 'POW! burst', url: `${STICKER_BASE}comic-pow.webp` },
+    '@stk-comic-heart': { label: 'Comic heart', url: `${STICKER_BASE}comic-heart.webp` },
+    '@stk-comic-bolt': { label: 'Comic bolt', url: `${STICKER_BASE}comic-bolt.webp` },
+    '@stk-comic-sweat': { label: 'Sweat drop', url: `${STICKER_BASE}comic-sweat.webp` },
+    '@stk-comic-crown': { label: 'Comic crown', url: `${STICKER_BASE}comic-crown.webp` },
+
+    // Paint & Watercolor
+    '@stk-paint-heart': { label: 'Paint heart', url: `${STICKER_BASE}paint-heart.webp` },
+    '@stk-paint-flowers': { label: 'Wildflowers', url: `${STICKER_BASE}paint-flowers.webp` },
+    '@stk-paint-rainbow': { label: 'Brush arc', url: `${STICKER_BASE}paint-rainbow.webp` },
+    '@stk-paint-gold': { label: 'Gold smear', url: `${STICKER_BASE}paint-gold.webp` },
+    '@stk-paint-stars': { label: 'Ink glints', url: `${STICKER_BASE}paint-stars.webp` },
+    '@stk-paint-splash': { label: 'Paint splash', url: `${STICKER_BASE}paint-splash.webp` },
+
+    // 3D Clay & Kawaii
+    '@stk-clay-star': { label: 'Clay star', url: `${STICKER_BASE}clay-star.webp` },
+    '@stk-clay-cloud': { label: 'Clay cloud', url: `${STICKER_BASE}clay-cloud.webp` },
+    '@stk-clay-sun': { label: 'Clay sun', url: `${STICKER_BASE}clay-sun.webp` },
+    '@stk-clay-heart': { label: 'Clay heart', url: `${STICKER_BASE}clay-heart.webp` },
+    '@stk-clay-frog': { label: 'Clay frog', url: `${STICKER_BASE}clay-frog.webp` },
+    '@stk-clay-bow': { label: 'Clay bow', url: `${STICKER_BASE}clay-bow.webp` },
+
+    // 8-Bit Pixel
+    '@stk-pixel-heart': { label: 'Pixel heart', url: `${STICKER_BASE}pixel-heart.webp` },
+    '@stk-pixel-flame': { label: 'Pixel flame', url: `${STICKER_BASE}pixel-flame.webp` },
+    '@stk-pixel-star': { label: 'Pixel star', url: `${STICKER_BASE}pixel-star.webp` },
+    '@stk-pixel-coin': { label: 'Arcade coin', url: `${STICKER_BASE}pixel-coin.webp` },
+    '@stk-pixel-trophy': { label: 'Pixel cup', url: `${STICKER_BASE}pixel-trophy.webp` },
+    '@stk-pixel-lvlup': { label: 'LVL UP', url: `${STICKER_BASE}pixel-lvlup.webp` },
 };
 
 /** Curated designer sticker packs for the Stickers tab. */
 export const DESIGNER_PACKS = {
+    cartoon: {
+        label: '💥 Cartoon & Comic',
+        items: ['@stk-comic-omg', '@stk-comic-pow', '@stk-comic-heart', '@stk-comic-bolt', '@stk-comic-sweat', '@stk-comic-crown'],
+    },
+    paint: {
+        label: '🎨 Paint & Brush',
+        items: ['@stk-paint-heart', '@stk-paint-flowers', '@stk-paint-rainbow', '@stk-paint-gold', '@stk-paint-stars', '@stk-paint-splash'],
+    },
+    clay: {
+        label: '🧸 3D Clay',
+        items: ['@stk-clay-star', '@stk-clay-cloud', '@stk-clay-sun', '@stk-clay-heart', '@stk-clay-frog', '@stk-clay-bow'],
+    },
+    pixel: {
+        label: '👾 8-Bit Pixel',
+        items: ['@stk-pixel-heart', '@stk-pixel-flame', '@stk-pixel-star', '@stk-pixel-coin', '@stk-pixel-trophy', '@stk-pixel-lvlup'],
+    },
     y2k: {
         label: '🪩 Y2K Chrome',
         items: ['@stk-chrome-heart', '@stk-chrome-star', '@stk-glass-heart', '@stk-chrome-wings', '@stk-holo-butterfly', '@stk-chrome-planet'],

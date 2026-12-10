@@ -38,6 +38,28 @@ export const FACE_ART_URLS = {
     'blush-gold': `${FACE_BASE}blush-gold.webp`,
     'cheeks-butterfly': `${FACE_BASE}cheeks-butterfly.webp`,
 
+    // Style pack headpieces (Cartoon, Pixel, Paint, Doodle & 3D Clay)
+    'ears-cat-cartoon': `${FACE_BASE}ears-cat-cartoon.webp`,
+    'crown-cartoon': `${FACE_BASE}crown-cartoon.webp`,
+    'horns-cartoon': `${FACE_BASE}horns-cartoon.webp`,
+    'crown-pixel': `${FACE_BASE}crown-pixel.webp`,
+    'hat-frog-clay': `${FACE_BASE}hat-frog-clay.webp`,
+    'ears-bear-clay': `${FACE_BASE}ears-bear-clay.webp`,
+    'crown-watercolor': `${FACE_BASE}crown-watercolor.webp`,
+    'halo-doodle': `${FACE_BASE}halo-doodle.webp`,
+    'headband-cloud-clay': `${FACE_BASE}headband-cloud-clay.webp`,
+
+    // Style pack eyewear & cheeks
+    'shades-pixel': `${FACE_BASE}shades-pixel.webp`,
+    'shades-clay': `${FACE_BASE}shades-clay.webp`,
+    'shades-cartoon-star': `${FACE_BASE}shades-cartoon-star.webp`,
+    'blush-anime': `${FACE_BASE}blush-anime.webp`,
+    'cheeks-comic-react': `${FACE_BASE}cheeks-comic-react.webp`,
+    'blush-pixel': `${FACE_BASE}blush-pixel.webp`,
+    'blush-watercolor': `${FACE_BASE}blush-watercolor.webp`,
+    'cheeks-doodle': `${FACE_BASE}cheeks-doodle.webp`,
+    'cheeks-clay': `${FACE_BASE}cheeks-clay.webp`,
+
     // Shared studio WebPs from Sprinkles & Stickers (zero duplicate downloads)
     'heart-chrome': `${SPRINKLE_BASE}heart-chrome.webp`,
     'star-chrome': `${SPRINKLE_BASE}star-chrome.webp`,
@@ -363,16 +385,200 @@ export const FACE_PROPS = {
             kit.put('velvet-kiss', cheekMid.x + cheekSpan * 0.52 * yawScale, cheekMid.y + 20, 54 * yawScale, { rot: -0.22 });
         },
     },
+
+    // --- Art & Trend Headpieces (Cartoon, Pixel, Paint, Doodle & 3D Clay) ---
+    cartoonCat: {
+        slot: 'head', label: 'Anime cat', icon: 'ears-cat-cartoon', assets: ['ears-cat-cartoon'],
+        draw: (kit) => {
+            const { skullTopY, templeMid, templeSpan, roundYaw, headX } = anchors(kit);
+            // Measured inner headband gap is 0.70W at y=0.70H; arch at y=0.16H, tips at y=0.95H.
+            const w = (templeSpan * 1.04 / 0.70) * roundYaw;
+            const archY = skullTopY + 8;
+            const h = Math.max(150, (templeMid.y - archY) / 0.78);
+            kit.put('ears-cat-cartoon', headX, archY + 0.34 * h, w, { h });
+        },
+    },
+    cartoonCrown: {
+        slot: 'head', label: 'Comic crown', icon: 'crown-cartoon', assets: ['crown-cartoon'],
+        draw: (kit) => {
+            const { forehead, upperTempleSpan, headHeight, yawScale, headX } = anchors(kit);
+            const w = (upperTempleSpan * 0.96 / 0.72) * yawScale;
+            const bandY = forehead.y - headHeight * 0.04;
+            kit.put('crown-cartoon', headX, bandY - (w * 0.716) * 0.34, w);
+        },
+    },
+    cartoonHorns: {
+        slot: 'head', label: 'Anime horns', icon: 'horns-cartoon', assets: ['horns-cartoon'],
+        draw: (kit) => {
+            const { skullTopY, templeMid, templeSpan, roundYaw, headX } = anchors(kit);
+            // Measured inner headband gap is 0.75W at y=0.70H; arch at y=0.28H, tips at y=0.95H.
+            const w = (templeSpan * 1.04 / 0.74) * roundYaw;
+            const archY = skullTopY + 8;
+            const h = Math.max(160, (templeMid.y - archY) / 0.67);
+            kit.put('horns-cartoon', headX, archY + 0.22 * h, w, { h });
+        },
+    },
+    pixelCrown: {
+        slot: 'head', label: 'Pixel crown', icon: 'crown-pixel', assets: ['crown-pixel'],
+        draw: (kit) => {
+            const { forehead, upperTempleSpan, headHeight, yawScale, headX } = anchors(kit);
+            const w = (upperTempleSpan * 0.96 / 0.73) * yawScale;
+            const bandY = forehead.y - headHeight * 0.04;
+            kit.put('crown-pixel', headX, bandY - (w * 0.750) * 0.36, w);
+        },
+    },
+    frogHat: {
+        slot: 'head', label: 'Clay frog', icon: 'hat-frog-clay', assets: ['hat-frog-clay'],
+        draw: (kit) => {
+            const { forehead, templeSpan, headHeight, roundYaw, headX } = anchors(kit);
+            const w = templeSpan * 1.18 * roundYaw;
+            const brimY = forehead.y + headHeight * 0.06;
+            kit.put('hat-frog-clay', headX, brimY - (w * 0.812) * 0.40, w);
+        },
+    },
+    bearEars: {
+        slot: 'head', label: 'Clay bear', icon: 'ears-bear-clay', assets: ['ears-bear-clay'],
+        draw: (kit) => {
+            const { skullTopY, templeMid, templeSpan, roundYaw, headX } = anchors(kit);
+            // Measured inner headband gap is 0.58W at y=0.70H; arch at y=0.22H, tips at y=0.95H.
+            const w = (templeSpan * 1.04 / 0.58) * roundYaw;
+            const archY = skullTopY + 8;
+            const h = Math.max(160, (templeMid.y - archY) / 0.72);
+            kit.put('ears-bear-clay', headX, archY + 0.28 * h, w, { h });
+        },
+    },
+    paintCrown: {
+        slot: 'head', label: 'Paint crown', icon: 'crown-watercolor', assets: ['crown-watercolor'],
+        draw: (kit) => {
+            const { forehead, templeSpan, roundYaw, headX } = anchors(kit);
+            const w = (templeSpan * 1.02 / 0.62) * roundYaw;
+            kit.put('crown-watercolor', headX, forehead.y + 4, w);
+        },
+    },
+    doodleHalo: {
+        slot: 'head', label: 'Doodle halo', icon: 'halo-doodle', assets: ['halo-doodle'],
+        draw: (kit) => {
+            const { skullTopY, templeSpan, headHeight, headX } = anchors(kit);
+            const bob = Math.sin(kit.t * 1.8 + kit.seed) * 6;
+            kit.put('halo-doodle', headX, skullTopY - headHeight * 0.16 + bob, templeSpan * 1.15);
+        },
+    },
+    cloudBand: {
+        slot: 'head', label: 'Cloud band', icon: 'headband-cloud-clay', assets: ['headband-cloud-clay'],
+        draw: (kit) => {
+            const { skullTopY, templeMid, templeSpan, roundYaw, headX } = anchors(kit);
+            // Measured inner headband gap is 0.54W at y=0.70H; arch at y=0.38H, tips at y=0.95H.
+            const w = (templeSpan * 1.04 / 0.54) * roundYaw;
+            const archY = skullTopY + 8;
+            const h = Math.max(175, (templeMid.y - archY) / 0.57);
+            kit.put('headband-cloud-clay', headX, archY + 0.12 * h, w, { h });
+        },
+    },
+
+    // --- Art & Trend Eyewear ---
+    pixelShades: {
+        slot: 'eyes', label: 'Deal With It', icon: 'shades-pixel', assets: ['shades-pixel'],
+        draw: (kit) => {
+            const { bridge, upperTempleSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('shades-pixel', bridge.x, eyeY + 2, upperTempleSpan * 1.08 * yawScale);
+        },
+    },
+    clayShades: {
+        slot: 'eyes', label: 'Clay shades', icon: 'shades-clay', assets: ['shades-clay'],
+        draw: (kit) => {
+            const { bridge, upperTempleSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('shades-clay', bridge.x, eyeY + 2, upperTempleSpan * 1.08 * yawScale);
+        },
+    },
+    starShades: {
+        slot: 'eyes', label: 'Star shades', icon: 'shades-cartoon-star', assets: ['shades-cartoon-star'],
+        draw: (kit) => {
+            const { bridge, upperTempleSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('shades-cartoon-star', bridge.x, eyeY + 1, upperTempleSpan * 1.14 * yawScale);
+        },
+    },
+
+    // --- Art & Trend Cheeks ---
+    animeBlush: {
+        slot: 'face', label: 'Anime blush', icon: 'blush-anime', assets: ['blush-anime'],
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('blush-anime', cheekMid.x, cheekMid.y + 2, cheekSpan * 1.46 * yawScale, { alpha: 0.92 });
+        },
+    },
+    comicReact: {
+        slot: 'face', label: 'Comic pop', icon: 'cheeks-comic-react', assets: ['cheeks-comic-react'],
+        draw: (kit) => {
+            const { templeMid, templeSpan, headHeight, yawScale, eyeY } = anchors(kit);
+            kit.put('cheeks-comic-react', templeMid.x, eyeY - headHeight * 0.20, templeSpan * 1.14 * yawScale);
+        },
+    },
+    pixelBlush: {
+        slot: 'face', label: 'Pixel blush', icon: 'blush-pixel', assets: ['blush-pixel'],
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('blush-pixel', cheekMid.x, cheekMid.y + 2, cheekSpan * 1.46 * yawScale);
+        },
+    },
+    paintBlush: {
+        slot: 'face', label: 'Paint blush', icon: 'blush-watercolor', assets: ['blush-watercolor'],
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('blush-watercolor', cheekMid.x, cheekMid.y + 4, cheekSpan * 1.54 * yawScale, { alpha: 0.92 });
+        },
+    },
+    doodleCheeks: {
+        slot: 'face', label: 'Doodle hearts', icon: 'cheeks-doodle', assets: ['cheeks-doodle'],
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('cheeks-doodle', cheekMid.x, cheekMid.y + 2, cheekSpan * 1.50 * yawScale);
+        },
+    },
+    clayCheeks: {
+        slot: 'face', label: 'Clay charms', icon: 'cheeks-clay', assets: ['cheeks-clay'],
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('cheeks-clay', cheekMid.x, cheekMid.y + 2, cheekSpan * 1.50 * yawScale);
+        },
+    },
 };
 
 /** Curated 1-tap complete Face AR presets combining Head + Eyes + Face. */
 export const FACE_PRESETS = {
-    royal:     { label: '👑 Royal Glam',     head: 'crown',          eyes: null,         face: 'gems' },
-    y2k:       { label: '🪩 Y2K Cyber',      head: 'headphones',     eyes: 'cyberVisor', face: null },
-    coquette:  { label: '🌸 Coquette Angel', head: 'halo',           eyes: 'roseShades', face: 'blush' },
-    fairy:     { label: '🦋 Fairy Dream',    head: 'butterflyCrown', eyes: null,         face: 'cheekButterflies' },
-    velvet:    { label: '🌹 Velvet Rose',    head: 'flowers',        eyes: 'catEye',     face: 'kiss' },
-    nightlife: { label: '⚡ Nightlife Neon', head: 'horns',          eyes: 'neonVisor',  face: 'gems' },
+    // Art & Trend 1-tap AR presets
+    dealWithIt: { label: '👾 Deal With It',  head: 'pixelCrown',   eyes: 'pixelShades', face: 'pixelBlush' },
+    comicStar:  { label: '💥 Comic Star',    head: 'cartoonCat',   eyes: 'starShades',  face: 'animeBlush' },
+    cozyClay:   { label: '🐸 Cozy Frog',     head: 'frogHat',      eyes: 'clayShades',  face: 'clayCheeks' },
+    paintFairy: { label: '🎨 Paint Fairy',   head: 'paintCrown',   eyes: null,          face: 'paintBlush' },
+    // Studio Glam 1-tap AR presets
+    royal:      { label: '👑 Royal Glam',    head: 'crown',        eyes: null,          face: 'gems' },
+    y2k:        { label: '🪩 Y2K Cyber',     head: 'headphones',   eyes: 'cyberVisor',  face: null },
+    coquette:   { label: '🌸 Coquette Angel',head: 'halo',         eyes: 'roseShades',  face: 'blush' },
+    fairy:      { label: '🦋 Fairy Dream',   head: 'butterflyCrown', eyes: null,        face: 'cheekButterflies' },
+    velvet:     { label: '🌹 Velvet Rose',   head: 'flowers',      eyes: 'catEye',      face: 'kiss' },
+    nightlife:  { label: '⚡ Nightlife Neon',head: 'horns',        eyes: 'neonVisor',   face: 'gems' },
+};
+
+/** Style-grouped Face AR packs shown as wrapped pills in the Face tab. */
+export const FACE_STYLE_PACKS = {
+    styles: {
+        label: '🎨 Cartoon, Paint & Clay',
+        presets: ['dealWithIt', 'comicStar', 'cozyClay', 'paintFairy'],
+        props: {
+            head: ['cartoonCat', 'cartoonCrown', 'cartoonHorns', 'pixelCrown', 'frogHat', 'bearEars', 'paintCrown', 'doodleHalo', 'cloudBand'],
+            eyes: ['pixelShades', 'clayShades', 'starShades'],
+            face: ['animeBlush', 'comicReact', 'pixelBlush', 'paintBlush', 'doodleCheeks', 'clayCheeks'],
+        },
+    },
+    studio: {
+        label: '✨ Studio Glam',
+        presets: ['royal', 'y2k', 'coquette', 'fairy', 'velvet', 'nightlife'],
+        props: {
+            head: ['crown', 'halo', 'flowers', 'cat', 'bunny', 'horns', 'laurel', 'headphones', 'butterflyCrown', 'hearts', 'stars', 'butterflies'],
+            eyes: ['shades', 'cyberVisor', 'roseShades', 'neonVisor', 'aviators', 'catEye', 'heartEyes', 'starEyes'],
+            face: ['gems', 'blush', 'cheekButterflies', 'goldFlakes', 'kiss'],
+        },
+    },
 };
 
 /**
