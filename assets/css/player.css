@@ -2862,7 +2862,7 @@ body.fullscreen-active {
 /* --- Preview tiles (looks, FX, frames) ------------------------------ */
 .fx-tile-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
 }
 
@@ -2933,7 +2933,14 @@ body.fullscreen-active {
 }
 
 .fx-chip-grid {
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+}
+
+.fx-chip-grid .filter-preset-btn {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .jellyjump-filter-panel .filter-preset-btn:disabled {
@@ -3023,16 +3030,18 @@ body.fullscreen-active {
 
 .fx-art-grid {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 5px;
 }
 
 .fx-designer-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
 }
 
 .fx-art-btn {
+    min-width: 0;
+    overflow: hidden;
     aspect-ratio: 1;
     padding: 4px;
     border: 1px solid var(--border-dark);
@@ -3404,12 +3413,14 @@ body.fullscreen-active {
 /* --- Face props ------------------------------------------------------ */
 .fx-face-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     margin-bottom: 6px;
 }
 
 .fx-face-btn {
+    min-width: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -3427,8 +3438,9 @@ body.fullscreen-active {
 
 .fx-face-btn img,
 .fx-face-btn .fx-face-none {
-    width: 46px;
-    height: 46px;
+    width: 42px;
+    height: 42px;
+    max-width: 100%;
     object-fit: contain;
     pointer-events: none;
 }
