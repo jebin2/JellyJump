@@ -662,6 +662,13 @@ export function setupFilterPanel(player) {
         for (const grid of [ui.gradeGrid, ui.fxGrid, ui.borderGrid]) if (grid) ro.observe(grid);
     }
 
+    // Effects put away or handed back from outside (a camera take ending).
+    player.container?.addEventListener('effectschange', () => {
+        view.userCaption = deco.caption;
+        renderFaceStatus();
+        refresh();
+    });
+
     showTab('rain');
     refresh();
     return { refresh };

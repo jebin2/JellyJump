@@ -2,6 +2,7 @@ import { Logger } from "../../../shared/utils/Logger.js";
 import { Toast } from "../../../shared/utils/Toast.js";
 import { startTrackRecording } from "../../../core/streaming/TrackRecorder.js";
 import { html } from '../../../shared/utils/html.js';
+import { takeEffects, restoreEffects } from '../../player/LiveEffects.js';
 import { SERVICES } from '../../../shared/config/services.js';
 import { installTemplates } from '../core/Templates.js';
 import screenRecordTemplates from '../templates/screen-record.html?raw';
@@ -24,6 +25,8 @@ export class ScreenRecorderMenu {
     static facecamContainer = null; // used for In-Page
     static facecamWindow = null;    // used for Popup
     static currentMode = 'off';
+    /** Effects put away when a camera take ended, for the next one. @type {import('../../player/LiveEffects.js').EffectsSnapshot|null} */
+    static cameraEffects = null;
 
     /**
      * Show Recording Options Modal
@@ -329,6 +332,11 @@ export class ScreenRecorderMenu {
             if (window.player) {
                 // 1. Load Webcam Stream (setup preview)
                 await window.player.loadWebcamStream(stream);
+                // The effects put away when the last take ended.
+                if (restoreEffects(window.player, this.cameraEffects)) {
+                    Toast.show('Your effects are back on');
+                }
+                this.cameraEffects = null;
                 // 2. Start Canvas Recording
                 const audioTrack = captureAudio ? stream.getAudioTracks()[0] : null;
                 await window.player.startCanvasRecording({ audioTrack });
@@ -682,8 +690,15 @@ export class ScreenRecorderMenu {
             if (window.player && typeof window.player.stopCanvasRecording === 'function') {
                 Toast.show('Finalizing webcam recording...');
                 const blob = await window.player.stopCanvasRecording();
+                // The effects are filmed into the recording now; drawn again
+                // on its playback they would all show from the first second.
+                // Put away until the next camera take.
+                this.cameraEffects = takeEffects(window.player);
                 if (blob) {
                     this._saveRecordingBlob(playlist, blob);
+                    if (this.cameraEffects) {
+                        Toast.show('Recording saved with its effects. They come back for your next camera take.', 5000);
+                    }
                 } else {
                     Toast.show('No recording data found.', 3000, true);
                 }
