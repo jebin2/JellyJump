@@ -2,7 +2,7 @@ import { AnimatedImage } from '../../shared/utils/AnimatedImage.js';
 import { decodeVideoSticker } from '../../shared/utils/VideoFrames.js';
 import { Logger } from '../../shared/utils/Logger.js';
 import { renderArt, ART } from './DecorationArt.js';
-import { emojiImage } from '../../shared/utils/EmojiImages.js';
+import { emojiImage, splitEmoji } from '../../shared/utils/EmojiImages.js';
 
 /** Vector stickers are drawn once at this size: sharp up to a full 1080p frame's width / 2. */
 const ART_STICKER_PX = 640;
@@ -328,7 +328,7 @@ export class StickerLayer {
                 ctx.font = `${h * 0.86}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText(s.value, w / 2, h * 0.54);
+                ctx.fillText(splitEmoji(s.value).char, w / 2, h * 0.54);
             } else if (s.media) {
                 ctx.drawImage(s.media.frameAt(now), 0, 0, w, h);
             }

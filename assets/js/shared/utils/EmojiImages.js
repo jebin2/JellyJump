@@ -3,7 +3,8 @@
  * EmojiImages - an emoji as a picture from one image set, so it looks the
  * same on every phone and stays sharp when a sticker is half the frame wide.
  *
- * Looks (one at a time, so an emoji is never offered twice):
+ * Sets. The pickers show one at a time, so an emoji is never offered twice,
+ * and each pick keeps the set it came from (emojiKey), so sets can be mixed:
  *   noto3d  - Google's Noto 3D (default). Every emoji the picker has.
  *   noto2d  - Google's Noto, the classic flat Android look. No flags: those
  *             come from noto3d.
@@ -62,15 +63,42 @@ const isFlag = char => /[\u{1F1E6}-\u{1F1FF}]|\u{1F3F4}\u{E0067}/u.test(char);
 /** Noto has 32/72/128/512; 128 stands in up to 160 (a hair soft, a quarter the bytes of 512). @param {number} px */
 const notoSize = px => (px <= 72 ? 72 : px <= 160 ? 128 : 512);
 
+const KEYED = /^(noto3d|noto2d|fluent|system):(.+)$/su;
+
 /**
- * The image address for an emoji in a look, or null for the font. Fluent's
- * map is loaded on demand; until it is, Fluent answers with Noto 3D.
+ * A picked emoji, with the set it was picked from: "fluent:👑". Each pick
+ * keeps its own set, so a Google heart and a Microsoft crown can share a
+ * scene. A bare emoji (packs, face props, older saved scenes) is Noto 3D.
  * @param {string} char
+ * @param {string} look
+ */
+export function emojiKey(char, look) {
+    const plain = splitEmoji(char).char;
+    return look in EMOJI_STYLES ? `${look}:${plain}` : plain;
+}
+
+/**
+ * The emoji and its set, from a key or a bare emoji.
+ * @param {string} key
+ * @returns {{char: string, look: EmojiStyle}}
+ */
+export function splitEmoji(key) {
+    const m = KEYED.exec(key || '');
+    return m ? { char: m[2], look: /** @type {EmojiStyle} */ (m[1]) } : { char: key || '', look: DEFAULT_EMOJI_STYLE };
+}
+
+/**
+ * The image address for an emoji, or null for the font. Fluent's map is
+ * loaded on demand; until it is, Fluent answers with Noto 3D.
+ * @param {string} key - an emoji key (emojiKey) or a bare emoji
  * @param {number} px - how big it will be drawn, in device pixels
- * @param {EmojiStyle} [look]
+ * @param {EmojiStyle} [override] - show it in this set instead of its own
  * @returns {string|null}
  */
-export function emojiImageUrl(char, px, look = style) {
+export function emojiImageUrl(key, px, override) {
+    const parsed = splitEmoji(key);
+    const char = parsed.char;
+    let look = override || parsed.look;
     if (!char || look === 'system' || !EMOJI_LIKE.test(char)) return null;
     if (look === 'fluent') {
         const at = fluentMap?.[stripVS(char)];
@@ -144,7 +172,7 @@ export function emojiImage(char, px) {
     return null;
 }
 
-/** @returns {EmojiStyle} */
+/** The set the pickers are showing (and new picks come from). @returns {EmojiStyle} */
 export function getEmojiStyle() { return style; }
 
 /** @param {string} look */

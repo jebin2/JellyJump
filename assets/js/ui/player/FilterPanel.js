@@ -21,7 +21,7 @@ import { STICKER_MOTIONS } from './StickerLayer.js';
 import { ART_STICKERS, ART, artPreviewUrl } from './DecorationArt.js';
 import { GRADES, ensureGradeFilter, gradeMatrix } from './VideoFilters.js';
 import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
-import { emojiImageUrl, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
+import { emojiImageUrl, emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
 import { FACE_PROPS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
 import { syncPlayerFilterSliders, updatePlayerFiltersButtonState } from './PlayerPanels.js';
 import { Toast } from '../../shared/utils/Toast.js';
@@ -141,7 +141,8 @@ export function setupFilterPanel(player) {
     const renderPack = () => {
         if (!ui.packGrid) return;
         ui.packGrid.innerHTML = STICKER_PACKS[view.pack].items.map(e =>
-            html`<button type="button" class="filter-preset-btn sticker-btn" data-sticker="${e}">${emojiHtml(e, 22)}</button>`).join('');
+            // In the set the pickers show, like any other pick.
+            html`<button type="button" class="filter-preset-btn sticker-btn" data-sticker="${emojiKey(e, getEmojiStyle())}">${emojiHtml(emojiKey(e, getEmojiStyle()), 22)}</button>`).join('');
     };
     renderPack();
     if (ui.motionGrid) {

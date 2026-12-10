@@ -1,5 +1,6 @@
 import { emojiSprites } from '../../shared/utils/EmojiSprites.js';
 import { ART } from './DecorationArt.js';
+import { splitEmoji } from '../../shared/utils/EmojiImages.js';
 
 /**
  * DecorationLayer - things that cover the whole frame rather than sit
@@ -100,13 +101,13 @@ const STYLE_HINTS = [
  * @returns {string}
  */
 export function autoRainStyle(glyphs) {
-    const first = glyphs[0] || '';
+    const first = splitEmoji(glyphs[0] || '').char;
     return STYLE_HINTS.find(([, re]) => re.test(first))?.[0] || 'fall';
 }
 
 /** A glyph in words: its emoji, or the name of the drawing. */
 export function glyphName(glyph) {
-    return glyph.startsWith('@') ? (ART[glyph]?.label || glyph) : glyph;
+    return glyph.startsWith('@') ? (ART[glyph]?.label || glyph) : splitEmoji(glyph).char;
 }
 
 /** Borders, each a kind of drawing plus its colours and glyphs. */
@@ -396,7 +397,7 @@ export class DecorationLayer {
         const baseSize = env.sizeMul;
         for (let i = 0; i < this.density; i++) {
             const glyph = preset.glyphs[Math.floor(hash01(i, 6) * preset.glyphs.length)];
-            const trait = preset.custom ? GLYPH_TRAITS[glyph] : undefined;
+            const trait = preset.custom ? GLYPH_TRAITS[splitEmoji(glyph).char] : undefined;
             env.flap = !!trait?.flap;
             env.sizeMul = baseSize * (trait?.size || 1);
             const p = this._piece(i, t, env);

@@ -14,7 +14,7 @@
  * and never skips a frame for want of a sprite.
  */
 
-import { emojiImage, emojiImageUrl, onEmojiImage } from './EmojiImages.js';
+import { emojiImage, emojiImageUrl, onEmojiImage, splitEmoji } from './EmojiImages.js';
 
 /**
  * Sharp for a piece up to ~160px on screen, which covers the biggest rain
@@ -94,7 +94,7 @@ export class EmojiSprites {
                 ctx.font = FONT;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
-                ctx.fillText(char, SPRITE_PX / 2, SPRITE_PX * 0.54);
+                ctx.fillText(splitEmoji(char).char, SPRITE_PX / 2, SPRITE_PX * 0.54);
             }
         } catch {
             // A blank sprite beats a render loop that throws every frame.

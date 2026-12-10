@@ -16,6 +16,7 @@ const check = (ok, label) => {
 
 const {
     emojiImageUrl, setEmojiStyle, getEmojiStyle, prepareEmojiStyle, isEmojiStyleReady, DEFAULT_EMOJI_STYLE,
+    emojiKey, splitEmoji,
 } = await import('../assets/js/shared/utils/EmojiImages.js');
 const { SERVICES } = await import('../assets/js/shared/config/services.js');
 const { EMOJI_GROUPS } = await import('../assets/js/ui/player/EmojiData.js');
@@ -58,9 +59,17 @@ check(blanks.length === 0, `every one of the ${all.length} emoji has a picture i
 const once = new Set(all);
 check(once.size === all.length, 'no emoji is offered twice');
 
-// --- switching -------------------------------------------------------------------
+// --- each pick keeps its set ----------------------------------------------------------
+check(emojiKey('👑', 'fluent') === 'fluent:👑' && emojiKey('fluent:👑', 'noto2d') === 'noto2d:👑', 'a pick is the emoji and its set');
+check(splitEmoji('fluent:👑').char === '👑' && splitEmoji('fluent:👑').look === 'fluent', 'a key splits back into emoji and set');
+check(splitEmoji('👑').look === DEFAULT_EMOJI_STYLE, 'a bare emoji (packs, older scenes) is Noto 3D');
 setEmojiStyle('fluent');
-check(getEmojiStyle() === 'fluent' && emojiImageUrl('😀', 72).startsWith(SERVICES.fluentEmoji), 'the chosen look is the one used');
+check(getEmojiStyle() === 'fluent', 'the pickers can show another set');
+check(emojiImageUrl('noto2d:❤️', 72).includes('/2D/') && emojiImageUrl('fluent:👑', 72).startsWith(SERVICES.fluentEmoji)
+    && emojiImageUrl('noto3d:😀', 72).includes('/3D/'), 'picks from different sets draw in their own sets, side by side');
+check(emojiImageUrl('😀', 72).includes('/3D/'), 'switching what the pickers show leaves earlier picks alone');
+check(emojiImageUrl('system:😀', 72) === null, "a pick from the device's set draws the font");
+check(emojiImageUrl('noto3d:😀', 72, 'noto2d').includes('/2D/'), 'a grid can show any emoji in the set it is browsing');
 setEmojiStyle('nonsense');
 check(getEmojiStyle() === DEFAULT_EMOJI_STYLE, 'an unknown look goes back to the default');
 

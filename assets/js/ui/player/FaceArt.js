@@ -14,7 +14,7 @@
  * size bucket and blitted after that; nothing with a shadow or a gradient
  * is drawn per frame.
  */
-import { emojiImage, emojiImageUrl, onEmojiImage } from '../../shared/utils/EmojiImages.js';
+import { emojiImage, emojiImageUrl, onEmojiImage, splitEmoji } from '../../shared/utils/EmojiImages.js';
 
 /** @typedef {CanvasRenderingContext2D} Ctx */
 /** @typedef {(ctx: Ctx, S: number) => void} Painter */
@@ -445,7 +445,7 @@ export function sprite(key, px) {
             ctx.font = `${Math.round(size * 0.82)}px ${EMOJI_FONT}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(key, size / 2, size * 0.54);
+            ctx.fillText(splitEmoji(key).char, size / 2, size * 0.54);
         }
     } catch { /* a painter's mistake leaves a blank sprite, not a broken frame */ }
     cache.set(id, canvas);
