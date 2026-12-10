@@ -80,6 +80,12 @@ const OFFLINE_PUBLIC = /^(manifest\.json|favicon\.ico|icon-\d+\.png|assets\/(ico
 /** Pages stored for offline use, by their entry: the player (also at the root), and the landing page. */
 const OFFLINE_PAGES = { 'player.html': 'player', 'index.html': 'player', 'dashboard.html': 'dashboard' };
 /** On-demand decoders a file may need before it plays (plan Q4). */
+/**
+ * Large files loaded only when someone asks for the feature: the face
+ * finder's engine and model (processing/vision/FaceTracker.js, ~15 MB).
+ * Never precached, whatever imports them; the worker stores them on first use.
+ */
+const ON_DEMAND_ASSET = /\.(wasm|tflite)$/;
 const OFFLINE_DECODERS = /^mediabunny-(dts|truehd)$/;
 
 /**
@@ -176,7 +182,9 @@ const serviceWorkerManifest = {
             if (!chunk || precache.has(chunk.fileName)) return;
             precache.add(chunk.fileName);
             for (const css of chunk.viteMetadata?.importedCss ?? []) precache.add(css);
-            for (const asset of chunk.viteMetadata?.importedAssets ?? []) precache.add(asset);
+            for (const asset of chunk.viteMetadata?.importedAssets ?? []) {
+                if (!ON_DEMAND_ASSET.test(asset)) precache.add(asset);
+            }
             for (const file of chunk.imports) addStatic(byFile.get(external(file)));
         };
         for (const name of Object.values(OFFLINE_PAGES)) {

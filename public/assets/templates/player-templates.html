@@ -190,6 +190,7 @@
         <div class="fx-tabs" role="tablist">
             <button type="button" class="fx-tab active" role="tab" data-tab="rain"><b>🌧️</b><span>Rain</span></button>
             <button type="button" class="fx-tab" role="tab" data-tab="looks"><b>🎨</b><span>Looks</span></button>
+            <button type="button" class="fx-tab" role="tab" data-tab="face"><b>👑</b><span>Face</span></button>
             <button type="button" class="fx-tab" role="tab" data-tab="stickers"><b>😍</b><span>Stickers</span></button>
             <button type="button" class="fx-tab" role="tab" data-tab="frames"><b>🖼️</b><span>Frames</span></button>
         </div>
@@ -233,6 +234,12 @@
                     </label>
                     <input type="range" aria-label="Wind" id="mb-rain-wind" min="-100" max="100" value="0" class="filter-slider">
                 </div>
+            </section>
+
+            <!-- Face: props that follow every face in the picture -->
+            <section class="fx-pane filter-presets filter-face" data-pane="face" hidden>
+                <p class="fx-hint fx-face-status" id="mb-face-status" aria-live="polite">Pick a prop and it follows every face in the video. Best when faces are big and facing the camera.</p>
+                <div id="mb-face-slots"></div>
             </section>
 
             <!-- Looks: colour grades, finishing light, fun FX, manual adjustments -->

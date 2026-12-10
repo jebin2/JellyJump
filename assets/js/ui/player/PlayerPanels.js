@@ -150,7 +150,7 @@ export function updatePlayerFiltersButtonState(player) {
     // Rain, a frame or a sticker count too: the button is how you find out
     // something is still switched on.
     const active = player.videoFilters.isActive() || !!player.decorations?.isActive?.()
-        || (player.stickers?.stickers?.length || 0) > 0;
+        || (player.stickers?.stickers?.length || 0) > 0 || !!player.faces?.isActive?.();
     player.effectsHost?.button?.classList.toggle('has-effects', active);
     if (active) {
         player.ui.filtersBtn.style.color = 'var(--accent-primary)';

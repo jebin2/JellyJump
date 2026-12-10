@@ -40,6 +40,13 @@ export function presentPlayerFrame(player, source, { clear = false } = {}) {
             try { take(source); } catch (e) { Logger.warn('Frame snapshot error:', e); }
         }
     }
+    // And those who look at every frame that way: the face props find
+    // faces in the picture before the Robot look or a grade changes it.
+    if (player.frameTaps?.length) {
+        for (const tap of player.frameTaps) {
+            try { tap(source); } catch (e) { Logger.warn('Frame tap error:', e); }
+        }
+    }
 
     if (player.videoFilters) {
         player.videoFilters.drawFrame(ctx, source, canvas.width, canvas.height);
@@ -106,7 +113,7 @@ export function playerOverlayTimeMs(player) {
 export function syncPlayerOverlayBaking(player) {
     if (!player.videoFilters) return;
     const needed = !!player.isStreamMode
-        || hasOverlays({ stickers: player.stickers, decorations: player.decorations });
+        || hasOverlays({ stickers: player.stickers, decorations: player.decorations, faces: player.faces });
     player.videoFilters.setCanvasMode(needed);
 }
 

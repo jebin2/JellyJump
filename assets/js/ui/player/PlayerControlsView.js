@@ -1,5 +1,6 @@
 import { VideoFilters } from './VideoFilters.js';
 import { StickerLayer } from './StickerLayer.js';
+import { FaceLayer } from './FaceLayer.js';
 import { DecorationLayer } from './DecorationLayer.js';
 import { Toast } from '../../shared/utils/Toast.js';
 
@@ -145,10 +146,12 @@ function initFiltersPanel(player) {
 
     player.videoFilters = new VideoFilters(player);
 
-    // Order matters and is the only reason these three lines are apart: the
+    // Order matters and is the only reason these lines are apart: the
     // overlay callbacks run in the order they are added, so the rain goes on
-    // behind the stickers and the border in front of everything.
+    // behind the props on faces, those behind the stickers, and the border
+    // in front of everything.
     player.decorations = new DecorationLayer(player);
+    player.faces = new FaceLayer(player);
     player.stickers = new StickerLayer(player);
     player.decorations.registerFrontPass();
     player.videoFilters.onBakeFallback = (label, ms) => {

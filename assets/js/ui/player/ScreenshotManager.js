@@ -67,6 +67,7 @@ export class ScreenshotManager {
         const filters = this.player.videoFilters;
         const stickers = this.player.stickers;
         const decorations = this.player.decorations;
+        const faces = this.player.faces;
 
         // Whether the colour has to be re-applied depends on the *source*, not
         // on which mode the player is in. The camera's canvas already has it
@@ -77,7 +78,7 @@ export class ScreenshotManager {
         // filtered video came out unfiltered.
         const needsColour = !!filters?.isActive?.() && !stickersAlreadyDrawn;
         const needsOverlays = !stickersAlreadyDrawn
-            && hasOverlays({ stickers, decorations });
+            && hasOverlays({ stickers, decorations, faces });
         if (!needsColour && !needsOverlays) return source.toDataURL('image/png');
 
         const out = document.createElement('canvas');
@@ -91,10 +92,23 @@ export class ScreenshotManager {
             filters, bakeColour: needsColour,
             stickers: needsOverlays ? stickers : null,
             decorations: needsOverlays ? decorations : null,
+            faces: needsOverlays ? faces : null,
             timeMs: this.player.overlayTimeMs?.(),
         });
 
         return out.toDataURL('image/png');
+    }
+
+    /**
+     * With props on faces, find the faces in this very frame before it is
+     * composed (the detector answers asynchronously).
+     * @param {HTMLCanvasElement} source
+     * @private
+     */
+    async _findFaces(source) {
+        const faces = this.player.faces;
+        if (!faces?.isActive?.()) return;
+        try { await faces.prepare(source, this.player.overlayTimeMs?.()); } catch { /* drawn where last seen */ }
     }
 
     /**
@@ -139,6 +153,7 @@ export class ScreenshotManager {
                     Logger.error('Failed to capture frame');
                     return;
                 }
+                await this._findFaces(frame.canvas);
                 dataUrl = this._composite(frame.canvas, { stickersAlreadyDrawn: false });
                 timestamp = frame.timestamp;
             } else {
@@ -248,6 +263,7 @@ export class ScreenshotManager {
             const frame = await this.player.media.frameAt(seekTime);
             if (!frame || !frame.canvas) return;
 
+            await this._findFaces(frame.canvas);
             const dataUrl = this._composite(frame.canvas, { stickersAlreadyDrawn: false });
             this.ui.preview.src = dataUrl;
             this.screenshotDataUrl = dataUrl;

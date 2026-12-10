@@ -248,8 +248,10 @@ export async function process({
             const stage = buildOverlayStage(overlays);
             videoConfig.process = (sample) => {
                 const canvas = drawFrame(sample);
-                stage(canvas, (sample.timestamp - firstTimestamp) * 1000);
-                return canvas;
+                // A promise when there are props on faces: the frame waits
+                // for its faces to be found (the transcoder awaits it).
+                const pending = stage(canvas, (sample.timestamp - firstTimestamp) * 1000);
+                return pending ? pending.then(() => canvas) : canvas;
             };
         }
 

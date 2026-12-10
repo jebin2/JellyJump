@@ -132,6 +132,7 @@ export class ExportMenu {
                             filters,
                             stickers: player.stickers,
                             decorations: player.decorations,
+                            faces: player.faces,
                         },
                         subtitles: subtitleTracks.length && subtitleToggle?.checked
                             ? subtitleTracks.map(t => ({ name: t.name, cues: t.cues }))
@@ -192,6 +193,7 @@ export class ExportMenu {
                     + ` (${decorations.density} at a time)`);
             }
         }
+        if (player.faces?.describe) lines.push(...player.faces.describe());
 
         return lines;
     }

@@ -1,0 +1,251 @@
+// @ts-check
+/**
+ * FaceLayer - props that follow faces: a crown on each head, shades on the
+ * eyes, a blush on the cheeks. One prop per slot (head, eyes, face), so they
+ * combine like the rest of the effects panel.
+ *
+ * Unlike the rain and the frames, this is not a function of time alone: it
+ * depends on what is in the picture. So it looks at the picture.
+ *
+ *  - Playing, each frame is handed to observe() before any effect is put on
+ *    it (FramePresenter's frame taps), so the Robot look or a grade cannot
+ *    hide a face from the detector. The detector runs in a worker; a frame
+ *    is sent whenever it is free, and the props are drawn where the latest
+ *    answer put them, smoothed by FaceTracks. The picture never waits.
+ *  - A screenshot or an export calls prepare() with each frame it composes
+ *    and waits for the answer, so a file agrees with its own pictures, not
+ *    with whatever playback last saw.
+ *
+ * The detector (FaceTracker, processing/vision) is loaded the first time a
+ * prop is picked: about 15 MB, once, then cached by the browser.
+ */
+import { FACE_PROPS, FACE_SLOTS, sprite } from './FaceArt.js';
+import { FaceTracks, poseFromFace } from './FaceGeometry.js';
+import { Logger } from '../../shared/utils/Logger.js';
+
+/** Drawn back to front: cheeks and noses, then eyes, then hats. */
+const DRAW_ORDER = /** @type {const} */ (['face', 'eyes', 'head']);
+
+/** @typedef {keyof typeof FACE_SLOTS} FaceSlot */
+/** @typedef {'idle'|'loading'|'ready'|'failed'} FaceStatus */
+
+export class FaceLayer {
+    /** @param {any} player */
+    constructor(player) {
+        this.player = player;
+        /** @type {Record<FaceSlot, string|null>} */
+        this.props = { head: null, eyes: null, face: null };
+        /** @type {FaceStatus} */
+        this.status = 'idle';
+        /** @type {import('../../processing/vision/FaceTracker.js').FaceTracker|null} */
+        this.tracker = null;
+        /** Faces in the last frame looked at during playback. */
+        this.facesFound = 0;
+        /** Told when the status or the number of faces changes (the panel). @type {(() => void)|null} */
+        this.onStatus = null;
+
+        this.live = new FaceTracks();
+        this.still = new FaceTracks();
+        /** The time prepare() last found faces for, or null. @type {number|null} */
+        this._preparedAt = null;
+        /** Paused, the frame last sent (its time), so a redraw of it is not sent again. */
+        this._pausedAt = NaN;
+        /** The load in flight, shared by everyone waiting on it. @type {Promise<any>|null} */
+        this._loading = null;
+        this._draw = (/** @type {any} */ canvas, /** @type {CanvasRenderingContext2D} */ ctx) => this.drawLive(canvas, ctx);
+        this._tap = (/** @type {CanvasImageSource} */ source) => this.observe(source);
+        player.addRenderCallback?.(this._draw);
+    }
+
+    isActive() { return Object.values(this.props).some(Boolean); }
+
+    /** @param {string} slot @param {string|null} key - null for none */
+    setProp(slot, key) {
+        if (!(slot in FACE_SLOTS)) return;
+        const prop = key ? FACE_PROPS[key] : null;
+        this.props[/** @type {FaceSlot} */ (slot)] = prop && prop.slot === slot ? key : null;
+        this._sync();
+    }
+
+    clear() {
+        this.props = { head: null, eyes: null, face: null };
+        this._sync();
+    }
+
+    getState() { return { ...this.props }; }
+
+    /** What the viewer will get, in words. For the export summary. */
+    describe() {
+        const names = DRAW_ORDER.slice().reverse().map(s => this.props[s]).filter(Boolean)
+            .map(k => FACE_PROPS[/** @type {string} */ (k)].label);
+        return names.length ? [`On faces: ${names.join(', ')}`] : [];
+    }
+
+    /** @private */
+    _sync() {
+        const taps = (this.player.frameTaps ||= []);
+        const at = taps.indexOf(this._tap);
+        if (this.isActive()) {
+            if (at < 0) taps.push(this._tap);
+            this.ensureTracker();
+        } else {
+            if (at >= 0) taps.splice(at, 1);
+            this.live.reset();
+            this.facesFound = 0;
+            this._pausedAt = NaN;
+        }
+        this.player.redraw?.({ overlaysChanged: true });
+        this.onStatus?.();
+    }
+
+    /**
+     * The detector, loading it the first time. Everyone who asks while it
+     * loads (the panel, an export started meanwhile) waits for the same load.
+     * @returns {Promise<import('../../processing/vision/FaceTracker.js').FaceTracker|null>}
+     */
+    ensureTracker() {
+        if (this.tracker) return Promise.resolve(this.tracker);
+        this._loading ??= (async () => {
+            this.status = 'loading';
+            this.onStatus?.();
+            try {
+                const { loadFaceTracker } = await import('../../processing/vision/FaceTracker.js');
+                this.tracker = await loadFaceTracker();
+                this.status = 'ready';
+            } catch (error) {
+                Logger.warn('Face detection could not start:', error);
+                this.status = 'failed';
+            }
+            this._loading = null;
+            this.onStatus?.();
+            // Look at the frame showing now, rather than waiting for the next.
+            this._pausedAt = NaN;
+            this.player.redraw?.();
+            return this.tracker;
+        })();
+        return this._loading;
+    }
+
+    /** @private */
+    _moving() { return !!(this.player.isPlaying || this.player.isStreamMode); }
+
+    /**
+     * A frame about to go on screen, before any effect (a frame tap).
+     * @param {CanvasImageSource} source
+     */
+    observe(source) {
+        const tracker = this.tracker;
+        if (!tracker || !this.isActive() || tracker.busy) return;
+        const moving = this._moving();
+        if (!moving) {
+            // Paused, a redraw (a sticker dragged, the answer below coming
+            // back) shows the same frame again: nothing new to look at.
+            const at = this.player.currentTime;
+            if (at === this._pausedAt) return;
+            this._pausedAt = at;
+        } else {
+            this._pausedAt = NaN;
+        }
+        tracker.detect(source).then((faces) => {
+            if (!this.isActive()) return;
+            this.live.update(faces, performance.now());
+            if (faces.length !== this.facesFound) {
+                this.facesFound = faces.length;
+                this.onStatus?.();
+            }
+            // Paused, nothing else will draw them.
+            if (!this._moving()) this.player.redraw?.();
+        }, (error) => Logger.warn('Face detection failed on a frame:', error));
+    }
+
+    /**
+     * Find the faces in a frame that is about to be composed for a
+     * screenshot or an export, and wait for them. Frames of an export come
+     * in order and are smoothed on their own timeline; a lone screenshot
+     * starts afresh.
+     * @param {CanvasImageSource} source
+     * @param {number} timeMs
+     */
+    async prepare(source, timeMs) {
+        if (!this.isActive()) return;
+        const tracker = this.tracker || await this.ensureTracker();
+        if (!tracker) return;
+        const faces = await tracker.detect(source);
+        this.still.update(faces, timeMs);
+        this._preparedAt = timeMs;
+    }
+
+    /** Playback's pass. @param {{width: number, height: number}} canvas @param {CanvasRenderingContext2D} ctx */
+    drawLive(canvas, ctx) {
+        if (!this.isActive() || !this.tracker) return;
+        // Paused, the props hold still with the picture rather than fading
+        // for want of new frames.
+        const now = this._moving() ? performance.now() : this.live.last;
+        this._drawFaces(canvas, ctx, this.live.current(now), this._seconds());
+    }
+
+    /**
+     * A screenshot's or an export's pass (OverlayCompositor): where
+     * prepare() found the faces in this frame, or else where playback last
+     * saw them.
+     * @param {{width: number, height: number}} frame
+     * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx
+     * @param {number} [timeMs]
+     */
+    drawInto(frame, ctx, timeMs) {
+        if (!this.isActive()) return;
+        const prepared = timeMs !== undefined && timeMs === this._preparedAt;
+        const list = prepared ? this.still.current(timeMs) : this.live.current(this.live.last);
+        this._drawFaces(frame, ctx, list, (timeMs ?? this.player.overlayTimeMs?.() ?? 0) / 1000);
+    }
+
+    /** @private */
+    _seconds() {
+        return (this.player.overlayTimeMs?.() ?? performance.now()) / 1000;
+    }
+
+    /**
+     * @private
+     * @param {{width: number, height: number}} frame
+     * @param {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} ctx
+     * @param {{id: number, face: any, alpha: number}[]} faces
+     * @param {number} t - seconds
+     */
+    _drawFaces(frame, ctx, faces, t) {
+        if (!faces.length) return;
+        const props = DRAW_ORDER.map(s => this.props[s]).filter(Boolean)
+            .map(k => FACE_PROPS[/** @type {string} */ (k)]);
+        if (!props.length) return;
+        for (const { id, face, alpha } of faces) {
+            const pose = poseFromFace(face, frame.width, frame.height);
+            ctx.save();
+            ctx.translate(pose.x, pose.y);
+            ctx.rotate(pose.roll);
+            ctx.scale(pose.scale, pose.scale);
+            /** @type {import('./FaceArt.js').PropKit['put']} */
+            const put = (key, x, y, w, { rot = 0, alpha: a = 1, flip = false, h = w } = {}) => {
+                const img = sprite(key, Math.max(w, h) * pose.scale);
+                if (!img) return;
+                ctx.save();
+                ctx.translate(x, y);
+                if (rot) ctx.rotate(rot);
+                if (flip) ctx.scale(-1, 1);
+                ctx.globalAlpha = alpha * a;
+                ctx.drawImage(img, -w / 2, -h / 2, w, h);
+                ctx.restore();
+            };
+            const kit = { put, t, nose: pose.nose, mouth: pose.mouth, seed: id * 1.37 };
+            for (const prop of props) {
+                try { prop.draw(kit); } catch (error) { Logger.warn('Face prop failed to draw:', error); }
+            }
+            ctx.restore();
+        }
+    }
+
+    destroy() {
+        this.player.removeRenderCallback?.(this._draw);
+        const taps = this.player.frameTaps || [];
+        const at = taps.indexOf(this._tap);
+        if (at >= 0) taps.splice(at, 1);
+    }
+}
