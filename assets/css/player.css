@@ -3098,14 +3098,8 @@ body.fullscreen-active {
 
 .fx-pack-tabs {
     display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-}
-
-.fx-pack-tabs::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
+    gap: 5px;
 }
 
 .fx-pack-tab {
