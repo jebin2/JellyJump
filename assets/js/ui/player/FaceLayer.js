@@ -36,6 +36,9 @@ export class FaceLayer {
         this.player = player;
         /** @type {Record<FaceSlot, string|null>} */
         this.props = { head: null, eyes: null, face: null };
+        /** Optional user fit adjustments (vertical nudge in face units, scale multiplier). */
+        this.fitY = 0;
+        this.fitScale = 1;
         /** @type {FaceStatus} */
         this.status = 'idle';
         /** @type {import('../../processing/vision/FaceTracker.js').FaceTracker|null} */
@@ -85,10 +88,19 @@ export class FaceLayer {
 
     clear() {
         this.props = { head: null, eyes: null, face: null };
+        this.fitY = 0;
+        this.fitScale = 1;
         this._sync();
     }
 
-    getState() { return { ...this.props }; }
+    /** Optional fine-tune height nudge (-40..40) and scale (0.75..1.3). @param {{offsetY?: number, scale?: number}} fit */
+    setFit({ offsetY, scale }) {
+        if (offsetY !== undefined) this.fitY = Math.max(-40, Math.min(40, Number(offsetY) || 0));
+        if (scale !== undefined) this.fitScale = Math.max(0.75, Math.min(1.3, Number(scale) || 1));
+        this.player.redraw?.();
+    }
+
+    getState() { return { ...this.props, fitY: this.fitY, fitScale: this.fitScale }; }
 
     /** What the viewer will get, in words. For the export summary. */
     describe() {
@@ -245,18 +257,25 @@ export class FaceLayer {
             const put = (key, x, y, w, { rot = 0, alpha: a = 1, flip = false, h, sx = 1, blend } = {}) => {
                 const img = sprite(key);
                 if (!img) return;
-                const drawH = h ?? (img.naturalWidth ? w * (img.naturalHeight / img.naturalWidth) : w);
+                const sw = w * this.fitScale;
+                const drawH = (h ?? (img.naturalWidth ? w * (img.naturalHeight / img.naturalWidth) : w)) * this.fitScale;
                 ctx.save();
-                ctx.translate(x, y);
+                ctx.translate(x, y + this.fitY);
                 if (rot) ctx.rotate(rot);
                 if (flip || sx !== 1) ctx.scale((flip ? -1 : 1) * sx, 1);
                 if (blend) ctx.globalCompositeOperation = blend;
                 ctx.globalAlpha = alpha * a;
                 ctx.imageSmoothingQuality = 'high';
-                ctx.drawImage(img, -w / 2, -drawH / 2, w, drawH);
+                ctx.drawImage(img, -sw / 2, -drawH / 2, sw, drawH);
                 ctx.restore();
             };
-            const kit = { put, t, nose: pose.nose, mouth: pose.mouth, seed: id * 1.37 };
+            const kit = {
+                put, t, seed: id * 1.37,
+                nose: pose.nose, mouth: pose.mouth, bridge: pose.bridge,
+                forehead: pose.forehead, templeMid: pose.templeMid, templeSpan: pose.templeSpan,
+                cheekMid: pose.cheekMid, cheekSpan: pose.cheekSpan,
+                headHeight: pose.headHeight, yawScale: pose.yawScale,
+            };
             for (const prop of props) {
                 try { prop.draw(kit); } catch (error) { Logger.warn('Face prop failed to draw:', error); }
             }

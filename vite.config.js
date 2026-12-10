@@ -85,7 +85,7 @@ const OFFLINE_PAGES = { 'player.html': 'player', 'index.html': 'player', 'dashbo
  * finder's engine and model (processing/vision/FaceTracker.js, ~15 MB).
  * Never precached, whatever imports them; the worker stores them on first use.
  */
-const ON_DEMAND_ASSET = /\.(wasm|tflite)$/;
+const ON_DEMAND_ASSET = /\.(wasm|tflite|task)$/;
 const OFFLINE_DECODERS = /^mediabunny-(dts|truehd)$/;
 
 /**

@@ -58,6 +58,33 @@ console.log('\na prop is placed in the face’s own frame');
     const turned = face({ d: 0.02 });
     turned.box.w = 0.16;   // eyes close together, head as wide as ever: turned away
     check(poseFromFace(turned, W, H).scale * UNIT >= 0.16 * W * 0.42 - 1e-6, 'a head turned away keeps its size from the box');
+
+    // Full 11-point FaceLandmarker geometry: hairline, temples, bridge, cheeks & 3D yaw.
+    const meshFace = (bridgeShift = 0) => ({
+        box: { x: 0.4, y: 0.25, w: 0.2, h: 0.35 },
+        points: [
+            { x: 0.54, y: 0.40 },                 // 0: right eye
+            { x: 0.46, y: 0.40 },                 // 1: left eye
+            { x: 0.50 + bridgeShift, y: 0.48 },   // 2: nose tip
+            { x: 0.50 + bridgeShift, y: 0.54 },   // 3: mouth
+            { x: 0.41, y: 0.42 },                 // 4: right temple
+            { x: 0.59, y: 0.42 },                 // 5: left temple
+            { x: 0.50, y: 0.26 },                 // 6: forehead hairline (#10)
+            { x: 0.50, y: 0.60 },                 // 7: chin (#152)
+            { x: 0.50 + bridgeShift, y: 0.405 },  // 8: nasal bridge (#6)
+            { x: 0.44, y: 0.46 },                 // 9: right cheek (#118)
+            { x: 0.56, y: 0.46 },                 // 10: left cheek (#347)
+        ],
+        score: 1,
+    });
+    const straight = poseFromFace(meshFace(0), W, H);
+    const yawed = poseFromFace(meshFace(0.045), W, H);
+    check(straight.forehead.y < -80 && straight.templeSpan > 180 && straight.cheekSpan > 110,
+        `11-point FaceLandmarker anchors forehead (${straight.forehead.y.toFixed(0)}), temples (${straight.templeSpan.toFixed(0)}) and cheeks (${straight.cheekSpan.toFixed(0)})`);
+    check(Math.abs(straight.yaw) < 0.05 && yawed.yaw > 0.4 && yawed.yawScale < 0.95,
+        `3D head turn computes yaw (${yawed.yaw.toFixed(2)} rad) and foreshortening (${yawed.yawScale.toFixed(2)})`);
+    check(existsSync(resolve(import.meta.dirname, '../assets/models/face_landmarker.task')),
+        'face_landmarker.task model is vendored in assets/models/');
 }
 
 console.log('\nfaces are followed and smoothed between answers');

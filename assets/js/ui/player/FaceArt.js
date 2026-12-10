@@ -1,13 +1,12 @@
 // @ts-check
 /**
- * FaceArt - studio-grade transparent WebP AR props that follow faces:
- * tiaras, halos, botanical crowns, lace ears, designer eyewear, cyber visors
- * and editorial crystal/blush face glam.
+ * FaceArt - studio-grade transparent WebP AR props anchored to 478-point
+ * facial landmarks (hairline #10, temples #234/#454, nasal bridge #6,
+ * cheekbones #118/#347, nose #1, mouth #13/#14) with 3D yaw foreshortening.
  *
- * Each prop is drawn in the face's own frame (FaceGeometry): origin between
- * the eyes, 100 units from eye to eye, y down the face. Every asset is a
- * same-origin lazy-loaded WebP under `public/assets/effects/` (EffectImages),
- * so drawing never taints the canvas and adds zero bytes to first-paint JS.
+ * Every asset is a same-origin lazy-loaded WebP under `public/assets/effects/`
+ * (EffectImages), so drawing never taints the canvas and adds zero bytes to
+ * first-paint JS.
  */
 import { effectImage, loadEffectImage } from '../../shared/utils/EffectImages.js';
 
@@ -94,6 +93,14 @@ export function preloadFaceProps(propKeys) {
  * @property {number} t - seconds, for animated props
  * @property {{x: number, y: number}} nose
  * @property {{x: number, y: number}} mouth
+ * @property {{x: number, y: number}} [bridge]
+ * @property {{x: number, y: number}} [forehead]
+ * @property {{x: number, y: number}} [templeMid]
+ * @property {number} [templeSpan]
+ * @property {{x: number, y: number}} [cheekMid]
+ * @property {number} [cheekSpan]
+ * @property {number} [headHeight]
+ * @property {number} [yawScale]
  * @property {number} seed - differs per face so two crowns do not bob in step
  */
 
@@ -106,134 +113,222 @@ export function preloadFaceProps(propKeys) {
  * @property {(kit: PropKit) => void} draw
  */
 
+/** Resolve anatomical anchors with sensible fallbacks for synthetic test kits. @param {PropKit} kit */
+function anchors(kit) {
+    const forehead = kit.forehead || { x: 0, y: -125 };
+    const templeMid = kit.templeMid || { x: 0, y: 12 };
+    const templeSpan = kit.templeSpan || 225;
+    const bridge = kit.bridge || { x: 0, y: 2 };
+    const cheekMid = kit.cheekMid || { x: 0, y: 46 };
+    const cheekSpan = kit.cheekSpan || 152;
+    const headHeight = kit.headHeight || 290;
+    const yawScale = kit.yawScale || 1;
+    const headX = (forehead.x + templeMid.x) / 2;
+    const eyeY = bridge.y * 0.5 + 3;
+    return { forehead, templeMid, templeSpan, bridge, cheekMid, cheekSpan, headHeight, yawScale, headX, eyeY };
+}
+
 /** @type {Record<string, FaceProp>} */
 export const FACE_PROPS = {
-    // --- Headpieces ---
+    // --- Headpieces (anchored to hairline #10 & temple span #234-#454) ---
     crown: {
         slot: 'head', label: 'Royal tiara', icon: 'tiara-gold', assets: ['tiara-gold'],
-        draw: ({ put }) => put('tiara-gold', 0, -205, 255),
+        draw: (kit) => {
+            const { forehead, templeSpan, yawScale, headX } = anchors(kit);
+            const w = templeSpan * 0.98 * yawScale;
+            kit.put('tiara-gold', headX, forehead.y - w * 0.24, w);
+        },
     },
     halo: {
         slot: 'head', label: 'Angel halo', icon: 'halo-angel', assets: ['halo-angel'],
-        draw: ({ put, t, seed }) => put('halo-angel', 0, -245 + Math.sin(t * 1.8 + seed) * 7, 260, { blend: 'screen' }),
+        draw: (kit) => {
+            const { forehead, templeSpan, headHeight, headX } = anchors(kit);
+            const bob = Math.sin(kit.t * 1.8 + kit.seed) * 6;
+            kit.put('halo-angel', headX, forehead.y - headHeight * 0.32 + bob, templeSpan * 1.04, { blend: 'screen' });
+        },
     },
     flowers: {
         slot: 'head', label: 'Rose crown', icon: 'crown-roses', assets: ['crown-roses'],
-        draw: ({ put }) => put('crown-roses', 0, -165, 295),
+        draw: (kit) => {
+            const { forehead, templeSpan, yawScale, headX } = anchors(kit);
+            kit.put('crown-roses', headX, forehead.y + 8, templeSpan * 1.18 * yawScale);
+        },
     },
     cat: {
         slot: 'head', label: 'Lace cat', icon: 'ears-cat-lace', assets: ['ears-cat-lace'],
-        draw: ({ put }) => put('ears-cat-lace', 0, -145, 295),
+        draw: (kit) => {
+            const { forehead, templeSpan, yawScale, headX } = anchors(kit);
+            kit.put('ears-cat-lace', headX, forehead.y - 10, templeSpan * 1.14 * yawScale);
+        },
     },
     bunny: {
         slot: 'head', label: 'Velvet bunny', icon: 'ears-bunny', assets: ['ears-bunny'],
-        draw: ({ put, t, seed }) => put('ears-bunny', 0, -195, 240, { rot: Math.sin(t * 2 + seed) * 0.03 }),
+        draw: (kit) => {
+            const { forehead, templeSpan, yawScale, headX } = anchors(kit);
+            const w = templeSpan * 0.96 * yawScale;
+            kit.put('ears-bunny', headX, forehead.y - w * 0.36, w, { rot: Math.sin(kit.t * 2 + kit.seed) * 0.03 });
+        },
     },
     horns: {
         slot: 'head', label: 'Ruby horns', icon: 'horns-ruby', assets: ['horns-ruby'],
-        draw: ({ put }) => put('horns-ruby', 0, -185, 265),
+        draw: (kit) => {
+            const { forehead, templeSpan, yawScale, headX } = anchors(kit);
+            kit.put('horns-ruby', headX, forehead.y - 34, templeSpan * 1.06 * yawScale);
+        },
     },
     laurel: {
         slot: 'head', label: 'Gold laurel', icon: 'crown-laurel', assets: ['crown-laurel'],
-        draw: ({ put }) => put('crown-laurel', 0, -155, 295),
+        draw: (kit) => {
+            const { forehead, templeSpan, yawScale, headX } = anchors(kit);
+            kit.put('crown-laurel', headX, forehead.y + 18, templeSpan * 1.18 * yawScale);
+        },
     },
     headphones: {
         slot: 'head', label: 'Chrome audio', icon: 'headphones-chrome', assets: ['headphones-chrome'],
-        draw: ({ put }) => put('headphones-chrome', 0, -88, 330),
+        draw: (kit) => {
+            const { forehead, templeMid, templeSpan, headX } = anchors(kit);
+            kit.put('headphones-chrome', headX, (forehead.y + templeMid.y) / 2 - 14, templeSpan * 1.24);
+        },
     },
     butterflyCrown: {
         slot: 'head', label: 'Fairy tiara', icon: 'tiara-butterfly', assets: ['tiara-butterfly'],
-        draw: ({ put }) => put('tiara-butterfly', 0, -200, 260),
+        draw: (kit) => {
+            const { forehead, templeSpan, yawScale, headX } = anchors(kit);
+            const w = templeSpan * 1.0 * yawScale;
+            kit.put('tiara-butterfly', headX, forehead.y - w * 0.22, w);
+        },
     },
     hearts: {
         slot: 'head', label: 'Chrome orbit', icon: 'heart-chrome', assets: ['heart-chrome'],
-        draw: ({ put, t, seed }) => orbit(put, t + seed, 'heart-chrome', 6, 62),
+        draw: (kit) => {
+            const { forehead, templeSpan, headX } = anchors(kit);
+            orbit(kit.put, kit.t + kit.seed, 'heart-chrome', 6, 58, headX, forehead.y - 32, templeSpan * 0.68);
+        },
     },
     stars: {
         slot: 'head', label: 'Star orbit', icon: 'star-chrome', assets: ['star-chrome'],
-        draw: ({ put, t, seed }) => orbit(put, t * 1.35 + seed, 'star-chrome', 5, 58),
+        draw: (kit) => {
+            const { forehead, templeSpan, headX } = anchors(kit);
+            orbit(kit.put, kit.t * 1.35 + kit.seed, 'star-chrome', 5, 54, headX, forehead.y - 32, templeSpan * 0.68);
+        },
     },
     butterflies: {
         slot: 'head', label: 'Morpho halo', icon: 'butterfly', assets: ['butterfly'],
-        draw: ({ put, t, seed }) => {
+        draw: (kit) => {
+            const { forehead, templeSpan, headX } = anchors(kit);
+            const rx = templeSpan * 0.72;
+            const cy = forehead.y - 36;
             for (let i = 0; i < 5; i++) {
-                const a = t * 1.1 + seed + (i / 5) * TAU;
+                const a = kit.t * 1.1 + kit.seed + (i / 5) * TAU;
                 const depth = (Math.sin(a) + 1) / 2;
-                const flap = 0.45 + 0.55 * Math.abs(Math.sin(t * 9 + i * 1.7 + seed));
-                put('butterfly', Math.cos(a) * 165, -185 + Math.sin(a) * 42, 62 * (0.65 + 0.45 * depth), {
+                const flap = 0.45 + 0.55 * Math.abs(Math.sin(kit.t * 9 + i * 1.7 + kit.seed));
+                kit.put('butterfly', headX + Math.cos(a) * rx, cy + Math.sin(a) * 36, 58 * (0.65 + 0.45 * depth), {
                     alpha: 0.55 + 0.45 * depth, sx: flap, rot: Math.cos(a) * 0.25,
                 });
             }
         },
     },
 
-    // --- Eyewear ---
+    // --- Eyewear (locked to nasal bridge #6 & temple width #234-#454) ---
     shades: {
         slot: 'eyes', label: 'Black shades', icon: 'shades-black', assets: ['shades-black'],
-        draw: ({ put }) => put('shades-black', 0, 4, 260),
+        draw: (kit) => {
+            const { bridge, templeSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('shades-black', bridge.x, eyeY, templeSpan * 1.04 * yawScale);
+        },
     },
     cyberVisor: {
         slot: 'eyes', label: 'Chrome visor', icon: 'visor-chrome', assets: ['visor-chrome'],
-        draw: ({ put }) => put('visor-chrome', 0, 4, 272),
+        draw: (kit) => {
+            const { bridge, templeSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('visor-chrome', bridge.x, eyeY + 2, templeSpan * 1.08 * yawScale);
+        },
     },
     roseShades: {
         slot: 'eyes', label: 'Rose hearts', icon: 'shades-rose', assets: ['shades-rose'],
-        draw: ({ put }) => put('shades-rose', 0, 8, 265),
+        draw: (kit) => {
+            const { bridge, templeSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('shades-rose', bridge.x, eyeY + 6, templeSpan * 1.06 * yawScale);
+        },
     },
     neonVisor: {
         slot: 'eyes', label: 'Neon visor', icon: 'visor-neon', assets: ['visor-neon'],
-        draw: ({ put }) => put('visor-neon', 0, 6, 275, { blend: 'screen' }),
+        draw: (kit) => {
+            const { bridge, templeSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('visor-neon', bridge.x, eyeY + 4, templeSpan * 1.1 * yawScale, { blend: 'screen' });
+        },
     },
     aviators: {
         slot: 'eyes', label: 'Gold aviators', icon: 'aviators-gold', assets: ['aviators-gold'],
-        draw: ({ put }) => put('aviators-gold', 0, 10, 265),
+        draw: (kit) => {
+            const { bridge, templeSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('aviators-gold', bridge.x, eyeY + 9, templeSpan * 1.05 * yawScale);
+        },
     },
     catEye: {
         slot: 'eyes', label: 'Pearl cat-eye', icon: 'shades-cateye', assets: ['shades-cateye'],
-        draw: ({ put }) => put('shades-cateye', 0, 4, 270),
+        draw: (kit) => {
+            const { bridge, templeSpan, yawScale, eyeY } = anchors(kit);
+            kit.put('shades-cateye', bridge.x, eyeY + 2, templeSpan * 1.08 * yawScale);
+        },
     },
     heartEyes: {
         slot: 'eyes', label: 'Crystal eyes', icon: 'heart-glass', assets: ['heart-glass'],
-        draw: ({ put, t, seed }) => {
-            const beat = 1 + Math.max(0, Math.sin(t * 5 + seed)) * 0.14;
-            put('heart-glass', -50, 2, 72 * beat);
-            put('heart-glass', 50, 2, 72 * beat);
+        draw: (kit) => {
+            const { yawScale } = anchors(kit);
+            const beat = 1 + Math.max(0, Math.sin(kit.t * 5 + kit.seed)) * 0.14;
+            kit.put('heart-glass', -50, 2, 70 * beat * yawScale);
+            kit.put('heart-glass', 50, 2, 70 * beat * yawScale);
         },
     },
     starEyes: {
         slot: 'eyes', label: 'Gold glints', icon: 'sparkle-gold', assets: ['sparkle-gold'],
-        draw: ({ put, t, seed }) => {
-            const pulse = 0.85 + 0.25 * Math.sin(t * 4.5 + seed);
-            put('sparkle-gold', -50, 2, 86 * pulse, { rot: t * 0.6, blend: 'screen' });
-            put('sparkle-gold', 50, 2, 86 * pulse, { rot: -t * 0.6, blend: 'screen' });
+        draw: (kit) => {
+            const pulse = 0.85 + 0.25 * Math.sin(kit.t * 4.5 + kit.seed);
+            kit.put('sparkle-gold', -50, 2, 84 * pulse, { rot: kit.t * 0.6, blend: 'screen' });
+            kit.put('sparkle-gold', 50, 2, 84 * pulse, { rot: -kit.t * 0.6, blend: 'screen' });
         },
     },
 
-    // --- Face & Cheek Glam ---
+    // --- Face & Cheek Glam (anchored directly to cheekbones #118/#347) ---
     gems: {
         slot: 'face', label: 'Euphoria gems', icon: 'gems-euphoria', assets: ['gems-euphoria'],
-        draw: ({ put }) => put('gems-euphoria', 0, 52, 235),
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('gems-euphoria', cheekMid.x, cheekMid.y, cheekSpan * 1.48 * yawScale);
+        },
     },
     blush: {
         slot: 'face', label: 'Gold freckles', icon: 'blush-gold', assets: ['blush-gold'],
-        draw: ({ put }) => put('blush-gold', 0, 54, 245, { alpha: 0.92 }),
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('blush-gold', cheekMid.x, cheekMid.y + 4, cheekSpan * 1.54 * yawScale, { alpha: 0.92 });
+        },
     },
     cheekButterflies: {
         slot: 'face', label: 'Morpho glam', icon: 'cheeks-butterfly', assets: ['cheeks-butterfly'],
-        draw: ({ put }) => put('cheeks-butterfly', 0, 52, 235),
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('cheeks-butterfly', cheekMid.x, cheekMid.y, cheekSpan * 1.48 * yawScale);
+        },
     },
     goldFlakes: {
         slot: 'face', label: '24k gold leaf', icon: 'foil-gold', assets: ['foil-gold'],
-        draw: ({ put }) => {
-            put('foil-gold', -78, 52, 34, { rot: -0.35 });
-            put('foil-gold', -94, 68, 20, { rot: 0.5 });
-            put('foil-gold', 80, 50, 32, { rot: 0.4, flip: true });
-            put('foil-gold', 95, 68, 18, { rot: -0.6 });
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            const dx = cheekSpan * 0.5 * yawScale;
+            kit.put('foil-gold', cheekMid.x - dx, cheekMid.y, 32 * yawScale, { rot: -0.35 });
+            kit.put('foil-gold', cheekMid.x - dx * 1.18, cheekMid.y + 16, 18 * yawScale, { rot: 0.5 });
+            kit.put('foil-gold', cheekMid.x + dx, cheekMid.y - 2, 30 * yawScale, { rot: 0.4, flip: true });
+            kit.put('foil-gold', cheekMid.x + dx * 1.18, cheekMid.y + 15, 17 * yawScale, { rot: -0.6 });
         },
     },
     kiss: {
         slot: 'face', label: 'Velvet kiss', icon: 'velvet-kiss', assets: ['velvet-kiss'],
-        draw: ({ put }) => put('velvet-kiss', 84, 74, 58, { rot: -0.22 }),
+        draw: (kit) => {
+            const { cheekMid, cheekSpan, yawScale } = anchors(kit);
+            kit.put('velvet-kiss', cheekMid.x + cheekSpan * 0.52 * yawScale, cheekMid.y + 20, 54 * yawScale, { rot: -0.22 });
+        },
     },
 };
 
@@ -248,15 +343,14 @@ export const FACE_PRESETS = {
 };
 
 /**
- * Pieces circling the head on a tilted ring; the near half larger and
- * brighter than the far half, so it reads as round.
- * @param {PropKit['put']} put @param {number} t @param {string} key @param {number} n @param {number} w
+ * Pieces circling the head on a tilted 3D ring.
+ * @param {PropKit['put']} put @param {number} t @param {string} key @param {number} n @param {number} w @param {number} cx @param {number} cy @param {number} rx
  */
-function orbit(put, t, key, n, w) {
+function orbit(put, t, key, n, w, cx, cy, rx) {
     for (let i = 0; i < n; i++) {
         const a = t * 1.6 + (i / n) * TAU;
         const depth = (Math.sin(a) + 1) / 2;
-        put(key, Math.cos(a) * 155, -175 + Math.sin(a) * 38, w * (0.65 + 0.45 * depth), { alpha: 0.55 + 0.45 * depth });
+        put(key, cx + Math.cos(a) * rx, cy + Math.sin(a) * 34, w * (0.65 + 0.45 * depth), { alpha: 0.55 + 0.45 * depth });
     }
 }
 

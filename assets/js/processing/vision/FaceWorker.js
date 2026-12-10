@@ -1,10 +1,12 @@
 // @ts-check
 /**
- * FaceWorker - the face detector, off the main thread.
+ * FaceWorker - 478-point 3D face landmarking off the main thread.
  *
- * Detection takes a few milliseconds on a good GPU and far longer on a weak
- * one; in the page, a slow answer would be a frozen picture. Here it only
- * makes the props a little later to catch up.
+ * Uses MediaPipe FaceLandmarker (`face_landmarker.task`) instead of coarse
+ * 6-point BlazeFace so crowns lock to the real hairline (#10), headbands and
+ * headphones match true temple-to-temple width (#234-#454), glasses sit on
+ * the nasal bridge (#6), and cheek glam tracks the cheekbones (#118/#347)
+ * with 3D yaw foreshortening.
  *
  * Protocol (page -> worker):
  *   { type: 'init' }
@@ -12,15 +14,11 @@
  * (worker -> page):
  *   { type: 'ready', delegate }      or { type: 'error', message }
  *   { type: 'faces', id, faces: DetectedFace[], ms }
- *
- * The GPU is tried first and kept only if it is quicker than the CPU on
- * this device: on some machines the GPU path is the slow one (software
- * WebGL, a busy integrated chip), and the first few answers tell.
  */
-import { FaceDetector } from '@mediapipe/tasks-vision';
+import { FaceLandmarker } from '@mediapipe/tasks-vision';
 import wasmLoaderPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.js?url';
 import wasmBinaryPath from '@mediapipe/tasks-vision/vision_wasm_module_internal.wasm?url';
-import modelAssetPath from '../../../models/blaze_face_short_range.tflite?url';
+import modelAssetPath from '../../../models/face_landmarker.task?url';
 
 /** @typedef {import('./FaceTracker.js').DetectedFace} DetectedFace */
 
@@ -28,8 +26,9 @@ const scope = /** @type {any} */ (self);
 
 /** Answers to time on each delegate before choosing (after a warm-up one). */
 const TRIAL = 3;
+const MAX_FACES = 4;
 
-/** @type {FaceDetector|null} */
+/** @type {FaceLandmarker|null} */
 let detector = null;
 /** @type {'GPU'|'CPU'} */
 let delegate = 'GPU';
@@ -37,18 +36,21 @@ let timestamp = 0;
 /** @type {{GPU: number[], CPU: number[]}} */
 const timings = { GPU: [], CPU: [] };
 let settled = false;
-/** The detector in use has not answered yet. */
 let fresh = true;
 
 /** @param {'GPU'|'CPU'} which */
 function make(which) {
-    return FaceDetector.createFromOptions(
+    return FaceLandmarker.createFromOptions(
         /** @type {any} */ ({ wasmLoaderPath, wasmBinaryPath }),
         {
             baseOptions: { modelAssetPath, delegate: which },
             runningMode: 'VIDEO',
-            minDetectionConfidence: 0.5,
-            minSuppressionThreshold: 0.3,
+            numFaces: MAX_FACES,
+            minFaceDetectionConfidence: 0.45,
+            minFacePresenceConfidence: 0.45,
+            minTrackingConfidence: 0.45,
+            outputFaceBlendshapes: false,
+            outputFacialTransformationMatrixes: false,
         },
     );
 }
@@ -58,7 +60,7 @@ async function init() {
         detector = await make('GPU');
         delegate = 'GPU';
     } catch {
-        detector = await make('CPU');   // no WebGL2 here
+        detector = await make('CPU');
         delegate = 'CPU';
         settled = true;
     }
@@ -71,8 +73,7 @@ const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 
 async function maybeSwitch() {
     if (settled || timings[delegate].length < TRIAL) return;
     if (delegate === 'GPU') {
-        // Fast enough not to bother finding out.
-        if (median(timings.GPU) < 12) { settled = true; return; }
+        if (median(timings.GPU) < 22) { settled = true; return; }
         try {
             const cpu = await make('CPU');
             detector?.close();
@@ -92,8 +93,45 @@ async function maybeSwitch() {
             detector = gpu;
             delegate = 'GPU';
             fresh = true;
-        } catch { /* the CPU it is */ }
+        } catch { /* keep CPU */ }
     }
+}
+
+/** @param {{x: number, y: number}} a @param {{x: number, y: number}} b */
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/** @param {{x: number, y: number}[]} lm @returns {DetectedFace} */
+function toFace(lm) {
+    let minX = 1, minY = 1, maxX = 0, maxY = 0;
+    for (let i = 0; i < lm.length; i++) {
+        const p = lm[i];
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+    }
+    // Canonical 468/478 MediaPipe Face Mesh indices:
+    // 0: right eye center (33/133), 1: left eye center (362/263), 2: nose tip (1),
+    // 3: mouth center (13/14), 4: right temple (234), 5: left temple (454),
+    // 6: forehead hairline (10), 7: chin (152), 8: nose bridge (6),
+    // 9: right cheekbone (118), 10: left cheekbone (347).
+    return {
+        box: { x: minX, y: minY, w: Math.max(0.01, maxX - minX), h: Math.max(0.01, maxY - minY) },
+        points: [
+            mid(lm[33], lm[133]),
+            mid(lm[362], lm[263]),
+            { x: lm[1].x, y: lm[1].y },
+            mid(lm[13], lm[14]),
+            { x: lm[234].x, y: lm[234].y },
+            { x: lm[454].x, y: lm[454].y },
+            { x: lm[10].x, y: lm[10].y },
+            { x: lm[152].x, y: lm[152].y },
+            { x: lm[6].x, y: lm[6].y },
+            { x: lm[118].x, y: lm[118].y },
+            { x: lm[347].x, y: lm[347].y },
+        ],
+        score: 1,
+    };
 }
 
 /** @param {ImageBitmap} image @returns {DetectedFace[]} */
@@ -101,15 +139,9 @@ function detect(image) {
     if (!detector) return [];
     timestamp = Math.max(timestamp + 1, Math.floor(performance.now()));
     const result = detector.detectForVideo(image, timestamp);
-    const w = image.width, h = image.height;
-    return (result.detections || []).map((d) => {
-        const b = d.boundingBox || { originX: 0, originY: 0, width: 0, height: 0 };
-        return {
-            box: { x: b.originX / w, y: b.originY / h, w: b.width / w, h: b.height / h },
-            points: (d.keypoints || []).map(k => ({ x: k.x, y: k.y })),
-            score: d.categories?.[0]?.score ?? 0,
-        };
-    }).filter(f => f.points.length >= 4);
+    return (result.faceLandmarks || [])
+        .filter(lm => lm.length >= 468)
+        .map(toFace);
 }
 
 /** One message at a time, in order: the detector is not re-entrant. */
@@ -123,28 +155,21 @@ scope.onmessage = (/** @type {MessageEvent} */ event) => {
                 await init();
                 scope.postMessage({ type: 'ready', delegate });
             } catch (error) {
-                scope.postMessage({ type: 'error', message: String(/** @type {any} */ (error)?.message || error) });
+                scope.postMessage({ type: 'error', message: error?.message || String(error) });
             }
             return;
         }
-        if (msg.type === 'detect') {
-            const image = /** @type {ImageBitmap} */ (msg.image);
+        if (msg.type === 'detect' && msg.image) {
             const t0 = performance.now();
             let faces = [];
             try {
-                faces = detect(image);
-            } catch (error) {
-                scope.postMessage({ type: 'faces', id: msg.id, faces: [], ms: 0, error: String(error) });
-                image.close?.();
-                return;
+                faces = detect(msg.image);
+            } finally {
+                msg.image.close();
             }
             const ms = performance.now() - t0;
-            image.close?.();
-            // The first answer on a fresh detector includes its warm-up.
-            if (!settled) {
-                if (fresh) fresh = false;
-                else timings[delegate].push(ms);
-            }
+            if (fresh) fresh = false;
+            else if (!settled) timings[delegate].push(ms);
             scope.postMessage({ type: 'faces', id: msg.id, faces, ms, delegate });
             await maybeSwitch();
         }

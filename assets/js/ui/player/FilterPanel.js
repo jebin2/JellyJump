@@ -81,6 +81,10 @@ export function setupFilterPanel(player) {
         facePresets: $('#mb-face-presets'),
         faceSlots: $('#mb-face-slots'),
         faceStatus: $('#mb-face-status'),
+        faceOffsetY: $('#mb-face-offset-y'),
+        faceOffsetYValue: $('#mb-face-offset-y-value'),
+        faceScale: $('#mb-face-scale'),
+        faceScaleValue: $('#mb-face-scale-value'),
         rainCustom: $('#mb-rain-custom'),
         rainStyleGrid: $('#mb-rain-style-grid'),
         density: $('#mb-rain-density'),
@@ -525,6 +529,16 @@ export function setupFilterPanel(player) {
             const pct = Math.round(Math.abs(deco.wind) * 100);
             ui.windValue.textContent = pct < 3 ? 'calm' : `${deco.wind < 0 ? '←' : '→'} ${pct}%`;
         }
+        if (ui.faceOffsetY && player.faces) {
+            const fy = Math.round(player.faces.fitY || 0);
+            ui.faceOffsetY.value = String(fy);
+            ui.faceOffsetYValue.textContent = fy === 0 ? '0' : `${fy < 0 ? '↑' : '↓'} ${Math.abs(fy)}`;
+        }
+        if (ui.faceScale && player.faces) {
+            const fs = Math.round((player.faces.fitScale || 1) * 100);
+            ui.faceScale.value = String(fs);
+            ui.faceScaleValue.textContent = `${fs}%`;
+        }
         if (ui.caption && document.activeElement !== ui.caption) ui.caption.value = deco.caption;
 
         renderRainMix();
@@ -732,6 +746,8 @@ export function setupFilterPanel(player) {
     slider(ui.wind, v => deco.setWind(Math.abs(v) < 4 ? 0 : v / 100));
     slider(ui.stickerSize, v => player.stickers?.updateSelected({ w: v / 100 }));
     slider(ui.stickerOpacity, v => player.stickers?.updateSelected({ opacity: v / 100 }));
+    slider(ui.faceOffsetY, v => player.faces?.setFit({ offsetY: Math.abs(v) < 2 ? 0 : v }));
+    slider(ui.faceScale, v => player.faces?.setFit({ scale: v / 100 }));
     for (const el of panel.querySelectorAll('input[type="range"]')) {
         el.addEventListener('pointerup', () => el.blur());
     }
