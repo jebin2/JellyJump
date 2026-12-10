@@ -26,7 +26,7 @@ export const EMOJI_STYLES = Object.freeze({
     noto3d: { label: '3D', title: '3D (Google)' },
     noto2d: { label: 'Classic', title: 'Classic flat (Google)' },
     fluent: { label: 'Fluent', title: '3D (Microsoft)' },
-    system: { label: 'Device', title: "This phone's own" },
+    system: { label: 'Device', title: 'This device' },
 });
 export const DEFAULT_EMOJI_STYLE = 'noto3d';
 
