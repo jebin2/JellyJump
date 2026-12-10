@@ -277,9 +277,10 @@
             <!-- Looks: 1-tap signature recipes, film-stock LUTs, optical textures, Creative FX, fine-tune -->
             <section class="fx-pane" data-pane="looks" hidden>
                 <div class="fx-look-head">
-                    <span class="filter-presets-label">✨ Signature looks <em>one-tap film recipes</em></span>
+                    <span class="filter-presets-label">✨ Signature looks <em>one-tap recipes</em></span>
                     <button type="button" class="jellyjump-btn-text fx-compare-btn" id="mb-look-compare" title="Hold to see the original video">👁 Hold to compare</button>
                 </div>
+                <div class="fx-pack-tabs" id="mb-signature-tabs"></div>
                 <div class="filter-preset-grid fx-chip-grid" id="mb-signature-grid"></div>
 
                 <span class="filter-presets-label">🎞️ Film &amp; colour grades</span>
@@ -296,7 +297,8 @@
                 <div class="filter-preset-grid fx-chip-grid" id="mb-finish-grid"></div>
 
                 <div class="filter-presets filter-fx">
-                    <span class="filter-presets-label">⚡ Creative FX</span>
+                    <span class="filter-presets-label">🎨 Art &amp; Creative FX</span>
+                    <div class="fx-pack-tabs" id="mb-fx-tabs"></div>
                     <div class="fx-tile-grid" id="mb-fx-grid"></div>
                 </div>
 
@@ -402,6 +404,7 @@
 
             <!-- Frames -->
             <section class="fx-pane filter-presets filter-borders" data-pane="frames" hidden>
+                <div class="fx-pack-tabs" id="mb-border-tabs"></div>
                 <div class="fx-tile-grid fx-preview-grid" id="mb-border-grid"></div>
                 <span class="filter-presets-label">Caption</span>
                 <div class="sticker-actions fx-caption-row">

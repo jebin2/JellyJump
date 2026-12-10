@@ -29,7 +29,7 @@ globalThis.document = {
 };
 globalThis.createImageBitmap = () => Promise.reject(new Error('not in node'));
 
-const { DecorationLayer, RAIN_PRESETS, SPRINKLE_VIBES, BORDER_PRESETS, FINISHES, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
+const { DecorationLayer, RAIN_PRESETS, SPRINKLE_VIBES, BORDER_PRESETS, BORDER_PACKS, FINISHES, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
     = await import('../assets/js/ui/player/DecorationLayer.js');
 const { ART, STICKER_ART, DESIGNER_PACKS, FRAME_CORNERS }
     = await import('../assets/js/ui/player/DecorationArt.js');
@@ -163,15 +163,25 @@ console.log('\na custom border frames the picture and studio presets render clea
     const tc2 = c2.calls.find(c => c.op === 'fillText' && /\d\d:\d\d:\d\d:\d\d/.test(c.text))?.text;
     check(tc1 === '00:00:12:12' && tc2 === '00:01:05:00', `camcorder HUD renders deterministic timecode (${tc1} -> ${tc2})`);
 
-    // Every studio border preset draws without throwing.
+    // Every studio & art border preset draws deterministically without throwing.
     let allBordersOk = true;
     for (const key of Object.keys(BORDER_PRESETS)) {
         layer.setBorder(key);
-        const bctx = spyCtx();
-        try { layer.drawInto(canvas, bctx, 2500); } catch { allBordersOk = false; }
+        const bctx1 = spyCtx(), bctx2 = spyCtx();
+        try {
+            layer.drawInto(canvas, bctx1, 2500);
+            layer.drawInto(canvas, bctx2, 2500);
+            const isProceduralArt = BORDER_PACKS.art.items.includes(key);
+            if (bctx1.calls.length !== bctx2.calls.length || (isProceduralArt && bctx1.calls.length === 0)) {
+                allBordersOk = false;
+            }
+        } catch { allBordersOk = false; }
     }
-    check(allBordersOk && Object.keys(BORDER_PRESETS).length >= 12,
-        `all ${Object.keys(BORDER_PRESETS).length} curated studio borders draw cleanly`);
+    check(allBordersOk && Object.keys(BORDER_PRESETS).length === 20,
+        `all ${Object.keys(BORDER_PRESETS).length} curated studio & art borders draw deterministically`);
+    const borderPacksOk = Object.keys(BORDER_PACKS).length === 3
+        && Object.values(BORDER_PACKS).every(p => p.items.length > 0 && p.items.every(k => !!BORDER_PRESETS[k]));
+    check(borderPacksOk, 'all 3 Frame style packs reference valid border presets');
     layer.destroy();
 }
 
@@ -202,12 +212,12 @@ console.log('\ncurated sprinkle vibes and studio WebP assets');
     const fctx1 = spyCtx(), fctx2 = spyCtx();
     fl.drawBehind(canvas, fctx1, 3200);
     fl.drawBehind(canvas, fctx2, 3200);
-    check(fctx1.calls.length > 0 && fctx1.calls.length === fctx2.calls.length && Object.keys(FINISHES).length === 8,
-        `all ${Object.keys(FINISHES).length} optical Light & Texture finishes render deterministically`);
+    check(fctx1.calls.length > 0 && fctx1.calls.length === fctx2.calls.length && Object.keys(FINISHES).length === 11,
+        `all ${Object.keys(FINISHES).length} optical & artist Light & Texture finishes render deterministically`);
     fl.setFinishesBypass(true);
     const bypassed = spyCtx();
     fl.drawBehind(canvas, bypassed, 3200);
-    check(bypassed.calls.length === 0 && fl.finishes.size === 8,
+    check(bypassed.calls.length === 0 && fl.finishes.size === 11,
         'setFinishesBypass(true) hides finishes during hold-to-compare without clearing them');
     fl.destroy();
 }
