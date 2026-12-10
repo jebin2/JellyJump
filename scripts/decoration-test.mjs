@@ -29,7 +29,7 @@ globalThis.document = {
 };
 globalThis.createImageBitmap = () => Promise.reject(new Error('not in node'));
 
-const { DecorationLayer, RAIN_PRESETS, SPRINKLE_VIBES, BORDER_PRESETS, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
+const { DecorationLayer, RAIN_PRESETS, SPRINKLE_VIBES, BORDER_PRESETS, FINISHES, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
     = await import('../assets/js/ui/player/DecorationLayer.js');
 const { ART, STICKER_ART, DESIGNER_PACKS, FRAME_CORNERS }
     = await import('../assets/js/ui/player/DecorationArt.js');
@@ -196,6 +196,20 @@ console.log('\ncurated sprinkle vibes and studio WebP assets');
         `all ${allUrls.length} studio WebP assets exist under public/ (missing: ${missing.length})`);
     check(Object.keys(SPRINKLE_VIBES).length === 12 && Object.keys(DESIGNER_PACKS).length === 4,
         `12 curated sprinkle vibes and 4 designer sticker packs registered`);
+
+    const fl = new DecorationLayer(makePlayer());
+    fl.setFinishes(Object.keys(FINISHES));
+    const fctx1 = spyCtx(), fctx2 = spyCtx();
+    fl.drawBehind(canvas, fctx1, 3200);
+    fl.drawBehind(canvas, fctx2, 3200);
+    check(fctx1.calls.length > 0 && fctx1.calls.length === fctx2.calls.length && Object.keys(FINISHES).length === 8,
+        `all ${Object.keys(FINISHES).length} optical Light & Texture finishes render deterministically`);
+    fl.setFinishesBypass(true);
+    const bypassed = spyCtx();
+    fl.drawBehind(canvas, bypassed, 3200);
+    check(bypassed.calls.length === 0 && fl.finishes.size === 8,
+        'setFinishesBypass(true) hides finishes during hold-to-compare without clearing them');
+    fl.destroy();
 }
 
 console.log('\nnothing is drawn when nothing is chosen');

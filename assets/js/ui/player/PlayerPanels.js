@@ -142,6 +142,13 @@ export function syncPlayerFilterSliders(player) {
         player.ui.invertSlider.value = state.invert;
         player.ui.invertValue.textContent = `${state.invert}%`;
     }
+    const tempSlider = player.ui.filterPanel?.querySelector('#mb-filter-temperature');
+    const tempValue = player.ui.filterPanel?.querySelector('#mb-temperature-value');
+    if (tempSlider && tempValue) {
+        tempSlider.value = state.temperature ?? 0;
+        const t = Math.round(state.temperature ?? 0);
+        tempValue.textContent = Math.abs(t) < 3 ? 'neutral' : `${t > 0 ? 'warm +' : 'cool '}${t}`;
+    }
 }
 
 export function updatePlayerFiltersButtonState(player) {

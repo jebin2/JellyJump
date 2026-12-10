@@ -20,7 +20,7 @@ import { DecorationLayer, RAIN_STYLES, SPRINKLE_VIBES, BORDER_PRESETS, FINISHES,
 import { STICKER_MOTIONS } from './StickerLayer.js';
 import { DESIGNER_PACKS, STICKER_ART, ART, artPreviewUrl } from './DecorationArt.js';
 import { onEffectImage } from '../../shared/utils/EffectImages.js';
-import { GRADES, ensureGradeFilter, gradeMatrix } from './VideoFilters.js';
+import { GRADES, SIGNATURE_LOOKS, CREATIVE_FX_ORDER, ensureGradeFilter, gradeMatrix, gradeCurve } from './VideoFilters.js';
 import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
 import { emojiImageUrl, emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
 import { FACE_PROPS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
@@ -62,9 +62,13 @@ export function setupFilterPanel(player) {
 
     const ui = {
         tabs: panel.querySelector('.fx-tabs'),
+        signatureGrid: $('#mb-signature-grid'),
+        compareBtn: $('#mb-look-compare'),
         gradeGrid: $('#mb-grade-grid'),
         gradeIntensity: $('#mb-grade-intensity'),
         gradeIntensityValue: $('#mb-grade-intensity-value'),
+        temperature: $('#mb-filter-temperature'),
+        temperatureValue: $('#mb-temperature-value'),
         finishGrid: $('#mb-finish-grid'),
         fxGrid: $('#mb-fx-grid'),
         designerTabs: $('#mb-designer-tabs'),
@@ -100,7 +104,7 @@ export function setupFilterPanel(player) {
         stickerOpacityValue: $('#mb-sticker-opacity-value'),
     };
 
-    const view = { tab: 'rain', designerPack: 'y2k', pack: 'love', userCaption: '', activeVibe: null };
+    const view = { tab: 'rain', designerPack: 'y2k', pack: 'love', userCaption: '', activeVibe: null, activeLook: null };
 
     // --- building ----------------------------------------------------------
 
@@ -114,18 +118,21 @@ export function setupFilterPanel(player) {
         html`<button type="button" class="fx-tile fx-tile-none" ${trusted(attr)}="none" title="${label}">`
         + html`<span class="fx-thumb fx-none-thumb" aria-hidden="true">∅</span><span class="fx-tile-label">${label}</span></button>`;
 
+    if (ui.signatureGrid) {
+        ui.signatureGrid.innerHTML = Object.entries(SIGNATURE_LOOKS).map(([k, look]) =>
+            html`<button type="button" class="filter-preset-btn" data-signature-look="${k}">${look.label}</button>`).join('');
+    }
     if (ui.gradeGrid) {
         ui.gradeGrid.innerHTML = noneTile('data-grade', 'Original')
             + Object.entries(GRADES).map(([k, g]) => tile('data-grade', k, g.label)).join('');
-        // Each tile shows its grade at full strength, whatever the slider says.
-        for (const k of Object.keys(GRADES)) ensureGradeFilter(`jj-grade-${k}-100`, gradeMatrix(k, 100));
+        // Each tile shows its full 2-stage film LUT (matrix + curve) at 100%.
+        for (const k of Object.keys(GRADES)) {
+            ensureGradeFilter(`jj-grade-${k}-100`, gradeMatrix(k, 100), gradeCurve(k, 100));
+        }
     }
     if (ui.fxGrid) {
-        const order = ['dreamy', 'noir', 'vaporwave', 'comic', 'psychedelic', 'crt', 'pixelate', 'thermal', 'matrix', 'robot', 'emboss', 'negative'];
-        const icons = { dreamy: '✨', noir: '🎬', vaporwave: '🌆', comic: '💥', psychedelic: '🌀', crt: '📺',
-            pixelate: '🟦', thermal: '🌡️', matrix: '💚', robot: '🤖', emboss: '🪙', negative: '🔀' };
-        ui.fxGrid.innerHTML = noneTile('data-effect') + order.filter(k => vf.effects[k]).map(k =>
-            tile('data-effect', k, `${icons[k] || ''} ${vf.effects[k].label}`, ' filter-fx-btn')).join('');
+        ui.fxGrid.innerHTML = noneTile('data-effect') + CREATIVE_FX_ORDER.filter(k => vf.effects[k]).map(k =>
+            tile('data-effect', k, `${vf.effects[k].icon || ''} ${vf.effects[k].label}`, ' filter-fx-btn')).join('');
     }
     if (ui.finishGrid) {
         ui.finishGrid.innerHTML = '<button type="button" class="filter-preset-btn" data-finish="none">∅ None</button>'
@@ -464,9 +471,12 @@ export function setupFilterPanel(player) {
         const st = vf.getState();
         // "none" is on exactly when nothing of its kind is.
         const is = (current) => k => (k === 'none' ? !current : k === current);
+        const lookActive = vf.isActive() || deco.finishes.size > 0;
+        toggleAll('[data-signature-look]', 'signatureLook', k => lookActive && k === view.activeLook);
         toggleAll('[data-grade]', 'grade', is(st.grade));
         toggleAll('[data-effect]', 'effect', is(st.effect));
         toggleAll('[data-finish]', 'finish', k => (k === 'none' ? deco.finishes.size === 0 : deco.finishes.has(k)));
+        if (ui.compareBtn) ui.compareBtn.disabled = !lookActive;
         toggleAll('[data-rain-vibe]', 'rainVibe', k => !!deco.rain && k === view.activeVibe);
         toggleAll('.fx-art-btn[data-rain-glyph]', 'rainGlyph', k => deco.rain === 'custom' && deco.customRain.includes(k));
         toggleAll('[data-rain-style]', 'rainStyle', k => k === (deco.rainStyle || 'auto'));
@@ -491,6 +501,11 @@ export function setupFilterPanel(player) {
             ui.gradeIntensity.value = String(st.gradeIntensity);
             ui.gradeIntensity.disabled = !st.grade;
             ui.gradeIntensityValue.textContent = `${st.gradeIntensity}%`;
+        }
+        if (ui.temperature) {
+            ui.temperature.value = String(st.temperature);
+            const tVal = Math.round(st.temperature);
+            ui.temperatureValue.textContent = Math.abs(tVal) < 3 ? 'neutral' : `${tVal > 0 ? 'warm +' : 'cool '}${tVal}`;
         }
         if (ui.density) { ui.density.value = String(deco.density); ui.densityValue.textContent = String(deco.density); }
         if (ui.speed) { ui.speed.value = String(Math.round(deco.rainSpeed * 100)); ui.speedValue.textContent = `${deco.rainSpeed.toFixed(1)}×`; }
@@ -594,16 +609,35 @@ export function setupFilterPanel(player) {
 
         if (d.tab) { showTab(d.tab); return; }
 
-        if (d.grade) {
+        if (d.signatureLook) {
+            const look = SIGNATURE_LOOKS[d.signatureLook];
+            if (!look) return;
+            if (view.activeLook === d.signatureLook && (vf.isActive() || deco.finishes.size > 0)) {
+                view.activeLook = null;
+                vf.applyGrade(null);
+                vf.setEffect(null);
+                deco.setFinishes([]);
+            } else {
+                view.activeLook = d.signatureLook;
+                vf.applyGrade(look.grade);
+                vf.setGradeIntensity(look.intensity ?? 100);
+                vf.setEffect(look.effect || null);
+                deco.setFinishes(look.finishes || []);
+            }
+        } else if (d.grade) {
+            view.activeLook = null;
             vf.setGrade(d.grade === 'none' ? null : d.grade);
         } else if (d.effect) {
+            view.activeLook = null;
             if (d.effect !== 'none') vf.applyEffect(d.effect);
             else if (vf.effect) vf.applyEffect(vf.effect);   // applying the current one clears it
         } else if (d.preset) {
+            view.activeLook = null;
             vf.applyPreset(d.preset);
             if (d.preset === 'reset') { vf.setBlur(0); vf.setInvert(0); }
             syncPlayerFilterSliders(player);
         } else if (d.finish) {
+            view.activeLook = null;
             if (d.finish === 'none') for (const f of [...deco.finishes]) deco.setFinish(f, false);
             else deco.setFinish(d.finish);
         } else if (d.designerPack) {
@@ -657,6 +691,7 @@ export function setupFilterPanel(player) {
         } else if (btn.id === 'mb-reset-filters-btn') {
             vf.reset();
             view.activeVibe = null;
+            view.activeLook = null;
             deco.applyState({ customRain: [], customBorder: deco.customBorder });
             player.stickers?.clear();
             player.faces?.clear();
@@ -673,6 +708,7 @@ export function setupFilterPanel(player) {
 
     const slider = (el, apply) => el?.addEventListener('input', () => { apply(Number(el.value)); refresh(); });
     slider(ui.gradeIntensity, v => vf.setGradeIntensity(v));
+    slider(ui.temperature, v => vf.setTemperature(Math.abs(v) < 3 ? 0 : v));
     slider(ui.density, v => deco.setDensity(v));
     slider(ui.speed, v => deco.setRainSpeed(v / 100));
     slider(ui.size, v => deco.setRainSize(v / 100));
@@ -681,6 +717,24 @@ export function setupFilterPanel(player) {
     slider(ui.stickerOpacity, v => player.stickers?.updateSelected({ opacity: v / 100 }));
     for (const el of panel.querySelectorAll('input[type="range"]')) {
         el.addEventListener('pointerup', () => el.blur());
+    }
+
+    // Hold-to-compare: press & hold to preview the ungraded original frame.
+    if (ui.compareBtn) {
+        const setCompare = (on) => {
+            ui.compareBtn.classList.toggle('is-comparing', on);
+            vf.setBypass(on);
+            deco.setFinishesBypass(on);
+        };
+        ui.compareBtn.addEventListener('pointerdown', (e) => {
+            if (ui.compareBtn.disabled) return;
+            e.preventDefault();
+            ui.compareBtn.setPointerCapture?.(e.pointerId);
+            setCompare(true);
+        });
+        for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) {
+            ui.compareBtn.addEventListener(ev, () => setCompare(false));
+        }
     }
 
     if (ui.caption) {

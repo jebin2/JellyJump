@@ -14,7 +14,7 @@
  *
  *   node scripts/camera-effects-test.mjs
  */
-import { VideoFilters } from '../assets/js/ui/player/VideoFilters.js';
+import { VideoFilters, GRADES, SIGNATURE_LOOKS, CREATIVE_FX_ORDER, gradeCurve, temperatureMatrix } from '../assets/js/ui/player/VideoFilters.js';
 
 let pass = 0, fail = 0;
 const check = (ok, label) => {
@@ -229,6 +229,42 @@ console.log('\nleaving the camera puts playback back as it was');
 
     check(canvas.style.filter.includes('sepia(0.15)'), 'the adjustments are back on the element');
     check(drawn(ctx)[0].filter === 'none', 'and no longer on the context — never both');
+}
+
+console.log('\nfilm-stock LUT curves, warmth, signature looks and hold-to-compare');
+{
+    const c0 = gradeCurve('cinestill', 0);
+    const c50 = gradeCurve('cinestill', 50);
+    const c100 = gradeCurve('cinestill', 100);
+    const first = s => Number(s.split(' ')[0]);
+    check(first(c0.b) === 0 && first(c100.b) > first(c100.r), 'CineStill 800T lifts blue shadows more than red (split-tone curve)');
+    check(Math.abs(first(c50.b) - first(c100.b) / 2) < 1e-3, 'gradeCurve interpolates smoothly at 50% strength');
+
+    const canvas = makeCanvas(), ctx = makeCtx();
+    const f = filtersOn(canvas);
+    f.applyGrade('portra');
+    f.setTemperature(45);
+    check(canvas.style.filter.includes('url(#jj-grade-portra-100)') && canvas.style.filter.includes('url(#jj-temp-w45)'),
+        'grade LUT and warmth temperature filter compose together');
+    check(temperatureMatrix(50) !== temperatureMatrix(-50), 'warm and cool temperature matrices differ');
+
+    // Hold-to-compare bypasses output without mutating state.
+    f.setBypass(true);
+    check(canvas.style.filter === 'none' && f.grade === 'portra' && f.temperature === 45,
+        'setBypass(true) shows original frame while keeping look state');
+    f.setCanvasMode(true);
+    f.drawFrame(ctx, SOURCE, 1280, 720);
+    check(drawn(ctx)[0].filter === 'none', 'canvas mode also respects bypass while holding compare');
+    f.setBypass(false);
+    const after = makeCtx();
+    f.drawFrame(after, SOURCE, 1280, 720);
+    check(drawn(after)[0].filter.includes('url(#jj-grade-portra-100)'), 'releasing compare restores the look immediately');
+
+    check(CREATIVE_FX_ORDER.length === 12 && CREATIVE_FX_ORDER.every(k => !!f.effects[k]),
+        'all 12 curated Creative FX exist in VideoFilters.effects');
+    const looksOk = Object.values(SIGNATURE_LOOKS).every(l => !!GRADES[l.grade] && (!l.effect || !!f.effects[l.effect]));
+    check(looksOk && Object.keys(SIGNATURE_LOOKS).length === 8,
+        'all 8 one-tap Signature Looks reference valid grades and effects');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
