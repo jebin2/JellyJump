@@ -26,7 +26,7 @@ globalThis.document = {
 };
 globalThis.createImageBitmap = () => Promise.reject(new Error('not in node'));
 
-const { DecorationLayer, RAIN_PRESETS, BORDER_PRESETS, DEFAULT_DENSITY, MAX_DENSITY }
+const { DecorationLayer, RAIN_PRESETS, BORDER_PRESETS, DEFAULT_DENSITY, MAX_DENSITY, autoRainStyle, glyphName }
     = await import('../assets/js/ui/player/DecorationLayer.js');
 const { STICKER_MOTIONS } = await import('../assets/js/ui/player/StickerLayer.js');
 
@@ -157,6 +157,37 @@ console.log('\nnothing is drawn when nothing is chosen');
     const after = spyCtx();
     layer.drawInto(canvas, after);
     check(after.calls.length === 0, 'and clearing it goes back to nothing');
+    layer.destroy();
+}
+
+// --- someone's own rain ------------------------------------------------------
+
+console.log('\na mix of emoji and drawings rains on its own terms');
+{
+    check(autoRainStyle(['@petal-rose', '💖']) === 'flutter', 'Auto: petals flutter');
+    check(autoRainStyle(['@bokeh-gold']) === 'twinkle', 'Auto: lights twinkle');
+    check(autoRainStyle(['🦋']) === 'wander', 'Auto: butterflies wander');
+    check(autoRainStyle(['🎈']) === 'rise', 'Auto: balloons float up');
+    check(autoRainStyle(['💋', '@petal-rose']) === 'fall', 'Auto: goes by the first piece, and falls by default');
+    check(autoRainStyle([]) === 'fall', 'Auto: nothing chosen falls');
+    check(glyphName('@petal-sakura') === 'Sakura petal' && glyphName('💖') === '💖', 'a drawing is named in words, an emoji as itself');
+
+    const layer = new DecorationLayer(makePlayer());
+    layer.setCustomRain(['@petal-rose', '@bokeh-gold', '🦋', '💖']);
+    layer.setRain('custom');
+    layer.setDensity(120);
+    const a = layout(layer, 4.2), b = layout(layer, 4.2);
+    check(a.length > 0 && a === b, 'a mix is a function of time like any shower');
+    layer.player.currentTime = 4.2;
+    const ctx = spyCtx();
+    const ops = [];
+    Object.defineProperty(ctx, 'globalCompositeOperation', { set(v) { ops.push(v); }, get() { return 'source-over'; } });
+    layer.drawInto(canvas, ctx);
+    check(ops.includes('screen'), 'its lights are screened on, as in the preset');
+    const pieces = ctx.calls.filter(c => c.op === 'drawImage');
+    const inside = pieces.every(c => c.x > -canvas.width && c.x < canvas.width * 2 && c.y > -canvas.height && c.y < canvas.height * 2);
+    check(pieces.length > 0 && inside, 'and every piece is drawn near the frame');
+    check(layer.describe().some(l => l.includes('Rose petal') && l.includes('💖')), 'the export summary names the mix in words');
     layer.destroy();
 }
 

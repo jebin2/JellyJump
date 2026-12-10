@@ -1,24 +1,25 @@
 /**
- * FilterPanel - the effects panel ("Magic Studio"): one-tap sets, colour
- * grades, stickers, rain and frames, each tab with live previews.
+ * FilterPanel - the effects panel ("Magic Studio"): rain, colour grades,
+ * stickers and frames. No ready-made scenes: each piece is chosen on its
+ * own, so people combine them however they like.
  *
  * The previews are drawn from the video itself: a clean copy of the frame
  * showing (taken before any effect is baked onto it), run through each look,
- * each shower and each frame by the very same code the player uses. What a
- * tile shows is what tapping it does. The rain and frame tiles animate while
- * their tab is open, a dozen-odd times a second, and stop the moment it is
- * not -- nothing runs while the panel is shut.
+ * and each frame by the very same code the player uses. What a tile shows
+ * is what tapping it does. The frame tiles animate while their tab is open,
+ * a dozen-odd times a second, and stop the moment it is not -- nothing runs
+ * while the panel is shut. Rain needs no tiles: picking a piece shows it on
+ * the video straight away.
  *
  * This module only wires controls to VideoFilters, DecorationLayer and
  * StickerLayer. It holds no effect state of its own beyond what is selected
  * in the UI, so the panel can be closed, reopened or rebuilt at any time.
  */
-import { DecorationLayer, RAIN_PRESETS, RAIN_STYLES, BORDER_PRESETS, FINISHES, CAPTION_STYLES, MAX_CUSTOM_GLYPHS }
-    from './DecorationLayer.js';
+import { DecorationLayer, RAIN_STYLES, BORDER_PRESETS, FINISHES, CAPTION_STYLES, MAX_CUSTOM_GLYPHS,
+    autoRainStyle, glyphName } from './DecorationLayer.js';
 import { STICKER_MOTIONS } from './StickerLayer.js';
 import { ART_STICKERS, ART, artPreviewUrl } from './DecorationArt.js';
 import { GRADES, ensureGradeFilter, gradeMatrix } from './VideoFilters.js';
-import { FILTER_SETS, applyFilterSet, clearFilterSet, lookFilter } from './FilterSets.js';
 import { EmojiPicker } from './EmojiPicker.js';
 import { syncPlayerFilterSliders, updatePlayerFiltersButtonState } from './PlayerPanels.js';
 import { Toast } from '../../shared/utils/Toast.js';
@@ -34,9 +35,6 @@ const STICKER_PACKS = {
     sweet: { label: '🍓 Sweet', items: ['🍓', '🍒', '🍫', '🧁', '🍰', '🍩', '🍭', '🍬', '🍦', '☕', '🍷', '🍕'] },
     faces: { label: '😊 Faces', items: ['😊', '😂', '🥹', '😎', '🤩', '😇', '🥺', '😜', '🤭', '😴', '🤗', '😏'] },
 };
-
-/** How many pieces a preview tile shows, by motion -- enough to read, not a blizzard. */
-const PREVIEW_DENSITY = { fall: 22, flutter: 22, rise: 18, snow: 40, twinkle: 30, wander: 10, burst: 42, streak: 60 };
 
 /** Preview canvases are drawn at this many device pixels per CSS pixel, at most. */
 const PREVIEW_DPR = Math.min(2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
@@ -61,7 +59,6 @@ export function setupFilterPanel(player) {
 
     const ui = {
         tabs: panel.querySelector('.fx-tabs'),
-        setGrid: $('#mb-set-grid'),
         gradeGrid: $('#mb-grade-grid'),
         gradeIntensity: $('#mb-grade-intensity'),
         gradeIntensityValue: $('#mb-grade-intensity-value'),
@@ -71,7 +68,7 @@ export function setupFilterPanel(player) {
         packTabs: $('#mb-pack-tabs'),
         packGrid: $('#mb-sticker-grid'),
         motionGrid: $('#mb-motion-grid'),
-        rainGrid: $('#mb-rain-grid'),
+        rainArtGrid: $('#mb-rain-art-grid'),
         rainCustom: $('#mb-rain-custom'),
         rainStyleGrid: $('#mb-rain-style-grid'),
         density: $('#mb-rain-density'),
@@ -96,7 +93,7 @@ export function setupFilterPanel(player) {
         stickerOpacityValue: $('#mb-sticker-opacity-value'),
     };
 
-    const view = { tab: 'sets', activeSet: null, pack: 'love', userCaption: '' };
+    const view = { tab: 'rain', pack: 'love', userCaption: '' };
 
     // --- building ----------------------------------------------------------
 
@@ -110,15 +107,6 @@ export function setupFilterPanel(player) {
         html`<button type="button" class="fx-tile fx-tile-none" ${trusted(attr)}="none" title="${label}">`
         + html`<span class="fx-thumb fx-none-thumb" aria-hidden="true">∅</span><span class="fx-tile-label">${label}</span></button>`;
 
-    if (ui.setGrid) {
-        ui.setGrid.innerHTML = html`<button type="button" class="fx-set-card fx-set-none" data-set="none" title="No set: a plain picture">
-                <span class="fx-thumb fx-none-thumb" aria-hidden="true">∅</span>
-                <span class="fx-set-name">None</span></button>` + FILTER_SETS.map(s =>
-            html`<button type="button" class="fx-set-card" data-set="${s.id}" title="${s.blurb}">
-                <canvas class="fx-thumb"></canvas>
-                <span class="fx-set-name"><b>${s.emoji}</b> ${s.name}</span>
-                <span class="fx-set-blurb">${s.blurb}</span></button>`).join('');
-    }
     if (ui.gradeGrid) {
         ui.gradeGrid.innerHTML = noneTile('data-grade', 'Original')
             + Object.entries(GRADES).map(([k, g]) => tile('data-grade', k, g.label)).join('');
@@ -157,9 +145,10 @@ export function setupFilterPanel(player) {
             + Object.entries(STICKER_MOTIONS).map(([k, m]) =>
             html`<button type="button" class="filter-preset-btn" data-motion="${k}">${m.label}</button>`).join('');
     }
-    if (ui.rainGrid) {
-        ui.rainGrid.innerHTML = noneTile('data-rain')
-            + Object.entries(RAIN_PRESETS).map(([k, r]) => tile('data-rain', k, r.label)).join('');
+    if (ui.rainArtGrid) {
+        ui.rainArtGrid.innerHTML = Object.keys(ART).map(k =>
+            html`<button type="button" class="fx-art-btn" data-rain-glyph="${k}" title="${ART[k].label}">
+                <img alt="${ART[k].label}" src="${artPreviewUrl(k, 72)}" draggable="false"></button>`).join('');
     }
     if (ui.rainStyleGrid) {
         ui.rainStyleGrid.innerHTML = '<button type="button" class="filter-preset-btn" data-rain-style="auto">🪄 Auto</button>'
@@ -278,7 +267,7 @@ export function setupFilterPanel(player) {
         }
     };
 
-    /** Tiles scrolled out of the panel are not drawn: Scenes holds over thirty. */
+    /** Tiles scrolled out of the panel are not drawn. */
     const scroller = panel.querySelector('.jellyjump-panel-content');
     const inView = (el, box) => {
         const r = el.getBoundingClientRect();
@@ -289,39 +278,18 @@ export function setupFilterPanel(player) {
         return c?.clientWidth && inView(c, box) ? c : null;
     };
 
-    /** Animated: scenes (sets and rain) and frames, at time `t` (ms). */
-    const drawSceneTiles = (t) => {
+    /** Animated: the frames, at time `t` (ms). */
+    const drawFrameTiles = (t) => {
         scratchPlayer.timeMs = t;
         // Docked, the sidebar scrolls rather than the panel: clip to the window too.
         const r = (scroller || panel).getBoundingClientRect();
         const box = { top: Math.max(r.top, 0), bottom: Math.min(r.bottom, globalThis.innerHeight || r.bottom) };
-        if (view.tab === 'sets') {
-            for (const btn of panel.querySelectorAll('[data-set]')) {
-                const c = canvasFor(btn, box); if (!c) continue;
-                const set = FILTER_SETS.find(s => s.id === btn.dataset.set);
-                const ctx = fit(c);
-                drawBackdrop(ctx, c.width, c.height, lookFilter(set.look));
-                scratch.applyState({ ...set.scene, density: Math.min(set.scene.density || 0, 40), rainSize: 1.3 });
-                scratch.drawInto(c, ctx, t);
-            }
-            for (const btn of panel.querySelectorAll('[data-rain]')) {
-                const c = canvasFor(btn, box); if (!c) continue;
-                const key = btn.dataset.rain;
-                const style = deco.rainStyle || RAIN_PRESETS[key].style;
-                const ctx = fit(c);
-                drawBackdrop(ctx, c.width, c.height, 'brightness(0.7)');
-                scratch.applyState({ rain: key, density: PREVIEW_DENSITY[style] || 24, rainSize: 1.5,
-                    rainStyle: deco.rainStyle, wind: deco.wind, rainSpeed: deco.rainSpeed });
-                scratch.drawInto(c, ctx, t);
-            }
-        } else if (view.tab === 'frames') {
-            for (const btn of panel.querySelectorAll('[data-border]')) {
-                const c = canvasFor(btn, box); if (!c) continue;
-                const ctx = fit(c);
-                drawBackdrop(ctx, c.width, c.height);
-                scratch.applyState({ border: btn.dataset.border, caption: deco.caption, captionStyle: deco.captionStyle });
-                scratch.drawInto(c, ctx, t);
-            }
+        for (const btn of panel.querySelectorAll('[data-border]')) {
+            const c = canvasFor(btn, box); if (!c) continue;
+            const ctx = fit(c);
+            drawBackdrop(ctx, c.width, c.height);
+            scratch.applyState({ border: btn.dataset.border, caption: deco.caption, captionStyle: deco.captionStyle });
+            scratch.drawInto(c, ctx, t);
         }
     };
 
@@ -329,17 +297,17 @@ export function setupFilterPanel(player) {
     const isOpen = () => panel.style.display !== 'none';
     const animate = (now) => {
         raf = 0;
-        if (!isOpen() || !['sets', 'frames'].includes(view.tab)) return;
+        if (!isOpen() || view.tab !== 'frames') return;
         if (now - lastDraw >= 1000 / PREVIEW_FPS) {
             lastDraw = now;
-            drawSceneTiles(now);
+            drawFrameTiles(now);
         }
         raf = requestAnimationFrame(animate);
     };
     const startPreviews = () => {
         if (!isOpen()) return;
         if (view.tab === 'looks') drawLookTiles();
-        if (!raf && ['sets', 'frames'].includes(view.tab)) raf = requestAnimationFrame(animate);
+        if (!raf && view.tab === 'frames') raf = requestAnimationFrame(animate);
     };
 
     /** Fresh frame, then repaint whichever tiles are showing. */
@@ -356,17 +324,44 @@ export function setupFilterPanel(player) {
 
     const chipRow = (row, glyphs, kind, active) => {
         if (!row) return;
-        // `kind` is 'rain' or 'border', our own word, so it can name an attribute.
+        // `kind` is our own word, so it can name an attribute.
         const attr = trusted(kind);
         const chips = glyphs.map(e =>
             html`<button type="button" class="fx-chip" data-remove-${attr}="${e}" title="Remove">${e}<i>×</i></button>`);
-        const label = active ? '✓ On' : `▶ ${kind === 'rain' ? 'Rain' : 'Frame'} these`;
+        const label = active ? '✓ On' : '▶ Frame these';
         row.innerHTML = glyphs.length
             ? html`${chips}<button type="button" class="filter-preset-btn fx-use-custom${active ? ' active' : ''}" data-use-${attr}>${label}</button>`
             : '<span class="fx-empty">Nothing yet — open the picker below.</span>';
     };
 
     const pickers = {};
+
+    /** The rain mix: None first, then each piece, tapped to take it out. */
+    const renderRainMix = () => {
+        if (!ui.rainCustom) return;
+        const glyph = e => (e.startsWith('@')
+            ? html`<img alt="${glyphName(e)}" src="${artPreviewUrl(e, 48)}" draggable="false">`
+            : html`${e}`);
+        const none = html`<button type="button" class="filter-preset-btn${deco.rain ? '' : ' active'}" data-rain-none>∅ None</button>`;
+        const chips = deco.customRain.map(e =>
+            html`<button type="button" class="fx-chip" data-rain-glyph="${e}" title="Take out ${glyphName(e)}">${glyph(e)}<i>×</i></button>`);
+        ui.rainCustom.innerHTML = String(html`${none}${chips}`)
+            + (chips.length ? '' : '<span class="fx-empty">Nothing yet. Tap a special or any emoji below.</span>');
+    };
+
+    /** In the mix, out of it. Picking is choosing: it rains straight away. */
+    const toggleRainGlyph = (e) => {
+        const cur = deco.customRain;
+        if (cur.includes(e)) {
+            deco.setCustomRain(cur.filter(x => x !== e));
+        } else if (cur.length >= MAX_CUSTOM_GLYPHS) {
+            Toast.show(`Up to ${MAX_CUSTOM_GLYPHS}. Tap one in "Raining now" to take it out first.`, 2500);
+            return;
+        } else {
+            deco.setCustomRain([...cur, e]);
+        }
+        deco.setRain(deco.customRain.length ? 'custom' : null);
+    };
 
     /** The card at the top of the Stickers tab: the one tapped on the video. */
     let shownSticker = undefined;
@@ -406,12 +401,16 @@ export function setupFilterPanel(player) {
         const st = vf.getState();
         // "none" is on exactly when nothing of its kind is.
         const is = (current) => k => (k === 'none' ? !current : k === current);
-        toggleAll('[data-set]', 'set', is(view.activeSet));
         toggleAll('[data-grade]', 'grade', is(st.grade));
         toggleAll('[data-effect]', 'effect', is(st.effect));
         toggleAll('[data-finish]', 'finish', k => (k === 'none' ? deco.finishes.size === 0 : deco.finishes.has(k)));
-        toggleAll('[data-rain]', 'rain', is(deco.rain));
+        toggleAll('.fx-art-btn[data-rain-glyph]', 'rainGlyph', k => deco.rain === 'custom' && deco.customRain.includes(k));
         toggleAll('[data-rain-style]', 'rainStyle', k => k === (deco.rainStyle || 'auto'));
+        // On Auto, a dashed outline shows the motion it chose for this mix.
+        const autoPick = !deco.rainStyle && deco.customRain.length ? autoRainStyle(deco.customRain) : null;
+        for (const el of panel.querySelectorAll('[data-rain-style]')) {
+            el.classList.toggle('fx-auto-pick', el.dataset.rainStyle === autoPick);
+        }
         toggleAll('[data-border]', 'border', is(deco.border));
         toggleAll('[data-caption-style]', 'captionStyle', k => k === deco.captionStyle);
         toggleAll('[data-pack]', 'pack', k => k === view.pack);
@@ -434,7 +433,7 @@ export function setupFilterPanel(player) {
         }
         if (ui.caption && document.activeElement !== ui.caption) ui.caption.value = deco.caption;
 
-        chipRow(ui.rainCustom, deco.customRain, 'rain', deco.rain === 'custom');
+        renderRainMix();
         chipRow(ui.borderCustom, deco.customBorder, 'border', deco.border === 'custom');
         pickers.rain?.refreshSelection();
         pickers.border?.refreshSelection();
@@ -442,7 +441,7 @@ export function setupFilterPanel(player) {
         // A dot on each tab that has something switched on, so nothing is
         // left on by accident in a tab you are not looking at.
         const on = {
-            sets: !!view.activeSet || !!deco.rain,
+            rain: !!deco.rain,
             looks: vf.isActive() || deco.finishes.size > 0,
             stickers: (player.stickers?.stickers.length || 0) > 0,
             frames: !!deco.border || !!deco.caption.trim(),
@@ -450,9 +449,6 @@ export function setupFilterPanel(player) {
         for (const btn of panel.querySelectorAll('.fx-tab')) btn.classList.toggle('has-effect', !!on[btn.dataset.tab]);
         updatePlayerFiltersButtonState(player);
     };
-
-    /** Something was changed by hand, so whatever set was applied is no longer what is showing. */
-    const touched = () => { view.activeSet = null; };
 
     // --- UI -> state ---------------------------------------------------------
 
@@ -471,34 +467,34 @@ export function setupFilterPanel(player) {
                 onPick: e => { player.stickers?.addEmoji(e); refresh(); },
             });
         }
+        if (name === 'rain' && !pickers.rain && $('#mb-rain-picker')) {
+            pickers.rain = new EmojiPicker($('#mb-rain-picker'), {
+                isSelected: e => deco.rain === 'custom' && deco.customRain.includes(e),
+                placeholder: 'Search… try "kiss", "cat", "pizza"',
+                onPick: (e) => { toggleRainGlyph(e); refresh(); },
+            });
+        }
         startPreviews();
     };
 
-    const ensureCustomPicker = (kind) => {
-        if (pickers[kind]) return;
-        const mount = $(kind === 'rain' ? '#mb-rain-picker' : '#mb-border-picker');
+    const ensureBorderPicker = () => {
+        if (pickers.border) return;
+        const mount = $('#mb-border-picker');
         if (!mount) return;
-        const list = () => (kind === 'rain' ? deco.customRain : deco.customBorder);
-        pickers[kind] = new EmojiPicker(mount, {
-            isSelected: e => list().includes(e),
-            placeholder: kind === 'rain' ? 'Search… try "kiss", "cat", "pizza"' : 'Search… try "rose", "star"',
+        pickers.border = new EmojiPicker(mount, {
+            isSelected: e => deco.customBorder.includes(e),
+            placeholder: 'Search… try "rose", "star"',
             onPick: (e) => {
-                const cur = list();
+                const cur = deco.customBorder;
                 let next;
                 if (cur.includes(e)) next = cur.filter(x => x !== e);
                 else if (cur.length >= MAX_CUSTOM_GLYPHS) {
                     Toast.show(`Up to ${MAX_CUSTOM_GLYPHS} — tap one above to remove it first.`, 2500);
                     return;
                 } else next = [...cur, e];
-                touched();
-                if (kind === 'rain') {
-                    deco.setCustomRain(next);
-                    // Picking is choosing: show it straight away.
-                    if (next.length) deco.setRain('custom');
-                } else {
-                    deco.setCustomBorder(next);
-                    if (next.length) deco.setBorder('custom');
-                }
+                deco.setCustomBorder(next);
+                // Picking is choosing: show it straight away.
+                if (next.length) deco.setBorder('custom');
                 refresh();
             },
         });
@@ -506,8 +502,7 @@ export function setupFilterPanel(player) {
     for (const details of panel.querySelectorAll('.fx-details')) {
         details.addEventListener('toggle', () => {
             if (!details.open) return;
-            if (details.querySelector('#mb-rain-picker')) ensureCustomPicker('rain');
-            if (details.querySelector('#mb-border-picker')) ensureCustomPicker('border');
+            if (details.querySelector('#mb-border-picker')) ensureBorderPicker();
         });
     }
 
@@ -519,25 +514,16 @@ export function setupFilterPanel(player) {
 
         if (d.tab) { showTab(d.tab); return; }
 
-        if (d.set) {
-            const set = FILTER_SETS.find(s => s.id === d.set);
-            const keepCaption = view.userCaption.trim() ? view.userCaption : '';
-            if (view.activeSet === d.set || d.set === 'none') { clearFilterSet(player, { keepCaption }); view.activeSet = null; }
-            else if (set) { applyFilterSet(player, set, { keepCaption }); view.activeSet = d.set; }
-            syncPlayerFilterSliders(player);
-        } else if (d.grade) {
-            touched(); vf.setGrade(d.grade === 'none' ? null : d.grade);
+        if (d.grade) {
+            vf.setGrade(d.grade === 'none' ? null : d.grade);
         } else if (d.effect) {
-            touched();
             if (d.effect !== 'none') vf.applyEffect(d.effect);
             else if (vf.effect) vf.applyEffect(vf.effect);   // applying the current one clears it
         } else if (d.preset) {
-            touched();
             vf.applyPreset(d.preset);
             if (d.preset === 'reset') { vf.setBlur(0); vf.setInvert(0); }
             syncPlayerFilterSliders(player);
         } else if (d.finish) {
-            touched();
             if (d.finish === 'none') for (const f of [...deco.finishes]) deco.setFinish(f, false);
             else deco.setFinish(d.finish);
         } else if (d.art) {
@@ -548,12 +534,15 @@ export function setupFilterPanel(player) {
             player.stickers?.addEmoji(d.sticker);
         } else if (d.motion) {
             player.stickers?.setMotion(d.motion);
-        } else if (d.rain) {
-            touched(); deco.setRain(deco.rain === d.rain || d.rain === 'none' ? null : d.rain);
+        } else if (d.rainGlyph) {
+            toggleRainGlyph(d.rainGlyph);
+        } else if ('rainNone' in d) {
+            deco.setCustomRain([]);
+            deco.setRain(null);
         } else if (d.rainStyle) {
-            touched(); deco.setRainStyle(d.rainStyle === 'auto' ? null : d.rainStyle);
+            deco.setRainStyle(d.rainStyle === 'auto' ? null : d.rainStyle);
         } else if (d.border) {
-            touched(); deco.setBorder(deco.border === d.border || d.border === 'none' ? null : d.border);
+            deco.setBorder(deco.border === d.border || d.border === 'none' ? null : d.border);
         } else if ('captionClear' in d) {
             view.userCaption = '';
             if (ui.caption) ui.caption.value = '';
@@ -565,19 +554,14 @@ export function setupFilterPanel(player) {
             else st?.select(null);
         } else if (d.captionStyle) {
             deco.setCaption(deco.caption, d.captionStyle);
-        } else if ('useRain' in d) {
-            touched(); deco.setRain(deco.rain === 'custom' ? null : 'custom');
         } else if ('useBorder' in d) {
-            touched(); deco.setBorder(deco.border === 'custom' ? null : 'custom');
-        } else if (d.removeRain) {
-            deco.setCustomRain(deco.customRain.filter(e => e !== d.removeRain));
+            deco.setBorder(deco.border === 'custom' ? null : 'custom');
         } else if (d.removeBorder) {
             deco.setCustomBorder(deco.customBorder.filter(e => e !== d.removeBorder));
         } else if (btn.id === 'mb-reset-filters-btn') {
             vf.reset();
-            deco.applyState({ customRain: deco.customRain, customBorder: deco.customBorder });
+            deco.applyState({ customRain: [], customBorder: deco.customBorder });
             player.stickers?.clear();
-            view.activeSet = null;
             view.userCaption = '';
             if (ui.caption) ui.caption.value = '';
             syncPlayerFilterSliders(player);
@@ -622,10 +606,10 @@ export function setupFilterPanel(player) {
     // Tiles have no size until their tab is laid out; draw once they do.
     if (typeof ResizeObserver !== 'undefined') {
         const ro = new ResizeObserver(() => startPreviews());
-        for (const grid of [ui.setGrid, ui.gradeGrid, ui.fxGrid, ui.rainGrid, ui.borderGrid]) if (grid) ro.observe(grid);
+        for (const grid of [ui.gradeGrid, ui.fxGrid, ui.borderGrid]) if (grid) ro.observe(grid);
     }
 
-    showTab('sets');
+    showTab('rain');
     refresh();
     return { refresh };
 }

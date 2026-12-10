@@ -1,5 +1,5 @@
 import { emojiSprites } from '../../shared/utils/EmojiSprites.js';
-import './DecorationArt.js';
+import { ART } from './DecorationArt.js';
 
 /**
  * DecorationLayer - things that cover the whole frame rather than sit
@@ -66,8 +66,55 @@ export const RAIN_PRESETS = {
     party: { label: '🥳 Party', glyphs: ['🥳', '🎊', '🍾', '🎂', '🎁'], style: 'fall' },
 };
 
+/**
+ * What a piece of someone's own rain needs to look right on its own terms:
+ * light is screened on rather than pasted, a firefly is a speck, a
+ * butterfly flaps. The presets above say this per shower; a mix says it
+ * per piece.
+ * @type {Object<string, {blend?: GlobalCompositeOperation, size?: number, flap?: boolean}>}
+ */
+const GLYPH_TRAITS = {
+    '@bokeh-gold': { blend: 'screen', size: 1.7 },
+    '@bokeh-pink': { blend: 'screen', size: 1.7 },
+    '@bokeh-warm': { blend: 'screen', size: 1.7 },
+    '@sparkle': { blend: 'screen' },
+    '@sparkle-gold': { blend: 'screen' },
+    '@sparkle-pink': { blend: 'screen' },
+    '@firefly': { blend: 'screen', size: 0.45 },
+    '🦋': { flap: true, size: 1.1 },
+};
+
+/** The motion that suits a glyph best, for "Auto". */
+const STYLE_HINTS = [
+    ['flutter', /^@(petal|leaf|confetti)|^[🍁🍂🍃🌸🎉🎊💸💵]/u],
+    ['twinkle', /^@(bokeh|sparkle)|^[✨💫🌟]/u],
+    ['wander', /^@firefly|^🦋/u],
+    ['rise', /^@bubble|^[🎈🫧]/u],
+    ['snow', /^@snowflake|^[❄☃]/u],
+    ['streak', /^@raindrop|^[💧]/u],
+];
+
+/**
+ * How a mix should move when nobody has said: as its first piece would.
+ * @param {string[]} glyphs
+ * @returns {string}
+ */
+export function autoRainStyle(glyphs) {
+    const first = glyphs[0] || '';
+    return STYLE_HINTS.find(([, re]) => re.test(first))?.[0] || 'fall';
+}
+
+/** A glyph in words: its emoji, or the name of the drawing. */
+export function glyphName(glyph) {
+    return glyph.startsWith('@') ? (ART[glyph]?.label || glyph) : glyph;
+}
+
 /** Borders, each a kind of drawing plus its colours and glyphs. */
 export const BORDER_PRESETS = {
+    // Flowers and hearts in the corners first: the picture stays clear.
+    rosecorner: { label: '🌹 Rose corners', kind: 'corners', glyphs: ['🌹', '🌸', '@petal-rose', '🌿', '🌷', '@petal-rose2'] },
+    floral: { label: '🌷 Garden', kind: 'corners', glyphs: ['🌸', '🌺', '🌷', '🌼', '🌿', '🦋', '🍃'] },
+    heartcorner: { label: '💕 Heart corners', kind: 'corners', glyphs: ['@heart-red', '@heart-pink', '💕', '@heart-lilac', '✨'] },
     flowers: { label: '🌸 Flowers', kind: 'ring', glyphs: ['🌸', '🌺', '🌼'], colour: 'rgba(255,183,206,0.9)', count: 28 },
     hearts: { label: '💖 Hearts', kind: 'ring', glyphs: ['@heart-red', '@heart-pink'], colour: 'rgba(255,140,170,0.9)', count: 26 },
     neonlove: { label: '💜 Neon love', kind: 'neon', palette: [320, 280, 340] },
@@ -78,9 +125,6 @@ export const BORDER_PRESETS = {
     cinema: { label: '🎬 Cinema', kind: 'cinema' },
     dreamy: { label: '☁️ Dreamy glow', kind: 'dreamy' },
     sparkle: { label: '✨ Sparkle', kind: 'sparkle', glyphs: ['@sparkle', '@sparkle-gold', '@sparkle-pink'] },
-    rosecorner: { label: '🌹 Rose corners', kind: 'corners', glyphs: ['🌹', '🌸', '@petal-rose', '🌿', '🌷', '@petal-rose2'] },
-    heartcorner: { label: '💕 Heart corners', kind: 'corners', glyphs: ['@heart-red', '@heart-pink', '💕', '@heart-lilac', '✨'] },
-    floral: { label: '🌷 Garden', kind: 'corners', glyphs: ['🌸', '🌺', '🌷', '🌼', '🌿', '🦋', '🍃'] },
     stars: { label: '⭐ Stars', kind: 'ring', glyphs: ['@star-gold', '✨'], colour: 'rgba(255,214,102,0.9)', count: 26 },
     leaves: { label: '🍀 Leaves', kind: 'ring', glyphs: ['🍀', '🌿'], colour: 'rgba(140,220,150,0.9)', count: 26 },
     winter: { label: '❄️ Winter', kind: 'ring', glyphs: ['@snowflake', '❄️'], colour: 'rgba(200,230,255,0.9)', count: 28 },
@@ -268,7 +312,7 @@ export class DecorationLayer {
         const lines = [];
         if (this.border) lines.push(`Frame: ${this.border === 'custom' ? `your own (${this.customBorder.join('')})` : BORDER_PRESETS[this.border]?.label}`);
         if (this.rain) {
-            const name = this.rain === 'custom' ? `Your rain (${this.customRain.join('')})` : RAIN_PRESETS[this.rain]?.label;
+            const name = this.rain === 'custom' ? `Your rain (${this.customRain.map(glyphName).join(', ')})` : RAIN_PRESETS[this.rain]?.label;
             lines.push(`${name} (${this.density} at a time)`);
         }
         if (this.caption.trim()) lines.push(`Caption: “${this.caption.trim()}”`);
@@ -326,7 +370,7 @@ export class DecorationLayer {
     /** The preset in play, with "custom" resolved to someone's own emoji. @private */
     _rainPreset() {
         if (this.rain === 'custom') {
-            return this.customRain.length ? { glyphs: this.customRain, style: 'fall' } : null;
+            return this.customRain.length ? { glyphs: this.customRain, style: autoRainStyle(this.customRain), custom: true } : null;
         }
         return RAIN_PRESETS[this.rain] || null;
     }
@@ -344,16 +388,22 @@ export class DecorationLayer {
             // Glyphs sit at 0.82 of their sprite, hence the lift.
             sizeMul: this.rainSize * (preset.size || 1) * 1.15,
             wind: this.wind,
+            flap: false,
         };
 
         ctx.save();
         if (preset.blend) ctx.globalCompositeOperation = preset.blend;
+        const baseSize = env.sizeMul;
         for (let i = 0; i < this.density; i++) {
+            const glyph = preset.glyphs[Math.floor(hash01(i, 6) * preset.glyphs.length)];
+            const trait = preset.custom ? GLYPH_TRAITS[glyph] : undefined;
+            env.flap = !!trait?.flap;
+            env.sizeMul = baseSize * (trait?.size || 1);
             const p = this._piece(i, t, env);
             if (!p || p.alpha <= 0.01) continue;
-            const glyph = preset.glyphs[Math.floor(hash01(i, 6) * preset.glyphs.length)];
 
             ctx.save();
+            if (trait?.blend) ctx.globalCompositeOperation = trait.blend;
             ctx.globalAlpha = Math.min(1, p.alpha);
             ctx.translate(p.x, p.y);
             if (p.rot) ctx.rotate(p.rot);
@@ -373,7 +423,7 @@ export class DecorationLayer {
      * faint -- which is what gives a flat shower some parallax.
      * @private
      */
-    _piece(i, t, { W, H, style, preset, speed, sizeMul, wind }) {
+    _piece(i, t, { W, H, style, preset, speed, sizeMul, wind, flap = false }) {
         const depth = hash01(i, 8);
         const near = 0.6 + 0.8 * depth;
         const column = hash01(i, 1);
@@ -442,7 +492,7 @@ export class DecorationLayer {
                 const a = 0.25 + hash01(i, 3) * 0.35, b = 0.2 + hash01(i, 7) * 0.3;
                 out.x = hx + Math.sin(t * a * speed + phase * TAU) * W * 0.12 + Math.sin(t * 1.3 * a) * W * 0.03;
                 out.y = hy + Math.sin(t * b * speed + phase * 9) * H * 0.12;
-                if (preset.flap) {
+                if (preset.flap || flap) {
                     // Wings: a butterfly seen from above opens and closes.
                     out.sx = 0.3 + 0.7 * Math.abs(Math.sin(t * 9 + phase * TAU));
                     out.rot = Math.cos(t * a * speed + phase * TAU) * 0.5;

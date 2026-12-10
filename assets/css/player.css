@@ -2831,78 +2831,7 @@ body.fullscreen-active {
     letter-spacing: 0;
 }
 
-/* --- Sets ------------------------------------------------------------ */
-.fx-set-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px;
-}
-
-.fx-set-card {
-    position: relative;
-    display: block;
-    aspect-ratio: 16 / 10;
-    padding: 0;
-    overflow: hidden;
-    border: 2px solid var(--border-dark);
-    border-radius: 6px;
-    background: var(--bg-tertiary);
-    cursor: pointer;
-    text-align: left;
-    font: inherit;
-    transition: border-color var(--transition-normal), transform 0.15s ease;
-}
-
-.fx-set-card:hover {
-    border-color: var(--accent-primary);
-    transform: translateY(-2px);
-}
-
-.fx-set-card.active {
-    border-color: var(--accent-primary);
-    box-shadow: 0 0 0 1px var(--accent-primary);
-}
-
-.fx-set-card .fx-thumb {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-}
-
-.fx-set-name {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 16px 8px 5px;
-    background: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent);
-    color: var(--text-primary);
-    font-size: 11px;
-    font-weight: var(--font-bold);
-}
-
-.fx-set-name b {
-    font-weight: normal;
-}
-
-.fx-set-card.active .fx-set-name {
-    color: var(--accent-primary);
-}
-
-.fx-set-card.active .fx-set-name::after {
-    content: " ✓";
-}
-
-.fx-set-blurb {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-}
-
-/* --- Preview tiles (looks, FX, rain, frames) ------------------------- */
+/* --- Preview tiles (looks, FX, frames) ------------------------------ */
 .fx-tile-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -2958,12 +2887,7 @@ body.fullscreen-active {
     background: repeating-linear-gradient(-45deg, var(--bg-primary) 0 6px, var(--bg-secondary) 6px 12px);
 }
 
-.fx-set-none .fx-none-thumb {
-    font-size: 28px;
-}
-
-.fx-tile.active .fx-none-thumb,
-.fx-set-card.active .fx-none-thumb {
+.fx-tile.active .fx-none-thumb {
     color: var(--accent-primary);
 }
 
@@ -3088,6 +3012,12 @@ body.fullscreen-active {
 .fx-art-btn:hover {
     border-color: var(--accent-primary);
     transform: scale(1.06);
+}
+
+/* In the rain mix: a drawing that is raining. */
+.fx-art-btn.active {
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.15);
 }
 
 .fx-art-btn img {
@@ -3276,6 +3206,13 @@ body.fullscreen-active {
     color: var(--text-secondary);
 }
 
+.fx-chip img {
+    display: block;
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+}
+
 .fx-chip:hover {
     border-color: var(--accent-danger);
 }
@@ -3345,18 +3282,24 @@ body.fullscreen-active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .fx-set-card,
     .fx-tile,
     .fx-art-btn {
         transition: none;
     }
 }
 
-/* Scenes: the rain choices follow the sets, in the same tab. */
+/* A heading that starts a new part of a tab. */
 .jellyjump-filter-panel .filter-presets-label.fx-section-label {
     margin-top: 14px;
     padding-top: 12px;
     border-top: 1px solid var(--border-dark);
     font-size: 12px;
+    color: var(--text-primary);
+}
+
+/* The motion Auto chose for the rain mix. */
+.jellyjump-filter-panel .filter-preset-btn.fx-auto-pick {
+    border-style: dashed;
+    border-color: var(--accent-primary);
     color: var(--text-primary);
 }
