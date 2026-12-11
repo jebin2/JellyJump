@@ -1,6 +1,7 @@
 import { VideoFilters } from './VideoFilters.js';
 import { StickerLayer } from './StickerLayer.js';
 import { FaceLayer } from './FaceLayer.js';
+import { EffectsTimeline } from './EffectsTimeline.js';
 import { DecorationLayer } from './DecorationLayer.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { Settings } from '../../shared/settings/Settings.js';
@@ -156,11 +157,12 @@ function initFiltersPanel(player) {
     player.faces = new FaceLayer(player);
     player.stickers = new StickerLayer(player);
     player.decorations.registerFrontPass();
+    player.effectsTimeline = new EffectsTimeline(player);
     // Emoji are pictures from an image set (EmojiImages). One landing, or the
     // look changing, redraws a paused frame; a playing one redraws anyway.
     setEmojiStyle(Settings.get('emojiStyle', DEFAULT_EMOJI_STYLE));
     onEmojiImage(() => {
-        if (player.decorations?.isActive() || player.faces?.isActive() || player.stickers?.stickers.length) {
+        if (player.decorations?.isActive() || player.faces?.isActive() || player.stickers?.stickers.length || player.effectsTimeline?.hasEntries()) {
             player.redraw?.({ overlaysChanged: true });
         }
     });

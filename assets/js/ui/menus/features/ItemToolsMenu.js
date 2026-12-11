@@ -34,7 +34,6 @@ export function itemToolSections(item) {
             { action: 'blur', icon: 'icon-blur', label: 'Blur' },
             { action: 'watermark', icon: 'icon-watermark', label: 'Watermark' },
             { action: 'remove-bg', icon: 'icon-eyedropper', label: 'Remove BG', title: 'Remove background' },
-            { action: 'export-fx', icon: 'icon-filter', label: 'Export FX', title: 'Export with the player\'s effects' },
         ] },
         { heading: 'Save as', tools: [
             { action: 'convert', icon: 'icon-convert', label: 'Convert', title: 'Convert or compress' },

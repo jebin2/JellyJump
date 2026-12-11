@@ -94,12 +94,77 @@ function transformScale(ctx) {
     return (m && Math.hypot(m.a, m.b)) || 1;
 }
 
+/**
+ * Whether a sticker is visible at video time `timeSec`.
+ * Untimed stickers (camera mode, unit tests) have no startTime/endTime and
+ * are always active.
+ * @param {any} sticker
+ * @param {number} timeSec
+ * @param {number} [duration]
+ */
+function isStickerActiveAt(sticker, timeSec, duration = 0) {
+    if (sticker.startTime == null && sticker.endTime == null) return true;
+    const start = sticker.startTime ?? 0;
+    if (timeSec + 0.0005 < start) return false;
+    if (sticker.endTime == null) return true;
+    if (timeSec < sticker.endTime - 0.0005) return true;
+    return duration > 0 && sticker.endTime >= duration - 0.05 && timeSec >= duration - 0.05;
+}
+
+/**
+ * Draw a list of stickers onto `ctx` at timestamp `now` (ms).
+ * Shared by live playback and detached export snapshots so both stay identical.
+ */
+function drawStickers(stickers, canvas, ctx, now, duration = 0) {
+    const tSec = now / 1000;
+    for (const s of stickers) {
+        if (!isStickerActiveAt(s, tSec, duration)) continue;
+        const w = s.w * canvas.width;
+        const h = w / (s.aspect || 1);
+        const motion = STICKER_MOTIONS[s.motion]?.at(tSec);
+        const x = (s.x + (motion?.dx || 0)) * canvas.width;
+        const y = (s.y + (motion?.dy || 0)) * canvas.height;
+
+        ctx.save();
+        ctx.globalAlpha = s.opacity;
+
+        // Scale and spin happen about the sticker's middle; the outline
+        // stays put, marking where the sticker lives rather than where
+        // this instant of its motion has put it.
+        if (motion && (motion.scale !== 1 || motion.rotate !== 0)) {
+            ctx.translate(x + w / 2, y + h / 2);
+            ctx.rotate(motion.rotate);
+            ctx.scale(motion.scale, motion.scale);
+            ctx.translate(-w / 2, -h / 2);
+        } else {
+            ctx.translate(x, y);
+        }
+
+        const picture = s.kind === 'emoji' ? emojiImage(s.value, h * transformScale(ctx)) : null;
+        if (picture) {
+            const side = Math.min(w, h) * 0.94;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(picture, (w - side) / 2, (h - side) / 2, side, side);
+        } else if (s.kind === 'emoji') {
+            ctx.font = `${h * 0.86}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(splitEmoji(s.value).char, w / 2, h * 0.54);
+        } else if (s.media) {
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(s.media.frameAt(now), 0, 0, w, h);
+        }
+        ctx.restore();
+    }
+}
+
 export class StickerLayer {
     /** @param {Object} player - CorePlayer; needs .canvas, .container, render hooks */
     constructor(player) {
         this.player = player;
         this.stickers = [];
         this.editing = false;
+        this.suppressed = false;
         this.selectedId = null;
 
         this._overlay = null;
@@ -110,6 +175,13 @@ export class StickerLayer {
          * @type {(() => void)|null}
          */
         this.onChange = null;
+        /**
+         * Optional hook called before `remove(id)`: return true if handled
+         * (e.g. ending a timed sticker at the current playhead instead of
+         * deleting it).
+         * @type {((sticker: any) => boolean)|null}
+         */
+        this.onBeforeRemove = null;
 
         this._draw = this._draw.bind(this);
         this.player.addRenderCallback?.(this._draw);
@@ -244,6 +316,14 @@ export class StickerLayer {
     }
 
     remove(id) {
+        const sticker = this.stickers.find(s => s.id === id);
+        if (!sticker) return;
+        if (this.onBeforeRemove?.(sticker) === true) return;
+        this.removeForce(id);
+    }
+
+    /** Remove a sticker unconditionally (bypasses timed end-at-playhead handling). */
+    removeForce(id) {
         const i = this.stickers.findIndex(s => s.id === id);
         if (i === -1) return;
         // An AnimatedImage holds decoded frames; dropping the reference is not
@@ -253,6 +333,66 @@ export class StickerLayer {
         if (this.selectedId === id) this.selectedId = null;
         this._syncBoxes();
         this.player.redraw?.({ overlaysChanged: true });
+    }
+
+    /** Temporarily hide all stickers (used while EditPanel overrides effects). */
+    setSuppressed(on) {
+        this.suppressed = !!on;
+        this._syncBoxes();
+    }
+
+    /** Update DOM placement box visibility for timed stickers at `timeSec`. */
+    syncVisibility(timeSec = this.player?.currentTime || 0) {
+        const dur = this.player?.duration || 0;
+        let selectionHidden = false;
+        let anyVisible = false;
+        for (const s of this.stickers) {
+            const visible = !this.suppressed && isStickerActiveAt(s, timeSec, dur);
+            if (visible) anyVisible = true;
+            const box = this._boxes.get(s.id);
+            if (box) box.style.display = visible ? '' : 'none';
+            if (!visible && this.selectedId === s.id) selectionHidden = true;
+        }
+        if (this._overlay) {
+            this._overlay.classList.toggle('editing', this.editing && !this.suppressed && anyVisible);
+        }
+        if (selectionHidden) {
+            this.selectedId = null;
+            this._syncBoxes();
+        }
+    }
+
+    /**
+     * Build a detached sticker drawer for background export so later edits or
+     * clears on the player do not affect an export in flight.
+     * @param {(sticker: any) => boolean} [predicate]
+     */
+    createExportDrawer(predicate) {
+        const list = (predicate ? this.stickers.filter(predicate) : this.stickers)
+            .map(s => ({ ...s }));
+        const dur = this.player?.duration || 0;
+        return {
+            stickers: list,
+            ensureReady() {
+                const pending = list.filter(s => s.kind === 'art' && !s.media);
+                if (!pending.length) return null;
+                return Promise.all(pending.map(async (s) => {
+                    const img = await loadEffectImage(resolveArt(s.value)?.url);
+                    if (img) {
+                        s.media = {
+                            width: img.naturalWidth || 512,
+                            height: img.naturalHeight || 512,
+                            frameAt: () => img,
+                            destroy() {},
+                        };
+                    }
+                }));
+            },
+            drawInto(canvas, ctx, timeMs) {
+                if (!list.length) return;
+                drawStickers(list, canvas, ctx, timeMs ?? 0, dur);
+            },
+        };
     }
 
     clear() {
@@ -312,59 +452,13 @@ export class StickerLayer {
 
     /** @private */
     _draw(canvas, ctx, timeMs) {
-        if (!this.stickers.length) return;
+        if (this.suppressed || !this.stickers.length) return;
         // The video's own clock, not the wall clock, so a GIF sticker seeks
         // with the picture and a screenshot catches the frame you were
         // actually looking at. An export passes the time in instead: it is
         // rendering a frame that belongs to a moment, not to now.
         const now = timeMs ?? this.player.overlayTimeMs?.() ?? performance.now();
-
-        for (const s of this.stickers) {
-            const w = s.w * canvas.width;
-            const h = w / (s.aspect || 1);
-            const motion = STICKER_MOTIONS[s.motion]?.at(now / 1000);
-            const x = (s.x + (motion?.dx || 0)) * canvas.width;
-            const y = (s.y + (motion?.dy || 0)) * canvas.height;
-
-            ctx.save();
-            ctx.globalAlpha = s.opacity;
-
-            // Scale and spin happen about the sticker's middle; the outline
-            // stays put, marking where the sticker lives rather than where
-            // this instant of its motion has put it.
-            if (motion && (motion.scale !== 1 || motion.rotate !== 0)) {
-                ctx.translate(x + w / 2, y + h / 2);
-                ctx.rotate(motion.rotate);
-                ctx.scale(motion.scale, motion.scale);
-                ctx.translate(-w / 2, -h / 2);
-            } else {
-                ctx.translate(x, y);
-            }
-
-            const picture = s.kind === 'emoji' ? emojiImage(s.value, h * transformScale(ctx)) : null;
-            if (picture) {
-                // The chosen look's picture (EmojiImages), at the size it is
-                // drawn, so a big sticker uses the big image.
-                const side = Math.min(w, h) * 0.94;
-                ctx.imageSmoothingQuality = 'high';
-                ctx.drawImage(picture, (w - side) / 2, (h - side) / 2, side, side);
-            } else if (s.kind === 'emoji') {
-                // The font until the picture lands (or on the device look).
-                // fillText, not a cached sprite: a sticker can be half the
-                // frame wide, where a 96px sprite would be visibly soft, and
-                // there are only ever a handful of them.
-                // Centred in its box at 0.86 of an em: drawn from the top-left
-                // at a full em, some fonts clip the glyph's right and bottom.
-                ctx.font = `${h * 0.86}px "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(splitEmoji(s.value).char, w / 2, h * 0.54);
-            } else if (s.media) {
-                ctx.imageSmoothingQuality = 'high';
-                ctx.drawImage(s.media.frameAt(now), 0, 0, w, h);
-            }
-            ctx.restore();
-        }
+        drawStickers(this.stickers, canvas, ctx, now, this.player?.duration || 0);
     }
 
     /** The selected sticker, or null. */
@@ -490,6 +584,9 @@ export class StickerLayer {
         for (const [id, box] of this._boxes) {
             if (!this.stickers.some(s => s.id === id)) { box.remove(); this._boxes.delete(id); }
         }
+        const nowSec = this.player?.currentTime || 0;
+        const dur = this.player?.duration || 0;
+        let anyVisible = false;
         for (const s of this.stickers) {
             let box = this._boxes.get(s.id);
             if (!box) {
@@ -502,8 +599,12 @@ export class StickerLayer {
                 this._overlay.appendChild(box);
                 this._boxes.set(s.id, box);
             }
+            const visible = !this.suppressed && isStickerActiveAt(s, nowSec, dur);
+            if (visible) anyVisible = true;
+            box.style.display = visible ? '' : 'none';
             box.classList.toggle('selected', this.selectedId === s.id);
         }
+        this._overlay.classList.toggle('editing', this.editing && !this.suppressed && anyVisible);
         this._positionBoxes();
         this.onChange?.();
     }

@@ -158,6 +158,7 @@ export class ScreenshotManager {
                     Logger.error('Failed to capture frame');
                     return;
                 }
+                this.player.effectsTimeline?.applyAt(frame.timestamp, { fromRender: true });
                 await this._findFaces(frame.canvas);
                 dataUrl = this._composite(frame.canvas, { stickersAlreadyDrawn: false });
                 timestamp = frame.timestamp;
@@ -238,6 +239,9 @@ export class ScreenshotManager {
         this.screenshotDataUrl = null;
         this.screenshotTimestamp = null;
 
+        // Restore timed effects to the player's actual playhead if user stepped frames.
+        this.player.effectsTimeline?.applyAt(this.player.currentTime || 0, { force: true });
+
         // Resume playback
         if (this.wasPlayingBeforeCapture) {
             this.player.play();
@@ -268,6 +272,7 @@ export class ScreenshotManager {
             const frame = await this.player.media.frameAt(seekTime);
             if (!frame || !frame.canvas) return;
 
+            this.player.effectsTimeline?.applyAt(frame.timestamp, { fromRender: true });
             await this._findFaces(frame.canvas);
             const dataUrl = this._composite(frame.canvas, { stickersAlreadyDrawn: false });
             this.ui.preview.src = dataUrl;

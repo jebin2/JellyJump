@@ -2666,67 +2666,82 @@ body.fullscreen-active {
 /* Editing (the edit panel open): the controls a video being edited needs --
    play, seek, time, volume (the speaker button), screenshot, fullscreen.
    Going to another video, playing backwards, audio tracks, subtitles, speed,
-   filters (never in the saved file), loop (the tools set their own) and
-   pinning are put away. Export FX is the exception for filters: it saves
-   them, so they are back while it is open (jj-export-fx). */
+   filters, loop (the tools set their own) and pinning are put away. */
 .jellyjump-container.jj-editing :is(#mb-direction-btn, #mb-prev-btn, #mb-next-btn,
     #mb-audio-container, #mb-cc-btn, #mb-speed-btn,
-    #mb-loop-btn, #mb-mode-toggle-btn),
-.jellyjump-container.jj-editing:not(.jj-export-fx) #mb-filters-btn {
+    #mb-loop-btn, #mb-mode-toggle-btn, #mb-filters-btn) {
     display: none !important;
 }
 
 /* =====================================================================
    Effects panel (FilterPanel.js): sets, looks, stickers, rain, frames.
    Docked in the sidebar (EffectsPanel.js), or a pop-up over the picture
-   under Export FX and on phones. Same tokens as the rest of the player.
+   when there is no sidebar. Same tokens as the rest of the player.
    ===================================================================== */
 .jellyjump-filter-panel {
     width: 380px;
     max-width: calc(100vw - 20px);
 }
 
-/* With a playlist, the effects live in the sidebar, opened from its
-   header; the control-bar button is only for Export FX (a pop-up then). */
-.jellyjump-container.jj-effects-in-sidebar:not(.jj-export-fx) #mb-filters-btn {
+/* With a playlist, the effects live in the sidebar, opened from its header. */
+.jellyjump-container.jj-effects-in-sidebar #mb-filters-btn {
     display: none !important;
 }
 
+.fx-panel-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: 70vh;
+}
+
+.jellyjump-filter-panel:not(.docked) .jellyjump-panel-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 @media (max-width: 768px) {
-    /* The pop-up as a bottom sheet: its header and tabs stay put and the
-       rest scrolls, leaving the top of the screen -- the video -- in view.
-       (The panel is shown with an inline display:block, so this is done
-       with heights rather than flex.) */
+    /* The pop-up as a bottom sheet: its header, tabs and bottom bar stay put
+       while the middle content scrolls, leaving the video in view. */
     .jellyjump-panel.jellyjump-filter-panel:not(.docked) {
         width: min(96vw, 440px);
         max-height: none;
         overflow: visible;
         padding: 10px;
     }
-    .jellyjump-filter-panel:not(.docked) .jellyjump-panel-content {
-        max-height: calc(58vh - 110px);
-        max-height: calc(58dvh - 110px);
-        overflow-y: auto;
+    .jellyjump-filter-panel:not(.docked) .fx-panel-shell {
+        max-height: 58vh;
+        max-height: 58dvh;
     }
     .jellyjump-filter-panel .jellyjump-panel-header {
         margin-bottom: 8px;
     }
 }
 
-/* Docked in the sidebar: the sidebar is the frame, title and scroll. */
+/* Docked in the sidebar: tabs stay at top, middle scrolls, bottom bar stays pinned. */
 .jellyjump-panel.jellyjump-filter-panel.docked {
     position: static;
     transform: none;
     width: auto;
     max-width: none;
     max-height: none;
+    height: 100%;
+    flex: 1;
+    min-height: 0;
     padding: 0;
     border: none;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
-    overflow: visible;
+    overflow: hidden;
     z-index: auto;
+}
+
+.jellyjump-filter-panel.docked .fx-panel-shell {
+    height: 100%;
+    max-height: none;
 }
 
 .jellyjump-filter-panel.docked .jellyjump-panel-header {
@@ -2734,16 +2749,23 @@ body.fullscreen-active {
 }
 
 .jellyjump-filter-panel.docked .jellyjump-panel-content {
+    flex: 1;
+    min-height: 0;
     max-height: none;
-    overflow: visible;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: var(--space-sm) var(--space-md) var(--space-md);
+    overscroll-behavior: contain;
+}
+
+.jellyjump-filter-panel.docked .jellyjump-panel-content[hidden] {
+    display: none;
 }
 
 .jellyjump-filter-panel.docked .fx-tabs {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    margin: 0 calc(-1 * var(--space-md)) 10px;
-    padding: 10px var(--space-md);
+    flex-shrink: 0;
+    margin: 0;
+    padding: var(--space-sm) var(--space-md);
     background: var(--bg-secondary);
     border-bottom: 1px solid var(--border-light);
 }
@@ -3507,4 +3529,350 @@ body.fullscreen-active {
 
 .jellyjump-filter-panel .fx-face-status.is-warn {
     color: var(--accent-warning);
+}
+
+/* --- Fixed bottom bar (Reset / Show / Generate) ---------------------- */
+.fx-bottom-bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-top: 1px solid var(--border-light);
+    background: var(--bg-secondary);
+}
+
+.jellyjump-filter-panel:not(.docked) .fx-bottom-bar {
+    margin-top: var(--space-sm);
+    padding: var(--space-sm) 0 0;
+    background: transparent;
+}
+
+.fx-bottom-bar__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-sm);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-primary);
+    font-size: var(--text-xs);
+    font-weight: var(--font-bold);
+    cursor: pointer;
+    transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+    white-space: nowrap;
+}
+
+.fx-bottom-bar__btn:hover:not(:disabled) {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+}
+
+.fx-bottom-bar__btn:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+}
+
+.fx-bottom-bar__btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+}
+
+.fx-bottom-bar__btn[hidden] {
+    display: none;
+}
+
+.fx-bottom-bar__reset {
+    color: var(--text-secondary);
+}
+
+.fx-bottom-bar__reset:hover:not(:disabled) {
+    border-color: var(--accent-danger);
+    color: var(--accent-danger);
+}
+
+.fx-bottom-bar__show {
+    flex: 1;
+}
+
+.fx-bottom-bar__show.has-items {
+    border-color: rgba(var(--accent-primary-rgb), 0.45);
+}
+
+.fx-bottom-bar__show.active {
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.14);
+    color: var(--accent-primary);
+}
+
+.fx-bottom-bar__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-primary);
+    color: var(--bg-primary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: var(--font-bold);
+    line-height: 1;
+}
+
+.fx-bottom-bar__badge[hidden] {
+    display: none;
+}
+
+.fx-bottom-bar__generate {
+    flex: 1;
+    border-color: var(--accent-primary);
+    background: var(--accent-primary);
+    color: var(--bg-primary);
+}
+
+.fx-bottom-bar__generate:hover:not(:disabled) {
+    background: var(--accent-primary);
+    color: var(--bg-primary);
+    filter: brightness(1.08);
+}
+
+/* --- Show view: added effects with editable timing ------------------- */
+.fx-timeline-view {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.fx-timeline-view[hidden] {
+    display: none;
+}
+
+.fx-timeline-view__header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: 1px solid var(--border-light);
+    background: var(--bg-secondary);
+}
+
+.jellyjump-filter-panel:not(.docked) .fx-timeline-view__header {
+    padding: var(--space-xs) 0 var(--space-sm);
+    background: transparent;
+}
+
+.fx-timeline-view__heading {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+.fx-timeline-view__title {
+    font-size: var(--text-xs);
+    font-weight: var(--font-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-primary);
+}
+
+.fx-timeline-view__count {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+}
+
+.fx-timeline-view__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.fx-timeline-view__play,
+.fx-timeline-view__close {
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--text-xs);
+}
+
+.fx-timeline-view__list {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md) var(--space-md);
+    overscroll-behavior: contain;
+}
+
+.jellyjump-filter-panel:not(.docked) .fx-timeline-view__list {
+    padding: var(--space-sm) 0;
+}
+
+.fx-timeline-view__empty {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    padding: var(--space-lg) var(--space-md);
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+}
+
+.fx-timeline-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+    transition: border-color var(--transition-fast);
+}
+
+.fx-timeline-card.is-active-now {
+    border-color: var(--accent-primary);
+    background: rgba(var(--accent-primary-rgb), 0.06);
+}
+
+.fx-timeline-card__head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-width: 0;
+}
+
+.fx-timeline-card__tag {
+    flex-shrink: 0;
+    font-size: var(--text-sm);
+    line-height: 1;
+}
+
+.fx-timeline-card__name {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--text-xs);
+    font-weight: var(--font-bold);
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fx-timeline-card__live {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(var(--accent-primary-rgb), 0.18);
+    color: var(--accent-primary);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: var(--font-bold);
+    text-transform: uppercase;
+}
+
+.fx-timeline-card__live[hidden] {
+    display: none;
+}
+
+.fx-timeline-card__icon-btn {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: 11px;
+    cursor: pointer;
+    transition: border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.fx-timeline-card__play:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
+}
+
+.fx-timeline-card__remove:hover {
+    border-color: var(--accent-danger);
+    color: var(--accent-danger);
+}
+
+.fx-timeline-card__times {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-sm);
+}
+
+.fx-timeline-card__field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.fx-timeline-card__field label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.fx-timeline-card__input-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.fx-timeline-card__input {
+    flex: 1;
+    min-width: 0;
+    width: 0;
+    padding: 4px 6px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-size: 11px;
+}
+
+.fx-timeline-card__input:focus {
+    outline: none;
+    border-color: var(--accent-primary);
+}
+
+.fx-timeline-card__mini-btn {
+    flex-shrink: 0;
+    padding: 4px 5px;
+    border: 1px solid var(--border-dark);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-family: var(--font-primary);
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.fx-timeline-card__mini-btn:hover {
+    border-color: var(--accent-primary);
+    color: var(--accent-primary);
 }

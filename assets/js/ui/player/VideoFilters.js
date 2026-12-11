@@ -780,14 +780,14 @@ export class VideoFilters {
         if (timing) this._recordBakeSample(performance.now() - started);
     }
 
-    bakeInto(ctx, source, w, h) {
-        this._paint(ctx, source, w, h, this.effect);
+    bakeInto(ctx, source, w, h, timeMs) {
+        this._paint(ctx, source, w, h, this.effect, timeMs);
     }
 
     /** @private */
-    _paint(ctx, source, w, h, effectKey) {
+    _paint(ctx, source, w, h, effectKey, timeMs) {
         const eff = effectKey ? this.effects[effectKey] : null;
-        const filter = this._canvasFilter(eff);
+        const filter = this._canvasFilter(eff, timeMs);
 
         if (eff?.pixelate) {
             this._drawPixelated(ctx, source, w, h, this.pixelateSize, filter);
@@ -797,14 +797,15 @@ export class VideoFilters {
             ctx.filter = 'none';
         }
 
-        if (eff?.overlay) this._drawOverlay(ctx, w, h, eff.overlay);
+        if (eff?.overlay) this._drawOverlay(ctx, w, h, eff.overlay, timeMs);
     }
 
     /** @private */
-    _canvasFilter(eff) {
+    _canvasFilter(eff, timeMs) {
         const tokens = [];
         if (eff?.psychedelic) {
-            const deg = Math.round(((performance.now() % 4000) / 4000) * 360);
+            const clock = timeMs ?? performance.now();
+            const deg = Math.round(((clock % 4000) / 4000) * 360);
             tokens.push(`hue-rotate(${deg}deg)`, 'saturate(1.6)');
         } else if (eff?.css) {
             tokens.push(...eff.css);
@@ -835,13 +836,14 @@ export class VideoFilters {
     }
 
     /** @private */
-    _drawOverlay(ctx, w, h, kind) {
+    _drawOverlay(ctx, w, h, kind, timeMs) {
         if (kind === 'scanlines') {
             const shown = this.canvas?.clientWidth || w;
             const cycle = Math.max(2, Math.round(SCANLINE_CYCLE * (w / shown)));
             const pattern = this._scanlinePattern(ctx, cycle);
             if (!pattern) return;
-            const phase = (performance.now() % 3000) / 3000;
+            const clock = timeMs ?? performance.now();
+            const phase = (clock % 3000) / 3000;
             const stepped = Math.floor(phase * 60) / 60;
             ctx.save();
             ctx.globalAlpha = 0.9 + 0.1 * (1 - Math.abs(stepped * 2 - 1));

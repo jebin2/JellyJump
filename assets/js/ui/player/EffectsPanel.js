@@ -1,6 +1,7 @@
 // @ts-check
 import { Toast } from '../../shared/utils/Toast.js';
 import { html, trusted } from '../../shared/utils/html.js';
+import { ITEM_SELECTED_EVENT } from './PlaylistPlayback.js';
 
 /**
  * EffectsPanel - the player's effects (looks, stickers, rain, frames) in the
@@ -58,6 +59,13 @@ export class EffectsPanel {
 
         this.button = /** @type {HTMLButtonElement|null} */ (section.querySelector('#mb-effects'));
         this.button?.addEventListener('click', () => this.toggle());
+
+        this._onSelected = (/** @type {CustomEvent} */ e) => {
+            const item = e.detail?.item;
+            if (item) this.itemEl.textContent = item.title ?? '';
+            this.player?.container?.dispatchEvent(new CustomEvent('effectschange'));
+        };
+        window.addEventListener(ITEM_SELECTED_EVENT, /** @type {EventListener} */ (this._onSelected));
 
         this._attach();
     }
@@ -157,6 +165,7 @@ export class EffectsPanel {
     }
 
     destroy() {
+        window.removeEventListener(ITEM_SELECTED_EVENT, /** @type {EventListener} */ (this._onSelected));
         if (this.isOpen) this.close();
         if (this.player?.effectsHost === this) this.player.effectsHost = null;
         this.el.remove();

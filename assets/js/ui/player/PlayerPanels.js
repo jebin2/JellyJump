@@ -79,11 +79,8 @@ export function updatePlayerSpeedMenu(player) {
  */
 export function setPlayerFilterPanelOpen(player, open) {
     if (!player.ui.filterPanel) return;
-    // With a sidebar, the effects open there (EffectsPanel) -- except under
-    // Export FX, when the sidebar is the editor and they pop up over the
-    // picture as before.
     const host = player.effectsHost;
-    if (host && !player.container?.classList.contains('jj-export-fx')) {
+    if (host) {
         if (open) host.open(); else host.close();
         return;
     }
@@ -95,7 +92,7 @@ export function setPlayerFilterPanelOpen(player, open) {
 export function togglePlayerFilterPanel(player) {
     if (!player.ui.filterPanel) return;
     const host = player.effectsHost;
-    if (host && !player.container?.classList.contains('jj-export-fx')) { host.toggle(); return; }
+    if (host) { host.toggle(); return; }
     setPlayerFilterPanelOpen(player, player.ui.filterPanel.style.display === 'none');
 }
 
@@ -157,7 +154,8 @@ export function updatePlayerFiltersButtonState(player) {
     // Rain, a frame or a sticker count too: the button is how you find out
     // something is still switched on.
     const active = player.videoFilters.isActive() || !!player.decorations?.isActive?.()
-        || (player.stickers?.stickers?.length || 0) > 0 || !!player.faces?.isActive?.();
+        || (player.stickers?.stickers?.length || 0) > 0 || !!player.faces?.isActive?.()
+        || !!player.effectsTimeline?.hasEntries?.();
     player.effectsHost?.button?.classList.toggle('has-effects', active);
     if (active) {
         player.ui.filtersBtn.style.color = 'var(--accent-primary)';

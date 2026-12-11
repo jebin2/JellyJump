@@ -87,12 +87,22 @@ export class FaceLayer {
         this._sync();
     }
 
-    clear() {
+    /** Replace all three prop slots at once (used by EffectsTimeline). @param {{head?: string|null, eyes?: string|null, face?: string|null}} next @param {{silent?: boolean}} [options] */
+    setProps(next, { silent = false } = {}) {
+        const head = next.head && FACE_PROPS[next.head]?.slot === 'head' ? next.head : null;
+        const eyes = next.eyes && FACE_PROPS[next.eyes]?.slot === 'eyes' ? next.eyes : null;
+        const face = next.face && FACE_PROPS[next.face]?.slot === 'face' ? next.face : null;
+        if (this.props.head === head && this.props.eyes === eyes && this.props.face === face) return;
+        this.props = { head, eyes, face };
+        this._sync({ silent });
+    }
+
+    clear({ silent = false } = {}) {
         this.props = { head: null, eyes: null, face: null };
         this.fitY = 0;
         this.fitScale = 1;
         this.eyeOffsetY = 0;
-        this._sync();
+        this._sync({ silent });
     }
 
     /** Optional fine-tune fit: head height/size (for hair) and eyewear height. @param {{offsetY?: number, scale?: number, eyeOffsetY?: number}} fit */
@@ -112,8 +122,8 @@ export class FaceLayer {
         return names.length ? [`On faces: ${names.join(', ')}`] : [];
     }
 
-    /** @private */
-    _sync() {
+    /** @private @param {{silent?: boolean}} [options] */
+    _sync({ silent = false } = {}) {
         const taps = (this.player.frameTaps ||= []);
         const at = taps.indexOf(this._tap);
         if (this.isActive()) {
@@ -125,7 +135,7 @@ export class FaceLayer {
             this.facesFound = 0;
             this._pausedAt = NaN;
         }
-        this.player.redraw?.({ overlaysChanged: true });
+        if (!silent) this.player.redraw?.({ overlaysChanged: true });
         this.onStatus?.();
     }
 
