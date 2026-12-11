@@ -540,6 +540,40 @@
     justify-content: center;
 }
 
+/* Video & Audio Tracks: what a track is saved as */
+.track-preset-options {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+}
+
+.track-preset-btn {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-light);
+    color: var(--text-primary);
+    padding: 6px 4px;
+    font-size: 0.8em;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.track-preset-btn:hover {
+    border-color: var(--accent-primary);
+}
+
+.track-preset-btn[aria-checked="true"] {
+    background: var(--accent-primary);
+    color: #000;
+    border-color: var(--accent-primary);
+    font-weight: bold;
+}
+
+.track-preset-btn:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+}
+
 .presets-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);

@@ -39,6 +39,7 @@ const QUICK = [
     'crypto-vectors-test', 'update-check-test', 'diagnostics-test', 'release-test', 'player-events-test',
     'player-api-test', 'playlist-api-test', 'buffering-guard-test', 'piece-store-test', 'social-meta-test',
     'backward-plan-test', 'video-decoder-fallback-test', 'media-utils-test', 'player-panels-test', 'm3u-test',
+    'audio-presets-test', 'video-presets-test',
 ];
 const BROWSER = [
     'encrypt-test', 'storage-test', 'ingest-test', 'processing-test', 'source-failure-test',
