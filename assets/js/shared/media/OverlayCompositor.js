@@ -38,7 +38,7 @@ export function composeFrame(ctx, source, width, height, {
 } = {}) {
     const frame = { width, height };
 
-    if (bakeColour && filters) filters.bakeInto(ctx, source, width, height);
+    if (bakeColour && filters) filters.bakeInto(ctx, source, width, height, timeMs);
     else ctx.drawImage(source, 0, 0, width, height);
 
     decorations?.drawBehind(frame, ctx, timeMs);
@@ -71,10 +71,10 @@ export function hasOverlays({ stickers, decorations, faces } = {}) {
  * With props on faces, the faces are found in each frame before it is
  * composed, and the stage returns a promise for that (the transcoder waits).
  *
- * @param {{ filters?: any, stickers?: any, decorations?: any, faces?: any }} layers
+ * @param {{ filters?: any, stickers?: any, decorations?: any, faces?: any, applyAt?: (timeSec: number) => void }} layers
  * @returns {(canvas: HTMLCanvasElement|OffscreenCanvas, timeMs: number) => void|Promise<void>}
  */
-export function buildOverlayStage({ filters, stickers, decorations, faces }) {
+export function buildOverlayStage({ filters, stickers, decorations, faces, applyAt }) {
     /** @type {HTMLCanvasElement|null} */
     let scratch = null;
     /** @type {CanvasRenderingContext2D|null} */
@@ -93,6 +93,8 @@ export function buildOverlayStage({ filters, stickers, decorations, faces }) {
         scratchCtx.clearRect(0, 0, width, height);
         scratchCtx.drawImage(canvas, 0, 0);
         const copy = scratch;
+
+        applyAt?.(timeMs / 1000);
 
         const compose = () => {
             const ctx = /** @type {CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D} */ (canvas.getContext('2d'));

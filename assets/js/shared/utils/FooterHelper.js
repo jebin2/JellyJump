@@ -79,11 +79,6 @@ export const FOOTER_CONFIGS = {
         icon: 'icon-scissors',
         title: 'Cut'
     },
-    exportFx: {
-        actionClass: 'export-fx-btn',
-        icon: 'icon-download',
-        title: 'Export'
-    },
     resize: {
         actionClass: 'resize-btn',
         icon: 'icon-maximize',

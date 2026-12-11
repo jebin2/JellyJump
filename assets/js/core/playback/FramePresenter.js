@@ -32,6 +32,12 @@ export function presentPlayerFrame(player, source, { clear = false } = {}) {
 
     if (clear) ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+    // Timed effects resolve against the frame's video clock before taps,
+    // colour filters and overlays run, so playback matches export frame for frame.
+    if (player.effectsTimeline?.applyAt(player.currentTime || 0, { fromRender: true })) {
+        syncPlayerOverlayBaking(player);
+    }
+
     // Someone (the effects panel's previews) wants this frame as decoded,
     // before any effect is baked onto it. Handed over synchronously, while
     // the source is still valid; one-shot.

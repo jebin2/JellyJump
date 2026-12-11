@@ -384,7 +384,7 @@ export class DecorationLayer {
         };
     }
 
-    applyState(s = {}) {
+    applyState(s = {}, { silent = false } = {}) {
         this.customRain = (s.customRain || this.customRain).slice(0, MAX_CUSTOM_GLYPHS);
         this.customBorder = (s.customBorder || this.customBorder).slice(0, MAX_CUSTOM_GLYPHS);
         this.rain = (RAIN_PRESETS[s.rain] || (s.rain === 'custom' && this.customRain.length)) ? s.rain : null;
@@ -397,7 +397,7 @@ export class DecorationLayer {
         this.caption = String(s.caption ?? '').slice(0, 80);
         this.captionStyle = CAPTION_STYLES[s.captionStyle] ? s.captionStyle : 'script';
         this.finishes = new Set((s.finishes || []).filter(f => FINISHES[f]));
-        this._repaint();
+        if (!silent) this._repaint();
     }
 
     describe() {

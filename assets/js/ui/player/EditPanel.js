@@ -367,7 +367,6 @@ export class EditPanel {
     _mountTool(surface) {
         if (this.surface && this.surface !== surface) this.surface.close();
         this.surface = surface;
-        if (surface.action === 'export-fx') this._lendEffects(surface);
         this.toolsEl.classList.add('hidden');
         this.el.insertBefore(surface.modal, this.noteEl);
         this.backLabel.textContent = 'All tools';
@@ -667,30 +666,6 @@ export class EditPanel {
             };
         }
         Settings.set('editHistory', Object.keys(stored).length ? stored : null);
-    }
-
-    /**
-     * Export FX saves the player's own effects, which the panel otherwise
-     * puts away while editing: they are back, with the Filters button, for
-     * as long as it is open, and whatever they are then is what comes back
-     * when the panel closes.
-     * @param {PanelSurface} surface
-     */
-    _lendEffects(surface) {
-        const player = this.playlist.player;
-        const hold = this._playerHold;
-        if (!player || !hold) return;
-        player.container?.classList.add('jj-export-fx');
-        hold.filters?.();
-        hold.filters = null;
-        surface.onCleanup(() => {
-            player.container?.classList.remove('jj-export-fx');
-            if (player.ui?.filterPanel) player.ui.filterPanel.style.display = 'none';
-            // Closed with the panel: everything is given back already.
-            if (this._playerHold !== hold) return;
-            // Put away again; the filters as they are now are what comes back.
-            hold.filters = player.override({ filters: null });
-        });
     }
 
     /**

@@ -32,7 +32,7 @@
 
 /**
  * How each value is read from the player and put on it.
- * @type {Record<string, {read: (p: any) => unknown, apply: (p: any, value: any) => void}>}
+ * @type {Record<string, {read: (p: any) => unknown, apply: (p: any, value: any, meta?: {held: boolean}) => void}>}
  */
 const FACETS = {
     playbackRate: {
@@ -44,8 +44,22 @@ const FACETS = {
         },
     },
     filters: {
-        read: (p) => (p.videoFilters?.isActive() ? p.videoFilters.getState() : null),
-        apply: (p, state) => {
+        read: (p) => {
+            const hasTimeline = !!p.effectsTimeline?.hasEntries?.();
+            if (hasTimeline) return { __timeline: true };
+            return p.videoFilters?.isActive() ? p.videoFilters.getState() : null;
+        },
+        apply: (p, state, meta = { held: true }) => {
+            if (!meta.held) {
+                p.effectsTimeline?.setSuspended?.(false);
+            }
+            if (state && typeof state === 'object' && '__timeline' in state) {
+                p.effectsTimeline?.setSuspended?.(false);
+                return;
+            }
+            if (meta.held && state === null) {
+                p.effectsTimeline?.setSuspended?.(true);
+            }
             if (!p.videoFilters) return;
             if (state) p.videoFilters.setState(state); // announces filterschange
             else p.videoFilters.reset();
@@ -91,7 +105,7 @@ export class PlayerOverrides {
         }
         const layer = { values };
         this.layers.push(layer);
-        for (const name of names) FACETS[name].apply(this.player, /** @type {any} */ (values)[name]);
+        for (const name of names) FACETS[name].apply(this.player, /** @type {any} */ (values)[name], { held: true });
 
         let released = false;
         return () => {
@@ -106,9 +120,9 @@ export class PlayerOverrides {
                 if (top) {
                     // Another override still holds it. Only the one that was
                     // showing changes what the player shows.
-                    if (wasTop.includes(name)) FACETS[name].apply(this.player, /** @type {any} */ (top.values)[name]);
+                    if (wasTop.includes(name)) FACETS[name].apply(this.player, /** @type {any} */ (top.values)[name], { held: true });
                 } else {
-                    FACETS[name].apply(this.player, this.base.get(name));
+                    FACETS[name].apply(this.player, this.base.get(name), { held: false });
                     this.base.delete(name);
                 }
             }

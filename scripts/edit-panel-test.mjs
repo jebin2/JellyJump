@@ -360,18 +360,89 @@ async function runToolsAndSpeed(browser, origin) {
         heading('every tool but Info opens in the panel');
         await openPanel('holiday-clip.webm');
 
-        rec(await openTool('export-fx'), 'Export FX opens in the panel');
-        let s = await state();
-        const summary = await page.evaluate(() => [
-            document.querySelector('.export-fx-summary')?.textContent ?? '',
-            document.querySelector('.export-fx-btn')?.disabled,
-        ]);
-        rec(s.filters && s.buttons['mb-filters-btn'], 'the player\'s filters, and their button, are back while it is open');
-        rec(/Colour adjustments/.test(summary[0]) && summary[1] === false, `it lists them, ready to export (${summary[0]})`);
+        rec(!(await page.locator('.edit-panel .tools-tile[data-action=export-fx]').count()),
+            'Export FX is no longer a separate tool in the Edit panel');
+
+        // Export FX now lives inside the Effects panel itself (fixed bottom bar: Reset / Show / Generate).
         await page.click('.edit-panel-back');
         await page.waitForTimeout(150);
-        s = await state();
-        rec(!s.filters && !s.buttons['mb-filters-btn'], 'they are put away again after it');
+        await page.click('#mb-effects');
+        await page.waitForSelector('.effects-panel:not(.hidden) #mb-fx-bottom-bar', { timeout: 5000 });
+        rec(await page.isVisible('#mb-reset-filters-btn')
+            && await page.isVisible('#mb-fx-show-btn')
+            && await page.isVisible('#mb-fx-generate-btn'),
+            'Effects panel has a fixed bottom bar with Reset, Show, and Generate');
+
+        // Add a timed look at 0.5s, advance to 1.5s and turn it off -> becomes 0:00.500 -> 0:01.500.
+        await page.evaluate(async () => {
+            window.playlist.player.pause();
+            await window.playlist.player.seek(0.5);
+        });
+        await page.click('.fx-tab[data-tab=looks]');
+        await page.click('[data-grade=portra]');
+        await page.evaluate(async () => { await window.playlist.player.seek(1.5); });
+        await page.click('[data-grade=portra]');
+        // Add a second timed effect (rain) from 1.5s -> end.
+        await page.click('.fx-tab[data-tab=rain]');
+        await page.click('[data-rain-vibe=comicpops]');
+        await page.waitForTimeout(150);
+
+        await page.click('#mb-fx-show-btn');
+        await page.waitForSelector('#mb-fx-timeline-view:not([hidden])', { timeout: 5000 });
+        const fxCards = await page.evaluate(() => [...document.querySelectorAll('.fx-timeline-card')].map(c => ({
+            name: c.querySelector('.fx-timeline-card__name')?.textContent?.trim(),
+            start: c.querySelector('[data-fx-start]')?.value,
+            end: c.querySelector('[data-fx-end]')?.value,
+        })));
+        rec(fxCards.length === 2 && fxCards[0].start === '0:00.500' && fxCards[0].end === '0:01.500'
+            && fxCards[1].start === '0:01.500' && fxCards[1].end === '',
+            `Show lists multiple timed effects with start/end (${JSON.stringify(fxCards)})`);
+
+        // Edit the first card's end time, play from its start, then remove it.
+        const firstEnd = page.locator('.fx-timeline-card').first().locator('[data-fx-end]');
+        await firstEnd.fill('0:02.000');
+        await firstEnd.press('Enter');
+        await page.waitForTimeout(100);
+        const updatedEnd = await page.locator('.fx-timeline-card').first().locator('[data-fx-end]').inputValue();
+        rec(updatedEnd === '0:02.000', `Show lets the user edit an effect's timing (${updatedEnd})`);
+
+        await page.locator('.fx-timeline-card').first().locator('[data-fx-play]').click();
+        await page.waitForTimeout(150);
+        const jumped = await page.evaluate(() => {
+            const p = window.playlist.player;
+            const t = p.currentTime;
+            p.pause();
+            return t;
+        });
+        rec(jumped >= 0.4 && jumped <= 2.0, `Play in Show jumps to the effect's start time (${jumped.toFixed(2)}s)`);
+
+        await page.locator('.fx-timeline-card').first().locator('[data-fx-remove]').click();
+        await page.waitForTimeout(100);
+        const remainingCount = await page.locator('.fx-timeline-card').count();
+        rec(remainingCount === 1, `Remove in Show deletes an individual effect (${remainingCount} left)`);
+
+        // Click Generate to immediately start exporting with effects into the job tray.
+        await page.click('#mb-fx-generate-btn');
+        await page.waitForSelector('.job-tray .job-row:has-text("Export FX")', { timeout: 10000 });
+        rec(true, 'Generate immediately queues an Export FX job');
+        await page.waitForFunction(() => !document.querySelector('.job-tray [data-job-action=cancel]'), null, { timeout: 300000 });
+        await page.waitForTimeout(200);
+        const fxExported = await page.evaluate(() => {
+            const titles = window.playlist.items.map(i => i.title);
+            const at = titles.findIndex(t => / - effects\.mp4$/.test(t));
+            if (at >= 0) window.playlist.removeItem(at);
+            return at >= 0;
+        });
+        rec(fxExported, 'Generated effects video lands in the playlist');
+
+        // Reset clears everything, then return to Edit panel for the remaining tool checks.
+        await page.click('#mb-reset-filters-btn');
+        await page.waitForTimeout(100);
+        const afterReset = await page.evaluate(() => window.playlist.player.effectsTimeline?.entries.length ?? -1);
+        rec(afterReset === 0, 'Reset clears all timed effects');
+        await page.click('.effects-panel .edit-panel-back');
+        await page.waitForTimeout(150);
+        await openPanel('holiday-clip.webm');
 
         rec(await openTool('download-manage'), 'Tracks opens in the panel');
         await page.waitForSelector('.edit-panel .track-card', { timeout: 30000 });
@@ -387,7 +458,7 @@ async function runToolsAndSpeed(browser, origin) {
         await page.waitForSelector('.edit-panel .segment-item', { timeout: 120000 });
         await page.click('.edit-panel .segment-item .font-mono');
         await page.waitForTimeout(200);
-        s = await state();
+        let s = await state();
         rec(s.loop[0] === 'one' && s.loop[2] > s.loop[1], `a scene clicked plays on a loop in the main player (${JSON.stringify(s.loop)})`);
         // BUG-3: Add clip is a job like any other tool's.
         await page.click('.edit-panel .add-segment-btn');

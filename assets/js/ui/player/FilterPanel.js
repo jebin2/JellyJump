@@ -25,6 +25,8 @@ import { EmojiPicker, emojiHtml, fallBackToGlyphs } from './EmojiPicker.js';
 import { emojiKey, getEmojiStyle, isEmojiStyleReady, onEmojiImage } from '../../shared/utils/EmojiImages.js';
 import { FACE_PROPS, FACE_PRESETS, FACE_STYLE_PACKS, FACE_SLOTS, propPreviewUrl } from './FaceArt.js';
 import { syncPlayerFilterSliders, updatePlayerFiltersButtonState } from './PlayerPanels.js';
+import { setupEffectsTimelineView } from './EffectsTimelineView.js';
+import { formatTime } from '../../shared/utils/mediaUtils.js';
 import { Toast } from '../../shared/utils/Toast.js';
 import { html, trusted } from '../../shared/utils/html.js';
 
@@ -59,6 +61,11 @@ export function setupFilterPanel(player) {
     const $ = sel => panel.querySelector(sel);
     const vf = player.videoFilters;
     const deco = player.decorations;
+    const timeline = player.effectsTimeline;
+    const useTimeline = () => !!timeline?.isEnabled();
+    const noteEnded = (res) => {
+        if (res === 'ended') Toast.show(`Ended at ${formatTime(timeline.now())}`, 1500);
+    };
 
     const ui = {
         tabs: panel.querySelector('.fx-tabs'),
@@ -461,14 +468,33 @@ export function setupFilterPanel(player) {
     const toggleRainGlyph = (e) => {
         view.activeVibe = null;
         const cur = deco.customRain;
+        let next;
         if (cur.includes(e)) {
-            deco.setCustomRain(cur.filter(x => x !== e));
+            next = cur.filter(x => x !== e);
         } else if (cur.length >= MAX_CUSTOM_GLYPHS) {
             Toast.show(`Up to ${MAX_CUSTOM_GLYPHS}. Tap one in "Sprinkling now" to take it out first.`, 2500);
             return;
         } else {
-            deco.setCustomRain([...cur, e]);
+            next = [...cur, e];
         }
+        if (useTimeline()) {
+            if (!next.length) {
+                noteEnded(timeline.endRain());
+            } else {
+                timeline.setRain({
+                    rain: 'custom',
+                    customRain: next,
+                    rainStyle: deco.rainStyle,
+                    density: deco.density,
+                    rainSpeed: deco.rainSpeed,
+                    rainSize: deco.rainSize,
+                    wind: deco.wind,
+                    vibe: null,
+                }, timeline.now(), { updateInPlace: deco.rain === 'custom' });
+            }
+            return;
+        }
+        deco.setCustomRain(next);
         deco.setRain(deco.customRain.length ? 'custom' : null);
     };
 
@@ -504,7 +530,19 @@ export function setupFilterPanel(player) {
         ui.selectedTitle.textContent = 'Selected sticker';
         ui.selectedHint.textContent = 'Drag it on the video to move it. Its settings below are its own.';
     };
-    if (player.stickers) player.stickers.onChange = () => refresh();
+    if (player.stickers) {
+        player.stickers.onChange = () => refresh();
+        player.stickers.onBeforeRemove = (sticker) => {
+            if (!useTimeline()) return false;
+            const res = timeline.endOrRemoveSticker(sticker.id);
+            if (res === 'ended') {
+                noteEnded('ended');
+                refresh();
+                return true;
+            }
+            return false;
+        };
+    }
 
     /** One steady status slot under the Face tab: loading, looking, or how many faces. */
     const renderFaceStatus = () => {
@@ -535,7 +573,36 @@ export function setupFilterPanel(player) {
     };
     if (player.faces) player.faces.onStatus = () => { renderFaceStatus(); refresh(); };
 
+    const resetAllEffects = () => {
+        view.activeVibe = null;
+        view.activeLook = null;
+        view.userCaption = '';
+        if (ui.caption) ui.caption.value = '';
+        if (timeline) {
+            timeline.clear();
+        } else {
+            vf.reset();
+            deco.applyState({ customRain: [], customBorder: deco.customBorder });
+            player.stickers?.clear();
+            player.faces?.clear();
+        }
+        syncPlayerFilterSliders(player);
+        refresh();
+    };
+
+    const timelineView = setupEffectsTimelineView(player, panel, {
+        onReset: resetAllEffects,
+        onEntriesChanged: () => {
+            syncPlayerFilterSliders(player);
+            refresh();
+        },
+    });
+
     const refresh = () => {
+        if (timeline?.hasEntries()) {
+            view.activeLook = timeline.activeLook;
+            view.activeVibe = timeline.activeVibe;
+        }
         const st = vf.getState();
         // "none" is on exactly when nothing of its kind is.
         const is = (current) => k => (k === 'none' ? !current : k === current);
@@ -651,15 +718,17 @@ export function setupFilterPanel(player) {
 
         // A dot on each tab that has something switched on, so nothing is
         // left on by accident in a tab you are not looking at.
+        const entries = timeline?.entries || [];
         const on = {
-            rain: !!deco.rain,
-            face: !!player.faces?.isActive(),
-            looks: vf.isActive() || deco.finishes.size > 0,
-            stickers: (player.stickers?.stickers.length || 0) > 0,
-            frames: !!deco.border || !!deco.caption.trim(),
+            rain: !!deco.rain || entries.some(e => e.kind === 'rain'),
+            face: !!player.faces?.isActive() || entries.some(e => e.kind === 'face'),
+            looks: vf.isActive() || deco.finishes.size > 0 || entries.some(e => e.kind === 'look' || e.kind === 'grade' || e.kind === 'effect' || e.kind === 'finish' || e.kind === 'adjustments'),
+            stickers: (player.stickers?.stickers.length || 0) > 0 || entries.some(e => e.kind === 'sticker'),
+            frames: !!deco.border || !!deco.caption.trim() || entries.some(e => e.kind === 'border' || e.kind === 'caption'),
         };
         for (const btn of panel.querySelectorAll('.fx-tab')) btn.classList.toggle('has-effect', !!on[btn.dataset.tab]);
         updatePlayerFiltersButtonState(player);
+        timelineView.refresh();
     };
 
     // --- UI -> state ---------------------------------------------------------
@@ -680,11 +749,16 @@ export function setupFilterPanel(player) {
         const mount = $('#mb-sticker-picker');
         if (!mount) return;
         pickers.sticker = new EmojiPicker(mount, {
-            onPick: e => { player.stickers?.addEmoji(e); refresh(); },
+            onPick: e => {
+                const s = player.stickers?.addEmoji(e);
+                if (s && useTimeline()) timeline.registerSticker(s);
+                refresh();
+            },
         });
     };
 
     const showTab = (name) => {
+        if (timelineView.isShowOpen()) timelineView.closeShow();
         view.tab = name;
         for (const btn of panel.querySelectorAll('.fx-tab')) {
             const on = btn.dataset.tab === name;
@@ -712,9 +786,15 @@ export function setupFilterPanel(player) {
                     Toast.show(`Up to ${MAX_CUSTOM_GLYPHS} — tap one above to remove it first.`, 2500);
                     return;
                 } else next = [...cur, e];
-                deco.setCustomBorder(next);
-                // Picking is choosing: show it straight away.
-                if (next.length) deco.setBorder('custom');
+                if (useTimeline()) {
+                    deco.customBorder = next;
+                    if (next.length) timeline.setBorder('custom', next, timeline.now(), { updateInPlace: deco.border === 'custom' });
+                    else noteEnded(timeline.setBorder(null));
+                } else {
+                    deco.setCustomBorder(next);
+                    // Picking is choosing: show it straight away.
+                    if (next.length) deco.setBorder('custom');
+                }
                 refresh();
             },
         });
@@ -732,6 +812,7 @@ export function setupFilterPanel(player) {
     panel.addEventListener('click', (event) => {
         const btn = /** @type {HTMLElement} */ (event.target).closest('button');
         if (!btn || !panel.contains(btn)) return;
+        if (btn.closest('#mb-fx-timeline-view') || btn.closest('#mb-fx-bottom-bar')) return;
         const d = btn.dataset;
 
         if (d.tab) { showTab(d.tab); return; }
@@ -739,7 +820,11 @@ export function setupFilterPanel(player) {
         if (d.signatureLook) {
             const look = SIGNATURE_LOOKS[d.signatureLook];
             if (!look) return;
-            if (view.activeLook === d.signatureLook && (vf.isActive() || deco.finishes.size > 0)) {
+            const turningOff = view.activeLook === d.signatureLook && (vf.isActive() || deco.finishes.size > 0);
+            if (useTimeline()) {
+                if (turningOff) noteEnded(timeline.endLook());
+                else timeline.setLook(d.signatureLook);
+            } else if (turningOff) {
                 view.activeLook = null;
                 vf.applyGrade(null);
                 vf.setEffect(null);
@@ -753,20 +838,45 @@ export function setupFilterPanel(player) {
             }
         } else if (d.grade) {
             view.activeLook = null;
-            vf.setGrade(d.grade === 'none' ? null : d.grade);
+            if (useTimeline()) {
+                if (d.grade === 'none' || vf.grade === d.grade) noteEnded(timeline.endGrade());
+                else timeline.setGrade(d.grade, vf.gradeIntensity);
+            } else {
+                vf.setGrade(d.grade === 'none' ? null : d.grade);
+            }
         } else if (d.effect) {
             view.activeLook = null;
-            if (d.effect !== 'none') vf.applyEffect(d.effect);
-            else if (vf.effect) vf.applyEffect(vf.effect);   // applying the current one clears it
+            if (useTimeline()) {
+                if (d.effect === 'none' || vf.effect === d.effect) noteEnded(timeline.endCreativeEffect());
+                else timeline.setCreativeEffect(d.effect, vf.pixelateSize);
+            } else if (d.effect !== 'none') {
+                vf.applyEffect(d.effect);
+            } else if (vf.effect) {
+                vf.applyEffect(vf.effect);   // applying the current one clears it
+            }
         } else if (d.preset) {
             view.activeLook = null;
             vf.applyPreset(d.preset);
             if (d.preset === 'reset') { vf.setBlur(0); vf.setInvert(0); }
+            if (useTimeline()) {
+                const st = vf.getState();
+                timeline.setAdjustments({
+                    brightness: st.brightness, contrast: st.contrast, saturation: st.saturation,
+                    temperature: st.temperature, sepia: st.sepia, grayscale: st.grayscale,
+                    hueRotate: st.hueRotate, blur: st.blur, invert: st.invert,
+                });
+            }
             syncPlayerFilterSliders(player);
         } else if (d.finish) {
             view.activeLook = null;
-            if (d.finish === 'none') for (const f of [...deco.finishes]) deco.setFinish(f, false);
-            else deco.setFinish(d.finish);
+            if (useTimeline()) {
+                if (d.finish === 'none') timeline.endAllFinishes();
+                else timeline.toggleFinish(d.finish);
+            } else if (d.finish === 'none') {
+                for (const f of [...deco.finishes]) deco.setFinish(f, false);
+            } else {
+                deco.setFinish(d.finish);
+            }
         } else if (d.signaturePack) {
             view.signaturePack = d.signaturePack; renderSignaturePack();
         } else if (d.fxPack) {
@@ -782,68 +892,110 @@ export function setupFilterPanel(player) {
         } else if (d.designerPack) {
             view.designerPack = d.designerPack; renderDesignerPack();
         } else if (d.art) {
-            player.stickers?.addArt(d.art);
+            const s = player.stickers?.addArt(d.art);
+            if (s && useTimeline()) timeline.registerSticker(s);
         } else if (d.pack) {
             view.pack = d.pack; renderPack();
         } else if (d.sticker) {
-            player.stickers?.addEmoji(d.sticker);
+            const s = player.stickers?.addEmoji(d.sticker);
+            if (s && useTimeline()) timeline.registerSticker(s);
         } else if (d.motion) {
             player.stickers?.setMotion(d.motion);
+            if (useTimeline()) timeline.syncSticker(player.stickers?.selected?.());
         } else if (d.facePreset) {
-            const faces = player.faces;
-            const fp = FACE_PRESETS[d.facePreset];
-            const cur = faces?.props;
-            const same = !!(fp && cur && cur.head === fp.head && cur.eyes === fp.eyes && cur.face === fp.face);
-            if (same) faces?.clear();
-            else faces?.applyPreset(d.facePreset);
+            if (useTimeline()) {
+                timeline.toggleFacePreset(d.facePreset);
+            } else {
+                const faces = player.faces;
+                const fp = FACE_PRESETS[d.facePreset];
+                const cur = faces?.props;
+                const same = !!(fp && cur && cur.head === fp.head && cur.eyes === fp.eyes && cur.face === fp.face);
+                if (same) faces?.clear();
+                else faces?.applyPreset(d.facePreset);
+            }
         } else if (d.faceProp && d.faceSlot) {
             const faces = player.faces;
-            const current = faces?.props[/** @type {'head'|'eyes'|'face'} */ (d.faceSlot)];
-            faces?.setProp(d.faceSlot, d.faceProp === 'none' || d.faceProp === current ? null : d.faceProp);
+            const slot = /** @type {'head'|'eyes'|'face'} */ (d.faceSlot);
+            const current = faces?.props[slot];
+            const nextProp = d.faceProp === 'none' || d.faceProp === current ? null : d.faceProp;
+            if (useTimeline()) noteEnded(timeline.setFaceProp(slot, nextProp));
+            else faces?.setProp(slot, nextProp);
         } else if (d.rainVibe) {
+            const vibe = SPRINKLE_VIBES[d.rainVibe];
             if (deco.rain && view.activeVibe === d.rainVibe) {
                 view.activeVibe = null;
-                deco.setCustomRain([]);
-                deco.setRain(null);
-            } else {
+                if (useTimeline()) noteEnded(timeline.endRain());
+                else { deco.setCustomRain([]); deco.setRain(null); }
+            } else if (vibe) {
                 view.activeVibe = d.rainVibe;
-                deco.applyVibe(d.rainVibe);
+                if (useTimeline()) {
+                    timeline.setRain({
+                        rain: 'custom',
+                        customRain: [...vibe.glyphs],
+                        rainStyle: vibe.style ?? null,
+                        density: vibe.density ?? 60,
+                        rainSpeed: vibe.speed ?? 1,
+                        rainSize: vibe.size ?? 1,
+                        wind: 0,
+                        vibe: d.rainVibe,
+                    });
+                } else {
+                    deco.applyVibe(d.rainVibe);
+                }
             }
         } else if (d.rainGlyph) {
             toggleRainGlyph(d.rainGlyph);
         } else if ('rainNone' in d) {
             view.activeVibe = null;
-            deco.setCustomRain([]);
-            deco.setRain(null);
+            if (useTimeline()) noteEnded(timeline.endRain());
+            else { deco.setCustomRain([]); deco.setRain(null); }
         } else if (d.rainStyle) {
-            deco.setRainStyle(d.rainStyle === 'auto' ? null : d.rainStyle);
+            const style = d.rainStyle === 'auto' ? null : d.rainStyle;
+            if (useTimeline() && deco.rain) {
+                timeline.setRain({ rainStyle: style }, timeline.now(), { updateInPlace: true });
+            } else {
+                deco.setRainStyle(style);
+            }
         } else if (d.border) {
-            deco.setBorder(deco.border === d.border || d.border === 'none' ? null : d.border);
+            const nextBorder = deco.border === d.border || d.border === 'none' ? null : d.border;
+            if (useTimeline()) noteEnded(timeline.setBorder(nextBorder, deco.customBorder));
+            else deco.setBorder(nextBorder);
         } else if ('captionClear' in d) {
             view.userCaption = '';
             if (ui.caption) ui.caption.value = '';
-            deco.setCaption('');
+            if (useTimeline()) noteEnded(timeline.setCaption('', deco.captionStyle));
+            else deco.setCaption('');
         } else if (d.stickerAction) {
             const st = player.stickers;
-            if (d.stickerAction === 'duplicate') st?.duplicateSelected();
-            else if (d.stickerAction === 'delete') st?.removeSelected();
-            else st?.select(null);
+            if (d.stickerAction === 'duplicate') {
+                const copy = st?.duplicateSelected();
+                if (copy && useTimeline()) timeline.registerSticker(copy);
+            } else if (d.stickerAction === 'delete') {
+                st?.removeSelected();
+            } else {
+                st?.select(null);
+            }
         } else if (d.captionStyle) {
-            deco.setCaption(deco.caption, d.captionStyle);
+            if (useTimeline() && deco.caption.trim()) {
+                timeline.setCaption(deco.caption, d.captionStyle);
+            } else {
+                deco.setCaption(deco.caption, d.captionStyle);
+            }
         } else if ('useBorder' in d) {
-            deco.setBorder(deco.border === 'custom' ? null : 'custom');
+            const nextBorder = deco.border === 'custom' ? null : 'custom';
+            if (useTimeline()) noteEnded(timeline.setBorder(nextBorder, deco.customBorder));
+            else deco.setBorder(nextBorder);
         } else if (d.removeBorder) {
-            deco.setCustomBorder(deco.customBorder.filter(e => e !== d.removeBorder));
-        } else if (btn.id === 'mb-reset-filters-btn') {
-            vf.reset();
-            view.activeVibe = null;
-            view.activeLook = null;
-            deco.applyState({ customRain: [], customBorder: deco.customBorder });
-            player.stickers?.clear();
-            player.faces?.clear();
-            view.userCaption = '';
-            if (ui.caption) ui.caption.value = '';
-            syncPlayerFilterSliders(player);
+            const next = deco.customBorder.filter(e => e !== d.removeBorder);
+            if (useTimeline()) {
+                deco.customBorder = next;
+                if (deco.border === 'custom') {
+                    if (next.length) timeline.setBorder('custom', next, timeline.now(), { updateInPlace: true });
+                    else noteEnded(timeline.setBorder(null));
+                }
+            } else {
+                deco.setCustomBorder(next);
+            }
         } else {
             return;
         }
@@ -853,13 +1005,42 @@ export function setupFilterPanel(player) {
     });
 
     const slider = (el, apply) => el?.addEventListener('input', () => { apply(Number(el.value)); refresh(); });
-    slider(ui.gradeIntensity, v => vf.setGradeIntensity(v));
-    slider(ui.pixelateSize, v => vf.setPixelateSize(v));
-    slider(ui.temperature, v => vf.setTemperature(Math.abs(v) < 3 ? 0 : v));
-    slider(ui.density, v => deco.setDensity(v));
-    slider(ui.speed, v => deco.setRainSpeed(v / 100));
-    slider(ui.size, v => deco.setRainSize(v / 100));
-    slider(ui.wind, v => deco.setWind(Math.abs(v) < 4 ? 0 : v / 100));
+    slider(ui.gradeIntensity, v => {
+        if (useTimeline() && (vf.grade || timeline.activeInLane('look'))) {
+            timeline.setGrade(vf.grade, v, timeline.now(), { updateInPlace: true });
+        } else {
+            vf.setGradeIntensity(v);
+        }
+    });
+    slider(ui.pixelateSize, v => {
+        if (useTimeline() && (vf.effect === 'pixelate' || timeline.activeInLane('look'))) {
+            timeline.setCreativeEffect('pixelate', v, timeline.now(), { updateInPlace: true });
+        } else {
+            vf.setPixelateSize(v);
+        }
+    });
+    slider(ui.temperature, v => {
+        const temp = Math.abs(v) < 3 ? 0 : v;
+        if (useTimeline()) timeline.setAdjustments({ temperature: temp });
+        else vf.setTemperature(temp);
+    });
+    slider(ui.density, v => {
+        if (useTimeline() && deco.rain) timeline.setRain({ density: v }, timeline.now(), { updateInPlace: true });
+        else deco.setDensity(v);
+    });
+    slider(ui.speed, v => {
+        if (useTimeline() && deco.rain) timeline.setRain({ rainSpeed: v / 100 }, timeline.now(), { updateInPlace: true });
+        else deco.setRainSpeed(v / 100);
+    });
+    slider(ui.size, v => {
+        if (useTimeline() && deco.rain) timeline.setRain({ rainSize: v / 100 }, timeline.now(), { updateInPlace: true });
+        else deco.setRainSize(v / 100);
+    });
+    slider(ui.wind, v => {
+        const w = Math.abs(v) < 4 ? 0 : v / 100;
+        if (useTimeline() && deco.rain) timeline.setRain({ wind: w }, timeline.now(), { updateInPlace: true });
+        else deco.setWind(w);
+    });
     slider(ui.stickerSize, v => player.stickers?.updateSelected({ w: v / 100 }));
     slider(ui.stickerOpacity, v => player.stickers?.updateSelected({ opacity: v / 100 }));
     slider(ui.faceOffsetY, v => player.faces?.setFit({ offsetY: Math.abs(v) < 2 ? 0 : v }));
@@ -890,7 +1071,8 @@ export function setupFilterPanel(player) {
     if (ui.caption) {
         ui.caption.addEventListener('input', () => {
             view.userCaption = ui.caption.value;
-            deco.setCaption(ui.caption.value);
+            if (useTimeline()) timeline.setCaption(ui.caption.value, deco.captionStyle);
+            else deco.setCaption(ui.caption.value);
             refresh();
         });
         ui.caption.addEventListener('keydown', (e) => {
@@ -922,11 +1104,43 @@ export function setupFilterPanel(player) {
         if (isOpen() && view.tab === 'frames') drawFrameTiles(performance.now());
     });
 
-    // Effects put away or handed back from outside (a camera take ending).
+    // Effects put away or handed back from outside (a camera take ending or track switch).
     player.container?.addEventListener('effectschange', () => {
         view.userCaption = deco.caption;
         renderFaceStatus();
         refresh();
+    });
+
+    if (timeline) {
+        let syncRaf = 0;
+        const scheduleSync = () => {
+            if (syncRaf) return;
+            syncRaf = requestAnimationFrame(() => {
+                syncRaf = 0;
+                syncPlayerFilterSliders(player);
+                refresh();
+            });
+        };
+        timeline.onChange = scheduleSync;
+    }
+
+    // Keep live indicators and active highlights in step with video playback and scrubbing.
+    const onClockMove = () => {
+        if (!isOpen()) return;
+        if (timeline?.hasEntries()) {
+            timelineView.updateActiveHighlights();
+        }
+    };
+    player.on?.('timeupdate', onClockMove);
+    player.on?.('seeked', () => {
+        timeline?.applyAt(player.currentTime || 0, { force: true });
+        if (isOpen()) {
+            syncPlayerFilterSliders(player);
+            refresh();
+        }
+    });
+    player.on?.('filterschange', () => {
+        if (isOpen()) timelineView.refresh();
     });
 
     showTab('rain');

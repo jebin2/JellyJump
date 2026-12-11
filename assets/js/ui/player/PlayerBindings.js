@@ -229,10 +229,18 @@ export function attachPlayerBindings(player) {
             player.ui.closeFilterPanelBtn.addEventListener('click', () => togglePlayerFilterPanel(player));
         }
 
+        const setTune = (prop, setter, value) => {
+            if (player.effectsTimeline?.isEnabled()) {
+                player.effectsTimeline.setAdjustments({ [prop]: value });
+            } else {
+                player.videoFilters[setter](value);
+            }
+        };
+
         if (player.ui.brightnessSlider) {
             player.ui.brightnessSlider.addEventListener('input', (e) => {
                 const value = parseInt(e.target.value);
-                player.videoFilters.setBrightness(value);
+                setTune('brightness', 'setBrightness', value);
                 player.ui.brightnessValue.textContent = `${value}%`;
             });
         }
@@ -240,7 +248,7 @@ export function attachPlayerBindings(player) {
         if (player.ui.contrastSlider) {
             player.ui.contrastSlider.addEventListener('input', (e) => {
                 const value = parseInt(e.target.value);
-                player.videoFilters.setContrast(value);
+                setTune('contrast', 'setContrast', value);
                 player.ui.contrastValue.textContent = `${value}%`;
             });
         }
@@ -248,7 +256,7 @@ export function attachPlayerBindings(player) {
         if (player.ui.saturationSlider) {
             player.ui.saturationSlider.addEventListener('input', (e) => {
                 const value = parseInt(e.target.value);
-                player.videoFilters.setSaturation(value);
+                setTune('saturation', 'setSaturation', value);
                 player.ui.saturationValue.textContent = `${value}%`;
             });
         }
@@ -256,7 +264,7 @@ export function attachPlayerBindings(player) {
         if (player.ui.blurSlider) {
             player.ui.blurSlider.addEventListener('input', (e) => {
                 const value = parseInt(e.target.value);
-                player.videoFilters.setBlur(value);
+                setTune('blur', 'setBlur', value);
                 player.ui.blurValue.textContent = `${value}px`;
             });
         }
@@ -264,7 +272,7 @@ export function attachPlayerBindings(player) {
         if (player.ui.invertSlider) {
             player.ui.invertSlider.addEventListener('input', (e) => {
                 const value = parseInt(e.target.value);
-                player.videoFilters.setInvert(value);
+                setTune('invert', 'setInvert', value);
                 player.ui.invertValue.textContent = `${value}%`;
             });
         }
@@ -288,6 +296,9 @@ export function attachPlayerBindings(player) {
                 if (!file) return;
                 try {
                     const sticker = await player.stickers?.addFile(file);
+                    if (sticker && player.effectsTimeline?.isEnabled()) {
+                        player.effectsTimeline.registerSticker(sticker);
+                    }
                     if (sticker?.media?.opaque) {
                         Toast.show('That clip has no transparency, so it shows as a rectangle. '
                             + 'Remove Background can cut it out first.', 5000);
@@ -303,7 +314,13 @@ export function attachPlayerBindings(player) {
                 const value = player.ui.stickerUrlInput.value.trim();
                 if (!value) return;
                 try {
-                    if (await player.stickers?.addFromUrl(value)) player.ui.stickerUrlInput.value = '';
+                    const sticker = await player.stickers?.addFromUrl(value);
+                    if (sticker) {
+                        if (player.effectsTimeline?.isEnabled()) {
+                            player.effectsTimeline.registerSticker(sticker);
+                        }
+                        player.ui.stickerUrlInput.value = '';
+                    }
                 } catch (error) {
                     // The message is written for the reader; a link that will
                     // not load is not something to leave in the console.
@@ -320,7 +337,10 @@ export function attachPlayerBindings(player) {
         }
 
         if (player.ui.stickerClearBtn) {
-            player.ui.stickerClearBtn.addEventListener('click', () => player.stickers?.clear());
+            player.ui.stickerClearBtn.addEventListener('click', () => {
+                player.stickers?.clear();
+                player.effectsTimeline?.removeAllStickers();
+            });
         }
     }
 
