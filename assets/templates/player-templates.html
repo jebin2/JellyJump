@@ -183,6 +183,7 @@
 <!-- Filter Panel Template -->
 <template id="player-filter-panel-template">
     <div class="jellyjump-panel jellyjump-filter-panel" style="display: none;">
+        <div class="fx-panel-shell">
         <div class="jellyjump-panel-header">
             <span class="fx-title">✨ Magic Studio</span>
             <button class="jellyjump-close-btn" aria-label="Close">×</button>
@@ -430,10 +431,30 @@
                     <div id="mb-border-picker"></div>
                 </details>
             </section>
+        </div>
 
-            <div class="filter-actions">
-                <button class="jellyjump-btn-text" id="mb-reset-filters-btn">↺ Reset everything</button>
+        <section class="fx-timeline-view" id="mb-fx-timeline-view" aria-label="Added effects" hidden>
+            <div class="fx-timeline-view__header">
+                <div class="fx-timeline-view__heading">
+                    <span class="fx-timeline-view__title">Added effects</span>
+                    <span class="fx-timeline-view__count" id="mb-fx-timeline-count">0</span>
+                </div>
+                <div class="fx-timeline-view__actions">
+                    <button type="button" class="jellyjump-btn-text fx-timeline-view__play" id="mb-fx-timeline-play" title="Play video to preview all added effects">▶ Play</button>
+                    <button type="button" class="jellyjump-btn-text fx-timeline-view__close" id="mb-fx-timeline-close" aria-label="Back to effects">Done</button>
+                </div>
             </div>
+            <div class="fx-timeline-view__list" id="mb-fx-timeline-list"></div>
+        </section>
+
+        <div class="fx-bottom-bar" id="mb-fx-bottom-bar">
+            <button type="button" class="fx-bottom-bar__btn fx-bottom-bar__reset" id="mb-reset-filters-btn" title="Clear all effects">↺ Reset</button>
+            <button type="button" class="fx-bottom-bar__btn fx-bottom-bar__show" id="mb-fx-show-btn" aria-expanded="false" aria-controls="mb-fx-timeline-view" title="Show added effects and timing">
+                <span>Show</span>
+                <span class="fx-bottom-bar__badge" id="mb-fx-show-badge" hidden>0</span>
+            </button>
+            <button type="button" class="fx-bottom-bar__btn fx-bottom-bar__generate" id="mb-fx-generate-btn" title="Export video with these effects">Generate</button>
+        </div>
         </div>
     </div>
 </template>
