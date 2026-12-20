@@ -43,11 +43,11 @@
     "promo": "node scripts/promo/render.mjs"
   },
   "devDependencies": {
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "globals": "^17.15.0",
-    "playwright-core": "^1.65.2",
+    "playwright-core": "^1.66.0",
     "typescript": "^5.6.3",
-    "vite": "^8.4.1"
+    "vite": "^8.4.4"
   },
   "dependencies": {
     "@huggingface/hub": "^2.18.1",
