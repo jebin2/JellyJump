@@ -10,6 +10,9 @@ import slideshowTemplates from '../templates/slideshow.html?raw';
 
 installTemplates(slideshowTemplates);
 
+const IMAGE_FILE_EXT = /\.(png|jpe?g|gif|webp|bmp|avif|svg|jfif)$/i;
+const isImageFile = (file) => file.type.startsWith('image/') || (!file.type && IMAGE_FILE_EXT.test(file.name));
+
 /**
  * Slideshow Menu Handler
  * Allows users to create an MP4 video from a collection of images with transitions and optional music.
@@ -151,6 +154,10 @@ export class SlideshowMenu {
                 const durInput = item.querySelector('.slideshow-item-duration');
                 durInput.value = String(img.duration);
                 durInput.setAttribute('aria-label', `Seconds to show ${img.name}`);
+                durInput.addEventListener('input', () => {
+                    const val = parseFloat(durInput.value);
+                    if (!isNaN(val) && val > 0) img.duration = Math.max(0.5, Math.min(60, val));
+                });
                 durInput.addEventListener('change', () => {
                     const val = parseFloat(durInput.value);
                     img.duration = isNaN(val) ? 3 : Math.max(0.5, Math.min(60, val));
@@ -172,7 +179,7 @@ export class SlideshowMenu {
 
         const addImages = (files) => {
             for (const file of files) {
-                if (!file.type.startsWith('image/')) continue;
+                if (!isImageFile(file)) continue;
                 const objectUrl = URL.createObjectURL(file);
                 objectUrls.push(objectUrl);
                 images.push({ file, objectUrl, name: file.name, duration: 3 });
@@ -203,7 +210,7 @@ export class SlideshowMenu {
         dropzone.addEventListener('drop', (e) => {
             e.preventDefault();
             dropzone.style.borderColor = '';
-            const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+            const files = Array.from(e.dataTransfer.files).filter(isImageFile);
             if (files.length) addImages(files);
         });
 
@@ -329,14 +336,14 @@ export class SlideshowMenu {
                 const transitionDuration = parseFloat(transDurSlider.value) || 0.5;
                 const fps = parseInt(fpsDropdown.getValue(), 10) || 30;
                 const audioBlob = musicFile || null;
-                const audioStartTime = audioBlob ? parseFloat(audioStartSlider.value) : 0;
-                const audioEndTime = audioBlob ? parseFloat(audioEndSlider.value) : null;
+                const audioStartTime = audioBlob && audioDuration > 0 ? parseFloat(audioStartSlider.value) : 0;
+                const audioEndTime = audioBlob && audioDuration > 0 ? parseFloat(audioEndSlider.value) : null;
 
                 stopPreview();
 
                 await runMenuJob({
                     name: 'Slideshow',
-                    subject: `${imageBlobs.length} images`,
+                    subject: imageBlobs.length === 1 ? '1 image' : `${imageBlobs.length} images`,
                     background: true,
                     modal,
                     work: ({ signal, onProgress }) => MediaProcessor.createSlideshowVideo({

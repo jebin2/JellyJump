@@ -3,6 +3,38 @@ import { MediaBunny, ensureEncoders } from '../../shared/media/MediaBunny.js';
 import { AUDIO_BITRATE_BPS } from '../../shared/media/InputFactory.js';
 import { decodeAudioRange } from '../../shared/media/AudioHelpers.js';
 import { cancellableProgress, cancelUnfinished, throwIfCancelled, isCancellation } from '../../shared/utils/Cancellation.js';
+import { rawCanvasSize, selectSlideshowEncoding } from './SlideshowPlan.js';
+
+/**
+ * Decode an image Blob/File into a drawable source with `.width` and `.height`.
+ * Falls back to HTMLImageElement when `createImageBitmap` rejects a format
+ * (such as SVG in Chromium).
+ * @private
+ */
+async function decodeImageSource(blob) {
+    try {
+        return await createImageBitmap(blob);
+    } catch {
+        const url = URL.createObjectURL(blob);
+        try {
+            const img = new Image();
+            img.decoding = 'async';
+            await new Promise((resolve, reject) => {
+                img.onload = resolve;
+                img.onerror = () => reject(new Error(`Could not decode image: ${blob.name || blob.type || 'unknown'}`));
+                img.src = url;
+            });
+            const width = img.naturalWidth || img.width;
+            const height = img.naturalHeight || img.height;
+            if (!width || !height) throw new Error('Images have zero dimensions');
+            img.width = width;
+            img.height = height;
+            return img;
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+}
 
 
 /**
@@ -130,8 +162,9 @@ function renderTransitionFrame(ctx, bmA, bmB, rectA, rectB, progress, transType,
 async function addSlideshowAudio(audioSource, audioBlob, totalDuration, audioStartTime, audioEndTime, audioLoop, signal) {
     Logger.log('[SlideshowService] Adding background music...');
     const trimStart = Math.max(0, audioStartTime);
+    const effectiveEnd = (audioEndTime !== null && audioEndTime > trimStart) ? audioEndTime : Infinity;
     // Only the chosen range is decoded; it is then looped from memory.
-    const audioBuffer = await decodeAudioRange(audioBlob, trimStart, audioEndTime ?? Infinity);
+    const audioBuffer = await decodeAudioRange(audioBlob, trimStart, effectiveEnd);
     if (!audioBuffer) return;
     throwIfCancelled(signal);
 
@@ -214,23 +247,32 @@ export async function createSlideshowVideo({
     let output = null;
     let canvasSource = null;
     let audioSource = null;
+    let bitmaps = [];
 
     try {
-        // Step 1: Load all images as ImageBitmap
-        const bitmaps = await Promise.all(imageBlobs.map(b => createImageBitmap(b)));
-
-        // Determine canvas size (max dimensions, rounded to even)
-        let canvasW = 0;
-        let canvasH = 0;
-        for (const bm of bitmaps) {
-            canvasW = Math.max(canvasW, bm.width);
-            canvasH = Math.max(canvasH, bm.height);
+        if (!imageBlobs || imageBlobs.length === 0) {
+            throw new Error('At least one image is required');
         }
-        canvasW = canvasW % 2 === 0 ? canvasW : canvasW + 1;
-        canvasH = canvasH % 2 === 0 ? canvasH : canvasH + 1;
-        if (canvasW === 0 || canvasH === 0) throw new Error('Images have zero dimensions');
 
-        Logger.log(`[SlideshowService] Canvas: ${canvasW}x${canvasH}`);
+        // Step 1: Decode all images
+        bitmaps = await Promise.all(imageBlobs.map(decodeImageSource));
+        throwIfCancelled(signal);
+
+        // Pick an encoder-supported codec and even canvas size (large phone/camera
+        // photos exceed H.264 level caps and must be scaled down to encode).
+        const nativeSize = rawCanvasSize(bitmaps);
+        const { codec: videoCodec, width: canvasW, height: canvasH } = await selectSlideshowEncoding({
+            width: nativeSize.width,
+            height: nativeSize.height,
+            canEncode: (codec, width, height) => MediaBunny.canEncodeVideo(codec, {
+                width,
+                height,
+                frameRate: fps,
+                quality: MediaBunny.QUALITY_HIGH,
+            }).catch(() => false),
+        });
+
+        Logger.log(`[SlideshowService] Canvas: ${canvasW}x${canvasH} (${videoCodec}, source max ${nativeSize.width}x${nativeSize.height})`);
 
         // Effective transition duration: only if transition !== cut and at least 2 images
         const useTransition = transition !== 'cut' && bitmaps.length > 1;
@@ -238,10 +280,13 @@ export async function createSlideshowVideo({
         const frameDur = 1 / fps;
 
         // Total video duration
+        const durations = bitmaps.map((_, i) => {
+            const d = imageDurations?.[i];
+            return (Number.isFinite(d) && d > 0) ? d : 3;
+        });
         let totalDuration = 0;
         for (let i = 0; i < bitmaps.length; i++) {
-            const dur = imageDurations[i] || 3;
-            totalDuration += dur;
+            totalDuration += durations[i];
             if (i < bitmaps.length - 1) totalDuration += transDur;
         }
 
@@ -257,10 +302,10 @@ export async function createSlideshowVideo({
         const ctx = canvas.getContext('2d');
 
         canvasSource = new MediaBunny.CanvasSource(canvas, {
-            codec: 'avc',
+            codec: videoCodec,
             quality: MediaBunny.QUALITY_HIGH,
         });
-        output.addVideoTrack(canvasSource);
+        output.addVideoTrack(canvasSource, { frameRate: fps });
 
         // Step 3: Optional audio
         if (audioBlob) {
@@ -304,8 +349,8 @@ export async function createSlideshowVideo({
         const isZoom = transition === 'zoom';
 
         for (let i = 0; i < bitmaps.length; i++) {
-            const imgDuration = imageDurations[i] || 3;
-            const staticFrames = Math.round(imgDuration * fps);
+            const imgDuration = durations[i];
+            const staticFrames = Math.max(1, Math.round(imgDuration * fps));
             const bmA = bitmaps[i];
             const kbBaseScale = isZoom ? Math.min(canvasW / bmA.width, canvasH / bmA.height) : 0;
 
@@ -369,6 +414,9 @@ export async function createSlideshowVideo({
         return new Blob([output.target.buffer], { type: 'video/mp4' });
 
     } finally {
+        for (const bm of bitmaps) {
+            if (bm && typeof bm.close === 'function') bm.close();
+        }
         await cancelUnfinished(output);
     }
 }

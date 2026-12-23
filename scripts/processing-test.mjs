@@ -197,14 +197,21 @@ async function run(page, origin) {
         return { size: gif.size, magic: String.fromCharCode(...head) };`);
     if (r) check(r.magic.startsWith('GIF8') && r.size > 100, `a GIF comes out (${r.magic}, ${r.size} bytes)`);
     r = await step(page, origin, 'slideshow', `
-        const frame = async (colour) => {
-            const c = new OffscreenCanvas(160, 120);
-            const g = c.getContext('2d'); g.fillStyle = colour; g.fillRect(0, 0, 160, 120);
+        const frame = async (colour, w = 160, h = 120) => {
+            const c = new OffscreenCanvas(w, h);
+            const g = c.getContext('2d'); g.fillStyle = colour; g.fillRect(0, 0, w, h);
             return c.convertToBlob({ type: 'image/png' });
         };
         const out = await MP.createSlideshowVideo({ imageBlobs: [await frame('red'), await frame('blue')], imageDurations: [1, 1], transition: 'cut', fps: 10 });
         return meta(out);`);
     if (r) check(near(r.duration, 2) && r.video === 1, `two pictures of a second each make a 2 s video (${r.duration}s)`);
+    r = await step(page, origin, 'slideshow (single 12MP photo)', `
+        const c = new OffscreenCanvas(4032, 3024);
+        const g = c.getContext('2d'); g.fillStyle = '#336699'; g.fillRect(0, 0, 4032, 3024);
+        const photo = await c.convertToBlob({ type: 'image/png' });
+        const out = await MP.createSlideshowVideo({ imageBlobs: [photo], imageDurations: [1], transition: 'cut', fps: 10 });
+        return meta(out);`);
+    if (r) check(near(r.duration, 1) && r.video === 1 && r.width > 0 && r.height > 0, `a single 12 MP photo scales to an encodable slideshow (${r.width}x${r.height}, ${r.duration}s)`);
     r = await step(page, origin, 'hls', `
         const files = await MP.processHls({ source: fixture, quality: 60 });
         const names = [...files.keys()];
